@@ -10,7 +10,7 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
 - Google Tijdlijn-export importeren (Android `Timeline.json` en iPhone `location-history.json`): verplaatsingen met vervoersmiddel en bezochte plekken
 - Ontdubbelen: staat een rit in Strava én in Google Tijdlijn, dan telt alleen de Strava-versie
 - **NS / OV-chipkaart** (reishistorie als CSV, van Mijn NS of ov-chipkaart.nl):
-  - treinreizen met exacte stations en kilometers volgens de NS-tarieftabel; bus/tram/metro apart
+  - treinreizen met exacte stations, getekend over het echte spoor, met kilometers over het spoor; bus/tram/metro apart
   - pagina **🚆 OV**: reiskosten per maand, prijs per km, vaste trajecten, stations, spits/dal, 1e klas,
     vergeten uitchecks, opvallende reizen (langste, duurste, vroegste, laatste), provinciehoofdsteden
   - stations op de kaart en OV-achievements (stations verzamelen, hoofdstedentour, stamgast, …)
@@ -112,6 +112,8 @@ src/
 public/regions/         Grenzen van gemeenten, provincies en landen
 scripts/build-regions.py  Maakt public/regions/ opnieuw (bijv. bij een nieuwe gemeentelijke indeling)
 public/stations/        Stations en NS-tariefafstanden
+public/rail/            Routeerbaar spoornet (NL + rand BE/DE) uit OpenStreetMap
+scripts/build-rail.py   Maakt public/rail/ opnieuw
 scripts/build-stations.py Maakt public/stations/ opnieuw
   stats.ts              Alle berekeningen voor het dashboard
   db.ts                 Lokale opslag in de browser
@@ -123,6 +125,7 @@ scripts/build-stations.py Maakt public/stations/ opnieuw
 
 - Gemeente- en provinciegrenzen: CBS/PDOK, vereenvoudigd via [cartomap/nl](https://github.com/cartomap/nl)
 - Landsgrenzen: [Natural Earth](https://www.naturalearthdata.com) (publiek domein)
+- Spoornet: © OpenStreetMap-bijdragers (ODbL)
 - Stations en tariefafstanden: [Rijden de Treinen](https://www.rijdendetreinen.nl/open-data) (CC BY 4.0)
 - Kaart: © OpenStreetMap-bijdragers, © CARTO
 

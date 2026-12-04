@@ -64,7 +64,9 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
           const { looksLikeNsCsv, parseNsCsv, loadStationData } = await import('../importers/ns')
           if (looksLikeNsCsv(text.slice(0, 500).split(/\r?\n/)[0].replace(/^\uFEFF/, ''))) {
             setStatus({ kind: 'busy', text: `${file.name} inlezen…` })
-            const { trips, skipped, columns } = parseNsCsv(text, await loadStationData())
+            const { loadRailNetwork } = await import('../lib/rail')
+            const rail = await loadRailNetwork().catch(() => undefined)
+            const { trips, skipped, columns } = parseNsCsv(text, await loadStationData(), rail)
             if (trips.length) {
               // Eerdere import van dezelfde periode vervangen (zo verdwijnen ook reizen uit een oudere, foute import).
               const day = 86400000

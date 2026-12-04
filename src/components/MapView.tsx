@@ -11,6 +11,7 @@ import { aggregatePlaces } from '../lib/places'
 import { useAchievementData } from '../achievements/useAchievementData'
 import { tileToLngLat } from '../achievements/points'
 import { stationStats } from '../ov'
+import { loadRailNetwork, railRoutesFor } from '../lib/rail'
 import { MODES, MODE_ORDER } from '../modes'
 import { greatCircle, unflatten } from '../lib/geo'
 import { date, duration, fmt0, km } from '../lib/format'
@@ -82,6 +83,15 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
     return () => { cancelled = true }
   }, [dataVersion])
 
+  // NS-reizen over het echte spoor tekenen (spoornet wordt alleen geladen als er OV-reizen zijn).
+  const [railRoutes, setRailRoutes] = useState<Map<string, number[]>>(new Map())
+  useEffect(() => {
+    if (!allTrips.some((t) => t.ov?.fromCode && t.ov.toCode)) return
+    let cancelled = false
+    loadRailNetwork().then((net) => { if (!cancelled) setRailRoutes(railRoutesFor(allTrips, net)) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [allTrips])
+
   const tripById = useMemo(() => new Map(trips.map((t) => [t.id, t])), [trips])
 
   const lines = useMemo<FeatureCollection<LineString>>(() => {
@@ -91,7 +101,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
     const order = new Map([...MODE_ORDER].reverse().map((m, i) => [m, i]))
     const sorted = [...trips].filter((t) => !t.virtual).sort((a, b) => order.get(a.mode)! - order.get(b.mode)!)
     for (const t of sorted) {
-      const flat = routes.get(t.id)
+      const flat = routes.get(t.id) ?? railRoutes.get(t.id)
       let coords: [number, number][] | undefined = flat ? unflatten(flat) : undefined
       let estimated = false
       if (!coords && t.startLat != null && t.endLat != null) {
@@ -115,7 +125,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
       })
     }
     return { type: 'FeatureCollection', features }
-  }, [trips, routes, dark])
+  }, [trips, routes, railRoutes, dark])
 
   const places = useMemo(() => {
     const vs = year === null ? visits : visits.filter((v) => new Date(v.start).getFullYear() === year)

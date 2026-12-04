@@ -87,7 +87,7 @@ export function ovTotals(trips: Trip[]) {
     peakShare: trains.length ? peak.length / trains.length : 0,
     firstClassShare: trains.length ? firstClass.length / trains.length : 0,
     hasCosts: ov.some((t) => t.ov?.costEur !== undefined),
-    allTariff: trains.length > 0 && trains.every((t) => t.ov?.tariffDistance),
+    allRail: trains.length > 0 && trains.every((t) => t.ov?.railDistance),
   }
 }
 

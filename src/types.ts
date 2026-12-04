@@ -61,6 +61,8 @@ export interface OvDetails {
   missedCheckout?: boolean
   /** Afstand komt uit de officiële tarieftabel (anders: geschat). */
   tariffDistance?: boolean
+  /** Afstand berekend over het echte spoor (nauwkeurigst). */
+  railDistance?: boolean
 }
 
 /** Een verblijf op een plek (uit Google Tijdlijn). */

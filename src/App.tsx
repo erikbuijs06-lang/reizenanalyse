@@ -28,6 +28,10 @@ export default function App() {
   useEffect(() => {
     db.trips.toArray().then(setTrips)
     db.photos.count().then(setPhotoCount)
+    // Oudere NS-imports: afstanden eenmalig over het echte spoor herberekenen.
+    import('./lib/ovUpgrade').then(({ upgradeNsDistances }) => upgradeNsDistances()).then(async (n) => {
+      if (n) { setTrips(await db.trips.toArray()); setDataVersion((v) => v + 1) }
+    }).catch(() => {})
   }, [])
 
   async function handleImport(

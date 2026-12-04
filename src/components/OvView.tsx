@@ -72,7 +72,7 @@ export default function OvView({ trips, dark }: { trips: Trip[]; dark: boolean }
     <>
       <section className="tiles">
         <Tile label="Treinreizen" value={fmt0(tot.trainCount)} sub={tot.transitCount ? `+ ${fmt0(tot.transitCount)} bus/tram/metro` : undefined} />
-        <Tile label="Treinkilometers" value={km(tot.trainKm)} sub={tot.allTariff ? 'volgens de NS-tariefafstand' : 'tariefafstand, deels geschat'} />
+        <Tile label="Treinkilometers" value={km(tot.trainKm)} sub={tot.allRail ? 'over het echte spoor' : 'over het spoor, deels geschat'} />
         {tot.timedTrainCount > 0 && <Tile label="In de trein" value={`${fmt0(tot.trainHours)} uur`} sub={`gem. ${duration((tot.trainHours * 3600) / tot.timedTrainCount)} per reis${tot.timedTrainCount < tot.trainCount ? ` (van ${fmt0(tot.timedTrainCount)} reizen met in- en uitchecktijd)` : ''}`} />}
         {tot.hasCosts && <Tile label="Reiskosten" value={euro(tot.totalCost)} sub={[
           tot.avgTrainCost !== undefined ? `gem. ${euro(tot.avgTrainCost)} per betaalde treinreis` : '',
@@ -140,7 +140,7 @@ export default function OvView({ trips, dark }: { trips: Trip[]; dark: boolean }
 
       {trains.length > 0 && <WeekHeatmap trips={trains} dark={dark} />}
       <p className="muted small">
-        Afstanden volgens de NS-tarieftabel (tariefeenheden, ongeveer gelijk aan spoorkilometers). Stations en afstanden: Rijden de Treinen (open data).
+        Afstanden over het echte spoor (spoornet uit OpenStreetMap); waar dat niet lukt, volgens de NS-tarieftabel. Stations: Rijden de Treinen (open data).
         Bus-, tram- en metroritten tellen mee voor kosten en aantallen, maar niet voor kilometers.
       </p>
     </>

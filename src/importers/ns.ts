@@ -1,6 +1,7 @@
 import Papa from 'papaparse'
 import type { Trip } from '../types'
 import { haversineM } from '../lib/geo'
+import type { RailNetwork } from '../lib/rail'
 
 export interface Station { code: string; name: string; medium: string; short: string; country: string; type: string; lat: number; lng: number }
 export interface StationData {
@@ -155,7 +156,7 @@ export function looksLikeNsCsv(firstLine: string): boolean {
   return /(vertrek|departure|van)/.test(h) && /(bestemming|destination|naar)/.test(h) && /(datum|date)/.test(h)
 }
 
-export function parseNsCsv(text: string, data: StationData): NsImport {
+export function parseNsCsv(text: string, data: StationData, rail?: RailNetwork): NsImport {
   const rows = Papa.parse<string[]>(text.replace(/^\uFEFF/, ''), { skipEmptyLines: true }).data
   if (!rows.length) throw new Error('Leeg bestand')
   const header = rows[0].map(norm)
@@ -191,7 +192,9 @@ export function parseNsCsv(text: string, data: StationData): NsImport {
     const b = to ? findStation(to, data) : undefined
     if (!a || (to && !b)) otherStops++
     const isTrain = !!a && (!to || !!b)
-    const dist = a && b ? railKm(a, b, data) : undefined
+    const tariffDist = a && b ? railKm(a, b, data) : undefined
+    const onRail = a && b && rail ? rail.route(a.code, b.code) : undefined
+    const dist = onRail ? { km: onRail.meters / 1000, tariff: false } : tariffDist
     // Reistijd alleen als die klopt: zonder in- of uitchecktijd, of langer dan 12 uur, weten we hem niet.
     let durationS = !Number.isNaN(end) && !Number.isNaN(start) ? Math.round((end - start) / 1000) : 0
     if (durationS < 0 || durationS > 12 * 3600) durationS = 0
@@ -212,7 +215,7 @@ export function parseNsCsv(text: string, data: StationData): NsImport {
         from: a?.name ?? from, to: to ? (b?.name ?? to) : undefined,
         fromCode: a?.code, toCode: b?.code, fromCountry: a?.country, toCountry: b?.country,
         costEur: parseEuro(get(r, 'amount')), travelClass: cls || undefined, product: get(r, 'product') || undefined,
-        missedCheckout: missed || undefined, tariffDistance: dist?.tariff || undefined,
+        missedCheckout: missed || undefined, tariffDistance: dist?.tariff || undefined, railDistance: onRail ? true : undefined,
       },
     })
   }
