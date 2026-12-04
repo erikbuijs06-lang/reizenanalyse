@@ -1,0 +1,121 @@
+import { useEffect, useMemo, useState } from 'react'
+import { db } from './db'
+import type { Mode, Trip } from './types'
+import { MODES, MODE_ORDER } from './modes'
+import { applyFilters, comparisons, highlights, totals, yearsIn, type Filters } from './stats'
+import { useDarkMode } from './lib/theme'
+import { fmt0, fmt1, fmt2, km } from './lib/format'
+import { ImportPanel } from './components/ImportPanel'
+import { DistanceOverTime, ModeSplit, WeekHeatmap, YearComparison } from './components/Charts'
+import { RecordsTable, TripsTable } from './components/Tables'
+
+export default function App() {
+  const [trips, setTrips] = useState<Trip[] | null>(null)
+  const [filters, setFilters] = useState<Filters>({ year: null, modes: new Set(MODE_ORDER), includeVirtual: true })
+  const dark = useDarkMode()
+
+  useEffect(() => { db.trips.toArray().then(setTrips) }, [])
+
+  async function handleImport(newTrips: Trip[], replaceSource?: Trip['source']) {
+    if (replaceSource) await db.trips.where('source').equals(replaceSource).delete()
+    await db.trips.bulkPut(newTrips)
+    setTrips(await db.trips.toArray())
+  }
+
+  async function handleClear() {
+    await db.trips.clear()
+    setTrips([])
+  }
+
+  const all = useMemo(() => trips ?? [], [trips])
+  const years = useMemo(() => yearsIn(all), [all])
+  const presentModes = useMemo(() => MODE_ORDER.filter((m) => all.some((t) => t.mode === m)), [all])
+  const hasVirtual = all.some((t) => t.virtual)
+  const filtered = useMemo(() => applyFilters(all, filters), [all, filters])
+  const tot = useMemo(() => totals(filtered), [filtered])
+  const hl = useMemo(() => highlights(filtered), [filtered])
+
+  const toggleMode = (m: Mode) => {
+    const next = new Set(filters.modes)
+    if (next.has(m)) next.delete(m)
+    else next.add(m)
+    setFilters({ ...filters, modes: next })
+  }
+
+  if (trips === null) return <main className="app"><p className="muted">Laden…</p></main>
+
+  return (
+    <main className="app">
+      <header className="top">
+        <h1>🗺️ Mijn Reizen</h1>
+        <p className="muted">Waar je allemaal bent geweest, en hoe.</p>
+      </header>
+
+      <ImportPanel hasData={all.length > 0} onImport={handleImport} onClear={handleClear} />
+
+      {all.length > 0 && (
+        <>
+          <div className="filters" role="toolbar" aria-label="Filters">
+            <select value={filters.year ?? ''} onChange={(e) => setFilters({ ...filters, year: e.target.value ? +e.target.value : null })} aria-label="Jaar">
+              <option value="">Alle jaren</option>
+              {years.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+            {presentModes.map((m) => (
+              <button key={m} className="chip" aria-pressed={filters.modes.has(m)} onClick={() => toggleMode(m)}>
+                <span className="dot" style={{ background: MODES[m].color[dark ? 'dark' : 'light'] }} />
+                {MODES[m].label}
+              </button>
+            ))}
+            {hasVirtual && (
+              <label className="chip">
+                <input type="checkbox" checked={filters.includeVirtual} onChange={(e) => setFilters({ ...filters, includeVirtual: e.target.checked })} />
+                Virtuele ritten
+              </label>
+            )}
+          </div>
+
+          {filtered.length === 0 ? (
+            <p className="card muted">Geen activiteiten met deze filters.</p>
+          ) : (
+            <>
+              <section className="tiles">
+                <Tile label="Afstand" value={km(tot.distanceKm)} />
+                <Tile label="Tijd onderweg" value={`${fmt0(tot.hours)} uur`} sub={`${fmt1(tot.hours / 24)} dagen`} />
+                <Tile label="Activiteiten" value={fmt0(tot.count)} sub={`op ${fmt0(tot.activeDays)} dagen`} />
+                <Tile label="Hoogtemeters" value={`${fmt0(tot.elevationM)} m`} sub={`${fmt1(tot.elevationM / 8849)}× de Mount Everest`} />
+                <Tile label="CO₂ bespaard" value={`${fmt0(tot.co2SavedKg)} kg`} sub="door te fietsen/lopen i.p.v. de auto" />
+              </section>
+
+              <section className="tiles">
+                {hl.busiest && <Tile small label="Drukste dag" value={km(hl.busiest.km)} sub={new Date(hl.busiest.day).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })} />}
+                <Tile small label="Langste reeks" value={`${hl.longestStreak} dagen`} sub="achter elkaar actief" />
+                {comparisons(tot.distanceKm).slice(0, 3).map((c) => (
+                  <Tile small key={c.label} label="Dat is…" value={`${c.value < 10 ? fmt2(c.value) : fmt0(c.value)}×`} sub={c.label.replace(/^keer /, '')} />
+                ))}
+              </section>
+
+              <DistanceOverTime trips={filtered} dark={dark} />
+              <div className="two-col">
+                <ModeSplit trips={filtered} dark={dark} />
+                <WeekHeatmap trips={filtered} dark={dark} />
+              </div>
+              {filters.year === null && years.length > 1 && <YearComparison trips={filtered} dark={dark} />}
+              <RecordsTable trips={filtered} />
+              <TripsTable trips={filtered} />
+            </>
+          )}
+        </>
+      )}
+    </main>
+  )
+}
+
+function Tile({ label, value, sub, small }: { label: string; value: string; sub?: string; small?: boolean }) {
+  return (
+    <div className={`card tile ${small ? 'small' : ''}`}>
+      <div className="muted small">{label}</div>
+      <div className="tile-value">{value}</div>
+      {sub && <div className="muted small">{sub}</div>}
+    </div>
+  )
+}
