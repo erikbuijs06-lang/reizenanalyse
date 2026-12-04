@@ -5,8 +5,9 @@ Maakt de grensbestanden voor de achievements (public/regions/).
 Bronnen (open data):
   - Gemeenten en provincies: CBS/PDOK, vereenvoudigd door https://github.com/cartomap/nl
   - Landen: Natural Earth 1:50m, https://www.naturalearthdata.com (publiek domein)
+  - Regio's in Europa (deelstaten, provincies, kantons, departementen): Natural Earth 1:10m admin-1
 
-Gebruik:  python3 scripts/build-regions.py [jaar]     (standaard 2026)
+Gebruik:  python3 scripts/build-regions.py [jaar] [map-met-gedownloade-bestanden]   (jaar standaard 2026)
 Alleen de standaardbibliotheek van Python is nodig.
 """
 import json, math, sys, urllib.request
@@ -16,6 +17,7 @@ YEAR = sys.argv[1] if len(sys.argv) > 1 else "2026"
 OUT = Path(__file__).resolve().parent.parent / "public" / "regions"
 NL = f"https://raw.githubusercontent.com/cartomap/nl/gh-pages/wgs84/{{}}_{YEAR}.geojson"
 NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson"
+NE_ADMIN1 = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_1_states_provinces.geojson"
 
 CONTINENTS = {
     "Africa": "Afrika", "Antarctica": "Antarctica", "Asia": "Azië", "Europe": "Europa",
@@ -25,6 +27,10 @@ CONTINENTS = {
 
 
 def fetch(url):
+    cache = Path(sys.argv[2]) / url.rsplit("/", 1)[1] if len(sys.argv) > 2 else None
+    if cache and cache.exists():
+        print("uit cache:", cache)
+        return json.loads(cache.read_text())
     print("ophalen:", url)
     with urllib.request.urlopen(url) as r:
         return json.load(r)
@@ -150,6 +156,22 @@ def main():
                                          "continent": CONTINENTS.get(p["CONTINENT"], p["CONTINENT"])},
                           "geometry": compact(f["geometry"], 0.01, 3)})
     write("landen.json", countries)
+
+    # Regio's binnen Europese landen (Nederland zelf heeft al provincies en gemeenten)
+    europe = {f["properties"]["code"] for f in countries if f["properties"]["continent"] == "Europa"} - {"NL"}
+    regions = []
+    for f in fetch(NE_ADMIN1)["features"]:
+        p = f["properties"]
+        if p.get("iso_a2") not in europe or not f.get("geometry"):
+            continue
+        if p.get("type_en") == "Overseas department":
+            continue  # Franse overzeese gebieden liggen niet in Europa
+        group = p.get("region") if p.get("iso_a2") in ("FR", "IT", "ES", "GB", "BE", "PT", "IE") else None
+        regions.append({"type": "Feature",
+                        "properties": {"code": p.get("iso_3166_2") or p.get("adm1_code"), "name": p.get("name_nl") or p.get("name"),
+                                       "country": p["iso_a2"], **({"group": group} if group else {})},
+                        "geometry": compact(f["geometry"], 0.004, 3)})
+    write("regios-europa.json", regions)
 
 
 if __name__ == "__main__":

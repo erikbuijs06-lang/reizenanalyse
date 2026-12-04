@@ -13,6 +13,7 @@ export interface RegionCollection<P> { type: 'FeatureCollection'; features: Regi
 export interface CountryProps { code: string; name: string; continent: string }
 export interface GemeenteProps { code: string; name: string; prov: string }
 export interface ProvincieProps { code: string; name: string }
+export interface Admin1Props { code: string; name: string; country: string; group?: string }
 
 export function pointInRing(x: number, y: number, ring: Ring): boolean {
   let inside = false
@@ -94,17 +95,21 @@ export interface Regions {
   countries: RegionIndex<CountryProps>
   gemeenten: RegionIndex<GemeenteProps>
   provincies: RegionFeature<ProvincieProps>[]
+  /** Deelstaten, provincies, kantons, … in andere Europese landen */
+  admin1: RegionIndex<Admin1Props>
 }
 
 export function buildRegions(
   countries: RegionCollection<CountryProps>,
   gemeenten: RegionCollection<GemeenteProps>,
   provincies: RegionCollection<ProvincieProps>,
+  admin1: RegionCollection<Admin1Props> = { type: 'FeatureCollection', features: [] },
 ): Regions {
   return {
     countries: new RegionIndex(countries.features, 2),
     gemeenten: new RegionIndex(gemeenten.features, 0.05),
     provincies: provincies.features,
+    admin1: new RegionIndex(admin1.features, 0.5),
   }
 }
 
@@ -122,8 +127,22 @@ export function loadRegions(): Promise<Regions> {
       get<RegionCollection<CountryProps>>('landen.json'),
       get<RegionCollection<GemeenteProps>>('nl-gemeenten.json'),
       get<RegionCollection<ProvincieProps>>('nl-provincies.json'),
-    ]).then(([c, g, p]) => buildRegions(c, g, p))
+      get<RegionCollection<Admin1Props>>('regios-europa.json'),
+    ]).then(([c, g, p, a]) => buildRegions(c, g, p, a))
     cached.catch(() => { cached = null })
   }
   return cached
 }
+
+/** Hoe de regio's per land heten (en hoe de groepen erboven heten, als die er zijn). */
+export const ADMIN1_LABELS: Record<string, { unit: string; group?: string }> = {
+  DE: { unit: 'deelstaten' }, AT: { unit: 'deelstaten' }, CH: { unit: 'kantons' }, BE: { unit: 'provincies', group: 'gewesten' },
+  FR: { unit: 'departementen', group: 'regio\'s' }, IT: { unit: 'provincies', group: 'regio\'s' }, ES: { unit: 'provincies', group: 'regio\'s' },
+  GB: { unit: 'graafschappen', group: 'regio\'s' }, PT: { unit: 'districten', group: 'regio\'s' }, IE: { unit: 'graafschappen', group: 'provincies' },
+  LU: { unit: 'districten' }, DK: { unit: 'regio\'s' }, PL: { unit: 'woiwodschappen' }, CZ: { unit: 'regio\'s' }, NO: { unit: 'provincies' },
+  SE: { unit: 'provincies' }, FI: { unit: 'regio\'s' }, HU: { unit: 'comitaten' }, GR: { unit: 'regio\'s' }, HR: { unit: 'provincies' },
+}
+export const admin1Label = (country: string) => ADMIN1_LABELS[country] ?? { unit: "regio's" }
+
+/** Nederlandse namen voor de groepen die Natural Earth in het Engels geeft. */
+export const GROUP_NAMES: Record<string, string> = { Flemish: 'Vlaanderen', Walloon: 'Wallonië', Brussels: 'Brussel' }

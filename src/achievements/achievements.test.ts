@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { buildRegions, type RegionCollection, type CountryProps, type GemeenteProps, type ProvincieProps } from './regions'
+import { buildRegions, type Admin1Props, type RegionCollection, type CountryProps, type GemeenteProps, type ProvincieProps } from './regions'
 import { collectPoints, computeTiles, lngLatToTile, maxSquare, tileToLngLat } from './points'
 import { computeAchievements, extremes, summarizeRegions } from './compute'
 import type { Trip } from '../types'
@@ -10,6 +10,7 @@ const regions = buildRegions(
   load<RegionCollection<CountryProps>>('landen.json'),
   load<RegionCollection<GemeenteProps>>('nl-gemeenten.json'),
   load<RegionCollection<ProvincieProps>>('nl-provincies.json'),
+  load<RegionCollection<Admin1Props>>('regios-europa.json'),
 )
 
 describe('gebieden opzoeken', () => {
@@ -127,5 +128,32 @@ describe('achievements', () => {
   })
   it('zonder grenzen of tegels: geen gebieden- of tegelbadges', () => {
     expect(list.some((a) => a.category === 'Gebieden' || a.category === 'Tegels')).toBe(false)
+  })
+})
+
+describe('regio\'s in het buitenland', () => {
+  it.each([
+    [11.58, 48.14, 'DE', 'Beieren'], [7.75, 46.02, 'CH', 'Wallis'], [4.44, 50.41, 'BE', 'Henegouwen'], [4.40, 51.22, 'BE', 'Antwerpen'],
+    [6.96, 50.94, 'DE', 'Noordrijn-Westfalen'], [2.35, 48.86, 'FR', 'Parijs'], [13.40, 52.52, 'DE', 'Berlijn'], [16.37, 48.21, 'AT', 'Wenen'],
+  ])('%f,%f ligt in %s: %s', (lng, lat, country, name) => {
+    const r = regions.admin1.lookupNear(lng, lat, 0.02)
+    expect(r?.properties.country).toBe(country)
+    expect(r?.properties.name).toContain(name)
+  })
+  it('telt bezochte regio\'s per land en badges', () => {
+    const pts = [
+      { lng: 11.58, lat: 48.14, t: 1 }, { lng: 13.40, lat: 52.52, t: 2 }, { lng: 4.44, lat: 50.41, t: 3 }, { lng: 2.35, lat: 48.86, t: 4 },
+      { lng: 5.37, lat: 43.30, t: 5 }, // Marseille
+    ]
+    const s = summarizeRegions(pts, regions)
+    expect([...s.admin1.values()].filter((r) => r.country === 'DE')).toHaveLength(2)
+    expect(s.admin1Totals.get('DE')?.units).toBe(16)
+    expect(s.admin1Totals.get('CH')?.units).toBe(26)
+    expect(s.admin1Totals.get('BE')?.units).toBe(11)
+    expect(s.admin1Totals.get('FR')?.groups).toBe(13)
+    const a = computeAchievements({ trips: [], regions: s })
+    expect(a.find((x) => x.id === 'admin1-all-DE')?.progress).toMatchObject({ current: 2, target: 16 })
+    expect(a.find((x) => x.id === 'admin1-fr-regions')?.progress.current).toBe(2)
+    expect(a.find((x) => x.id === 'admin1-5')?.achieved).toBe(true)
   })
 })

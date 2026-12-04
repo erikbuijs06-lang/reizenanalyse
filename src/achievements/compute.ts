@@ -16,6 +16,10 @@ export interface RegionSummary {
   provincies: Map<string, RegionVisit>
   /** Aantal gemeenten per provincie (totaal), om percentages te tonen. */
   gemeentenPerProv: Map<string, number>
+  /** Regio's in andere Europese landen (deelstaten, provincies, kantons, …) */
+  admin1: Map<string, RegionVisit & { country: string; group?: string }>
+  /** Per land: totaal aantal regio's en groepen */
+  admin1Totals: Map<string, { units: number; groups: number }>
   provNames: Map<string, string>
   continents: Map<string, number> // continent → eerste keer
 }
@@ -35,6 +39,19 @@ export function summarizeRegions(points: SeenPoint[], regions: Regions): RegionS
   const provincies = new Map<string, RegionVisit>()
   const provNames = new Map(regions.provincies.map((p) => [p.properties.code, p.properties.name]))
   const gemeentenPerProv = new Map<string, number>()
+  const admin1 = new Map<string, RegionVisit & { country: string; group?: string }>()
+  const admin1Totals = new Map<string, { units: number; groups: number }>()
+  {
+    const groups = new Map<string, Set<string>>()
+    for (const f of regions.admin1.features) {
+      const { country, group } = f.properties
+      const t = admin1Totals.get(country) ?? { units: 0, groups: 0 }
+      t.units++
+      admin1Totals.set(country, t)
+      if (group) groups.set(country, (groups.get(country) ?? new Set()).add(group))
+    }
+    for (const [c, g] of groups) admin1Totals.get(c)!.groups = g.size
+  }
   for (const g of regions.gemeenten.features) gemeentenPerProv.set(g.properties.prov, (gemeentenPerProv.get(g.properties.prov) ?? 0) + 1)
 
   // Eerst grof kijken in welk land: in NL ook de gemeente (en daarmee de provincie).
@@ -51,6 +68,10 @@ export function summarizeRegions(points: SeenPoint[], regions: Regions): RegionS
     } else if (c) {
       const { code, name, continent } = c.properties
       mark(countries, { code, name, continent }, p)
+      if (admin1Totals.has(code)) {
+        const a = regions.admin1.lookupNear(p.lng, p.lat, 0.02)
+        if (a && a.properties.country === code) mark(admin1, { ...a.properties }, p)
+      }
     }
   }
   const continents = new Map<string, number>()
@@ -58,7 +79,7 @@ export function summarizeRegions(points: SeenPoint[], regions: Regions): RegionS
     if (c.continent === 'Oceanen') continue
     continents.set(c.continent, Math.min(continents.get(c.continent) ?? Infinity, c.first))
   }
-  return { countries, gemeenten, provincies, gemeentenPerProv, provNames, continents }
+  return { countries, gemeenten, provincies, gemeentenPerProv, provNames, continents, admin1, admin1Totals }
 }
 
 // ---------- Uiterste punten ----------
@@ -169,6 +190,34 @@ export function computeAchievements({ trips, regions, tiles }: AchievementInput)
     const bikeProvs = [...regions.provincies.values()].filter((p) => p.modes.has('cycling'))
     push({ id: 'prov-fiets', category: 'Gebieden', icon: '🚲', title: 'Rondje Nederland', description: 'Fiets in alle 12 provincies',
       achievedAt: bikeProvs.length >= 12 ? Math.max(...bikeProvs.map((p) => p.first)) : undefined, progress: { current: bikeProvs.length, target: 12 } })
+
+    // Regio's in het buitenland
+    const a1Times = [...regions.admin1.values()].map((r) => r.first)
+    for (const [n, title] of [[5, 'Regio-hopper'], [15, 'Europese regio\'s'], [40, 'Grensverlegger'], [100, 'Europa-kenner']] as const)
+      push({ id: `admin1-${n}`, category: 'Gebieden', icon: '🗺️', title, description: `Bezoek ${n} regio's in het buitenland (deelstaten, provincies, kantons, …)`,
+        achievedAt: kth(a1Times, n), progress: { current: Math.min(a1Times.length, n), target: n } })
+    const allOf = (country: string, icon: string, title: string, what: string) => {
+      const total = regions.admin1Totals.get(country)?.units ?? 0
+      if (!total) return
+      const times = [...regions.admin1.values()].filter((r) => r.country === country).map((r) => r.first)
+      push({ id: `admin1-all-${country}`, category: 'Gebieden', icon, title, description: `Bezoek alle ${total} ${what}`,
+        achievedAt: kth(times, total), progress: { current: times.length, target: total } })
+    }
+    allOf('BE', '🇧🇪', 'Heel België', 'Belgische provincies (incl. Brussel)')
+    allOf('DE', '🇩🇪', 'Alle Bundesländer', 'Duitse deelstaten')
+    allOf('CH', '🇨🇭', 'Alle kantons', 'Zwitserse kantons')
+    allOf('AT', '🇦🇹', 'Heel Oostenrijk', 'Oostenrijkse deelstaten')
+    allOf('LU', '🇱🇺', 'Heel Luxemburg', 'Luxemburgse districten')
+    {
+      const fr = [...regions.admin1.values()].filter((r) => r.country === 'FR')
+      const frGroups = new Map<string, number>()
+      for (const r of fr) if (r.group) frGroups.set(r.group, Math.min(frGroups.get(r.group) ?? Infinity, r.first))
+      const totalGroups = regions.admin1Totals.get('FR')?.groups ?? 13
+      push({ id: 'admin1-fr-regions', category: 'Gebieden', icon: '🇫🇷', title: 'Tour de France', description: `Bezoek alle ${totalGroups} Franse regio's`,
+        achievedAt: kth([...frGroups.values()], totalGroups), progress: { current: frGroups.size, target: totalGroups } })
+      push({ id: 'admin1-fr-25', category: 'Gebieden', icon: '🥖', title: 'Departementenjager', description: 'Bezoek 25 Franse departementen',
+        achievedAt: kth(fr.map((r) => r.first), 25), progress: { current: Math.min(fr.length, 25), target: 25 } })
+    }
 
     // Eén provincie helemaal compleet
     let bestPct = 0, bestDone: number | undefined

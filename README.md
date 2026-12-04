@@ -31,12 +31,16 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
   - records per vervoersmiddel, drukste dag, langste reeks
   - tabel met alle activiteiten
 - **Kaart:**
-  - routes in kleur per vervoersmiddel (Strava GPX/TCX/FIT en Google Tijdlijn-tussenpunten)
-  - vluchten als bogen
-  - bezochte plekken, met een hittekaart van waar je de meeste tijd doorbrengt
-  - klik op een route of plek voor details
+  - achtergrond licht, donker, satelliet of terrein; **globe** en **3D-terrein**
+  - routes gekleurd op vervoersmiddel, op jaar, of als **gloed** (vaak gereden = feller)
+  - **tijdlijn** met afspeelknop: zie je reizen door de jaren heen verschijnen
+  - **kraskaart**: de wereld is donker waar je nog niet was
+  - treinreizen over het echte spoor, vluchten als bogen, foto's, plekken, stations, hittekaart
+  - gebieden: gemeenten, buitenlandse regio's en landen; klik voor details; routes lichten op onder de muis
+  - instellingen worden onthouden
 - **Achievements** (63 badges, met de datum waarop je ze behaalde):
   - gebieden: provincies, alle 342 gemeenten, landen, continenten, Waddeneilanden, alle provincies per fiets
+  - regio's in het buitenland: Duitse deelstaten, Belgische provincies, Zwitserse kantons, Franse departementen en regio's, …
   - afstand per vervoersmiddel, rond de aarde, naar de maan
   - prestaties: centurion, (halve) marathon, hoogtemeters, grote reisdag
   - gewoontes: reeksen, vroege vogel, nachtuil, elke maand actief
@@ -127,7 +131,7 @@ scripts/build-stations.py Maakt public/stations/ opnieuw
 - Landsgrenzen: [Natural Earth](https://www.naturalearthdata.com) (publiek domein)
 - Spoornet: © OpenStreetMap-bijdragers (ODbL)
 - Stations en tariefafstanden: [Rijden de Treinen](https://www.rijdendetreinen.nl/open-data) (CC BY 4.0)
-- Kaart: © OpenStreetMap-bijdragers, © CARTO
+- Kaart: © OpenStreetMap-bijdragers, © CARTO; luchtfoto's © Esri; terreinkaart © OpenTopoMap; hoogtedata Mapzen/AWS
 
 ## Plannen
 

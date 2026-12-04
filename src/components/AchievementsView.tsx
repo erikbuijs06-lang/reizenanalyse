@@ -3,7 +3,7 @@ import type { Trip } from '../types'
 import { useAchievementData } from '../achievements/useAchievementData'
 import { CATEGORIES, computeAchievements, type Achievement, type Category } from '../achievements/compute'
 import type { SeenPoint } from '../achievements/points'
-import type { Regions } from '../achievements/regions'
+import { GROUP_NAMES, admin1Label, type Regions } from '../achievements/regions'
 import { MODES } from '../modes'
 import { date, fmt0, fmt1 } from '../lib/format'
 
@@ -71,6 +71,11 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
   }).sort((a, b) => b.visited / b.total - a.visited / a.total || a.name.localeCompare(b.name))
 
   const countries = [...regions.countries.values()].sort((a, b) => a.first - b.first)
+  const abroad = countries.filter((c) => regions.admin1Totals.has(c.code)).map((c) => {
+    const visited = [...regions.admin1.values()].filter((r) => r.country === c.code).sort((a, b) => a.name.localeCompare(b.name))
+    const t = regions.admin1Totals.get(c.code)!
+    return { code: c.code, name: c.name, total: t.units, groupsTotal: t.groups, groups: new Set(visited.map((v) => v.group).filter(Boolean)), visited, label: admin1Label(c.code) }
+  }).filter((c) => c.visited.length > 0)
 
   return (
     <>
@@ -167,6 +172,26 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
           </table>
         </section>
       </div>
+
+      {abroad.length > 0 && (
+        <section className="card">
+          <div className="card-head"><h2>Regio's in het buitenland <span className="muted small">klik op een land voor de lijst</span></h2></div>
+          <div className="abroad">
+            {abroad.map((c) => (
+              <details key={c.code} className="abroad-row">
+                <summary>
+                  <span className="abroad-name">{flag(c.code)} {c.name}</span>
+                  <span className="abroad-bar"><Progress value={c.visited.length} max={c.total} label={c.name} /></span>
+                  <span className="num small">{c.visited.length} / {c.total} {c.label.unit}{c.groupsTotal ? ` · ${c.groups.size} / ${c.groupsTotal} ${c.label.group}` : ''}</span>
+                </summary>
+                <ul className="abroad-list">
+                  {c.visited.map((r) => <li key={r.code}>{r.name} <span className="muted small">{r.group ? `${GROUP_NAMES[r.group] ?? r.group} · ` : ''}{date(r.first)}</span></li>)}
+                </ul>
+              </details>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="card">
         <div className="card-head"><h2>Uiterste punten</h2></div>

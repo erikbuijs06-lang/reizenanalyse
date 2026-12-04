@@ -1,0 +1,77 @@
+import { useState } from 'react'
+import { BASEMAPS, type Basemap } from '../map/styles'
+
+export type ColorMode = 'mode' | 'year' | 'glow'
+export interface Layers {
+  routes: boolean; places: boolean; photos: boolean; stations: boolean
+  heat: boolean; regions: boolean; tiles: boolean; fog: boolean
+}
+
+interface Props {
+  basemap: Basemap; onBasemap: (b: Basemap) => void
+  globe: boolean; onGlobe: (g: boolean) => void
+  terrain: boolean; onTerrain: (t: boolean) => void
+  color: ColorMode; onColor: (c: ColorMode) => void
+  layers: Layers; onLayers: (l: Partial<Layers>) => void
+  hasStations: boolean; hasPhotos: boolean; hasPlaces: boolean
+}
+
+const LAYER_INFO: [keyof Layers, string, string][] = [
+  ['routes', 'Routes', 'Al je verplaatsingen'],
+  ['photos', "Foto's", "Foto's met locatie"],
+  ['places', 'Plekken', 'Waar je verbleef'],
+  ['stations', 'Stations', 'Waar je in- en uitcheckte'],
+  ['heat', 'Hittekaart', 'Waar je de meeste tijd doorbracht'],
+  ['regions', 'Gebieden', 'Bezochte gemeenten, regio’s en landen'],
+  ['tiles', 'Tegels', 'Ontdekte vakjes op eigen kracht'],
+  ['fog', 'Kraskaart', 'De wereld is donker waar je nog niet was'],
+]
+
+/** Bedieningspaneel dat over de kaart zweeft. */
+export function MapControls(p: Props) {
+  const [open, setOpen] = useState(true)
+  const available = (k: keyof Layers) => (k === 'stations' ? p.hasStations : k === 'photos' ? p.hasPhotos : k === 'places' || k === 'heat' ? p.hasPlaces : true)
+  return (
+    <div className={`map-panel ${open ? 'open' : ''}`}>
+      <button className="map-panel-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {open ? '✕' : '☰'} <span>Kaart</span>
+      </button>
+      {open && (
+        <div className="map-panel-body">
+          <div className="map-panel-group">
+            <div className="map-panel-title">Achtergrond</div>
+            <div className="map-chips">
+              {(['auto', 'light', 'dark', 'satellite', 'terrain'] as Basemap[]).map((b) => (
+                <button key={b} aria-pressed={p.basemap === b} onClick={() => p.onBasemap(b)}>{b === 'auto' ? 'Auto' : BASEMAPS[b].label}</button>
+              ))}
+            </div>
+          </div>
+          <div className="map-panel-group">
+            <div className="map-panel-title">Weergave</div>
+            <div className="map-chips">
+              <button aria-pressed={p.globe} onClick={() => p.onGlobe(!p.globe)} title="Toon de aarde als bol (mooi voor vluchten)">🌍 Globe</button>
+              <button aria-pressed={p.terrain} onClick={() => p.onTerrain(!p.terrain)} title="Bergen en dalen in 3D (sleep met rechtermuisknop om te kantelen)">⛰️ 3D-terrein</button>
+            </div>
+          </div>
+          <div className="map-panel-group">
+            <div className="map-panel-title">Kleur van routes</div>
+            <div className="map-chips">
+              <button aria-pressed={p.color === 'mode'} onClick={() => p.onColor('mode')}>Vervoer</button>
+              <button aria-pressed={p.color === 'year'} onClick={() => p.onColor('year')}>Jaar</button>
+              <button aria-pressed={p.color === 'glow'} onClick={() => p.onColor('glow')} title="Hoe vaker je ergens kwam, hoe feller">✨ Gloed</button>
+            </div>
+          </div>
+          <div className="map-panel-group">
+            <div className="map-panel-title">Lagen</div>
+            {LAYER_INFO.filter(([k]) => available(k)).map(([k, label, hint]) => (
+              <label key={k} className="map-layer" title={hint}>
+                <input type="checkbox" checked={p.layers[k]} onChange={(e) => p.onLayers({ [k]: e.target.checked })} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
