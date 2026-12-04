@@ -4,6 +4,7 @@ import type { Regions } from './regions'
 import { HUMAN_POWERED_MODES, type SeenPoint, type TileStats } from './points'
 import { aggregatePlaces } from '../lib/places'
 import { haversineM } from '../lib/geo'
+import { CAPITAL_STATIONS } from '../ov'
 
 // ---------- Gebieden ----------
 
@@ -91,8 +92,8 @@ export function extremes(points: SeenPoint[], visits: Visit[]): Extremes {
 
 // ---------- Achievements ----------
 
-export type Category = 'Gebieden' | 'Afstand' | 'Prestaties' | 'Gewoontes' | 'Tegels'
-export const CATEGORIES: Category[] = ['Gebieden', 'Afstand', 'Prestaties', 'Gewoontes', 'Tegels']
+export type Category = 'Gebieden' | 'Afstand' | 'Prestaties' | 'Gewoontes' | 'OV' | 'Tegels'
+export const CATEGORIES: Category[] = ['Gebieden', 'Afstand', 'Prestaties', 'Gewoontes', 'OV', 'Tegels']
 
 export interface Achievement {
   id: string
@@ -293,6 +294,52 @@ export function computeAchievements({ trips, regions, tiles }: AchievementInput)
     for (const t of sorted) if (t.mode !== 'other' && !modesUsed.has(t.mode)) modesUsed.set(t.mode, t.start)
     push({ id: 'all-modes', category: 'Gewoontes', icon: '🎒', title: 'Alles geprobeerd', description: 'Gebruik 6 verschillende vervoersmiddelen',
       achievedAt: kth([...modesUsed.values()], 6), progress: { current: Math.min(modesUsed.size, 6), target: 6 } })
+  }
+
+  // --- OV (alleen als er NS-/OV-chipkaartgegevens zijn) ---
+  const ov = sorted.filter((t) => t.ov)
+  if (ov.length) {
+    const first = new Map<string, number>() // stationscode → eerste keer
+    const foreign = new Map<string, number>()
+    for (const t of ov) {
+      for (const [code, country] of [[t.ov!.fromCode, t.ov!.fromCountry], [t.ov!.toCode, t.ov!.toCountry]] as const) {
+        if (!code) continue
+        if (country === 'NL') { if (!first.has(code)) first.set(code, t.start) }
+        else if (!foreign.has(code)) foreign.set(code, t.start)
+      }
+    }
+    const times = [...first.values()]
+    for (const [n, title] of [[10, 'Op het perron'], [25, 'Treinliefhebber'], [50, 'Spoorzoeker'], [100, 'Stationsverzamelaar'], [200, 'Treinspotter'], [397, 'Alle 397 stations']] as const)
+      push({ id: `stations-${n}`, category: 'OV', icon: '🚉', title, description: `In- of uitchecken op ${n} Nederlandse stations`,
+        achievedAt: kth(times, n), progress: { current: Math.min(times.length, n), target: n } })
+    const capTimes = CAPITAL_STATIONS.flatMap(([, codes]) => {
+      const ts = codes.map((c) => first.get(c)).filter((x): x is number => x !== undefined)
+      return ts.length ? [Math.min(...ts)] : []
+    })
+    push({ id: 'ov-capitals', category: 'OV', icon: '🏛️', title: 'Hoofdstedentour', description: 'Bezoek alle 12 provinciehoofdsteden met de trein',
+      achievedAt: kth(capTimes, 12), progress: { current: capTimes.length, target: 12 } })
+    push({ id: 'ov-foreign', category: 'OV', icon: '🛤️', title: 'Grensoverschrijdend', description: 'Reis met de trein naar een station in het buitenland',
+      achievedAt: kth([...foreign.values()], 1), progress: { current: Math.min(foreign.size, 1), target: 1 } })
+    const early = ov.find((t) => t.mode === 'train' && new Date(t.start).getHours() < 6)
+    push({ id: 'ov-early', category: 'OV', icon: '☕', title: 'Eerste trein', description: 'Check in voor een trein vóór 6:00 uur',
+      achievedAt: early?.start, progress: { current: early ? 1 : 0, target: 1 } })
+    const routeCount = new Map<string, { n: number; at?: number }>()
+    for (const t of ov) {
+      if (!t.ov?.to || t.ov.missedCheckout) continue
+      const k = [t.ov.from, t.ov.to].sort().join('|')
+      const r = routeCount.get(k) ?? { n: 0 }
+      r.n++
+      if (r.n === 100 && r.at === undefined) r.at = t.start
+      routeCount.set(k, r)
+    }
+    const bestRoute = Math.max(0, ...[...routeCount.values()].map((r) => r.n))
+    const stamgast = [...routeCount.values()].map((r) => r.at).filter((x): x is number => x !== undefined).sort((a, b) => a - b)[0]
+    push({ id: 'ov-regular', category: 'OV', icon: '🔁', title: 'Stamgast', description: 'Reis 100 keer hetzelfde traject',
+      achievedAt: stamgast, progress: { current: Math.min(bestRoute, 100), target: 100 } })
+    const clean = ov.filter((t) => !t.ov?.missedCheckout).length
+    const missed = ov.length - clean
+    push({ id: 'ov-checkout', category: 'OV', icon: '✅', title: 'Nooit vergeten', description: '100 OV-reizen zonder één keer te vergeten uit te checken',
+      achieved: missed === 0 && clean >= 100, progress: { current: missed ? 0 : Math.min(clean, 100), target: 100 } })
   }
 
   // --- Tegels ---

@@ -9,6 +9,12 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
 - Strava-export importeren (de hele `.zip` of alleen `activities.csv`, Engels of Nederlands)
 - Google Tijdlijn-export importeren (Android `Timeline.json` en iPhone `location-history.json`): verplaatsingen met vervoersmiddel en bezochte plekken
 - Ontdubbelen: staat een rit in Strava én in Google Tijdlijn, dan telt alleen de Strava-versie
+- **NS / OV-chipkaart** (reishistorie als CSV, van Mijn NS of ov-chipkaart.nl):
+  - treinreizen met exacte stations en kilometers volgens de NS-tarieftabel; bus/tram/metro apart
+  - pagina **🚆 OV**: reiskosten per maand, prijs per km, vaste trajecten, stations, spits/dal, 1e klas,
+    vergeten uitchecks, opvallende reizen (langste, duurste, vroegste, laatste), provinciehoofdsteden
+  - stations op de kaart en OV-achievements (stations verzamelen, hoofdstedentour, stamgast, …)
+  - gaat voor op Google Tijdlijn bij dezelfde reis
 - **Google Foto's** (Takeout-zips, alle delen tegelijk) en **mappen met foto's** (locatie uit EXIF):
   - foto's op de kaart, gegroepeerd met voorbeeldfoto
   - foto's die je onderweg nam in de pop-up van een rit
@@ -70,6 +76,13 @@ Sinds 2024 staat je tijdlijn op je telefoon. Exporteer hem zo:
 
 Zet het JSON-bestand op je computer en sleep het in de app. Een nieuwe export vervangt de vorige.
 
+## Je NS-reishistorie exporteren
+
+- **Mijn NS:** log in op ns.nl → *Mijn NS* → *Reishistorie* → kies een periode → *Exporteren/Downloaden* (CSV).
+- **ov-chipkaart.nl:** log in → *Reishistorie* → kies je kaart en periode → *Exporteren* (CSV).
+
+Je kunt meerdere bestanden (bijv. per jaar) tegelijk in de app slepen. Dubbele reizen worden overgeslagen.
+
 ## Je Google Foto's exporteren
 
 1. Ga naar https://takeout.google.com en klik op *Deselecteer alles*.
@@ -89,6 +102,8 @@ src/
   importers/google.ts   Google Tijdlijn-export → Trips, Visits en Routes
   importers/routes.ts   GPX-, TCX- en FIT-bestanden lezen
   importers/photos.ts   Google Foto's (Takeout) en EXIF uit losse foto's
+  importers/ns.ts       NS- en OV-chipkaartexport (CSV), stations herkennen
+  ov.ts                 Berekeningen voor de OV-pagina
   importers/files.ts    Bestanden uit (grote) zips en mappen lezen
   lib/backup.ts         Back-up maken en terugzetten
   lib/geo.ts            Afstanden, vereenvoudigen van lijnen, vliegbogen
@@ -96,6 +111,8 @@ src/
   achievements/         Gebieden opzoeken, tegels, alle achievement-regels
 public/regions/         Grenzen van gemeenten, provincies en landen
 scripts/build-regions.py  Maakt public/regions/ opnieuw (bijv. bij een nieuwe gemeentelijke indeling)
+public/stations/        Stations en NS-tariefafstanden
+scripts/build-stations.py Maakt public/stations/ opnieuw
   stats.ts              Alle berekeningen voor het dashboard
   db.ts                 Lokale opslag in de browser
   demo.ts               Nepdata om mee te testen
@@ -106,6 +123,7 @@ scripts/build-regions.py  Maakt public/regions/ opnieuw (bijv. bij een nieuwe ge
 
 - Gemeente- en provinciegrenzen: CBS/PDOK, vereenvoudigd via [cartomap/nl](https://github.com/cartomap/nl)
 - Landsgrenzen: [Natural Earth](https://www.naturalearthdata.com) (publiek domein)
+- Stations en tariefafstanden: [Rijden de Treinen](https://www.rijdendetreinen.nl/open-data) (CC BY 4.0)
 - Kaart: © OpenStreetMap-bijdragers, © CARTO
 
 ## Plannen

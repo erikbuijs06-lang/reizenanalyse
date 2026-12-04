@@ -14,12 +14,13 @@ import { RecordsTable, TripsTable } from './components/Tables'
 // De kaart is een groot onderdeel: pas laden als je hem opent.
 const MapView = lazy(() => import('./components/MapView'))
 const AchievementsView = lazy(() => import('./components/AchievementsView'))
+const OvView = lazy(() => import('./components/OvView'))
 
 export default function App() {
   const [trips, setTrips] = useState<Trip[] | null>(null)
   const [filters, setFilters] = useState<Filters>({ year: null, modes: new Set(MODE_ORDER), includeVirtual: true })
   const dark = useDarkMode()
-  const [view, setView] = useState<'stats' | 'map' | 'achievements'>('stats')
+  const [view, setView] = useState<'stats' | 'map' | 'ov' | 'achievements'>('stats')
   /** Telt op bij elke import, zodat de kaart weet dat hij routes opnieuw moet laden. */
   const [dataVersion, setDataVersion] = useState(0)
 
@@ -65,6 +66,7 @@ export default function App() {
   const years = useMemo(() => yearsIn(all), [all])
   const presentModes = useMemo(() => MODE_ORDER.filter((m) => all.some((t) => t.mode === m)), [all])
   const hasVirtual = all.some((t) => t.virtual)
+  const hasOv = all.some((t) => t.ov)
   const filtered = useMemo(() => applyFilters(all, filters), [all, filters])
   const tot = useMemo(() => totals(filtered), [filtered])
   const hl = useMemo(() => highlights(filtered), [filtered])
@@ -85,8 +87,8 @@ export default function App() {
         <p className="muted">Waar je allemaal bent geweest, en hoe.</p>
         {all.length > 0 && (
           <p className="muted small">
-            Bronnen: {sources.map((s) => ({ strava: 'Strava', google: 'Google Tijdlijn', komoot: 'Komoot', demo: 'Demodata' })[s]).join(', ')}
-            {deduped.removed > 0 && ` · ${fmt0(deduped.removed)} dubbele Google-segmenten weggelaten (staan al in Strava)`}
+            Bronnen: {sources.map((s) => ({ strava: 'Strava', google: 'Google Tijdlijn', komoot: 'Komoot', ns: 'NS / OV-chipkaart', demo: 'Demodata' })[s]).join(', ')}
+            {deduped.removed > 0 && ` · ${fmt0(deduped.removed)} dubbele Google-segmenten weggelaten (staan al in Strava of NS)`}
           </p>
         )}
       </header>
@@ -99,6 +101,7 @@ export default function App() {
           <nav className="tabs" role="tablist">
             <button role="tab" aria-selected={view === 'stats'} onClick={() => setView('stats')}>📊 Statistieken</button>
             <button role="tab" aria-selected={view === 'map'} onClick={() => setView('map')}>🗺️ Kaart</button>
+            {hasOv && <button role="tab" aria-selected={view === 'ov'} onClick={() => setView('ov')}>🚆 OV</button>}
             <button role="tab" aria-selected={view === 'achievements'} onClick={() => setView('achievements')}>🏆 Achievements</button>
           </nav>
 
@@ -107,13 +110,13 @@ export default function App() {
               <option value="">Alle jaren</option>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
-            {presentModes.map((m) => (
+            {view !== 'ov' && presentModes.map((m) => (
               <button key={m} className="chip" aria-pressed={filters.modes.has(m)} onClick={() => toggleMode(m)}>
                 <span className="dot" style={{ background: MODES[m].color[dark ? 'dark' : 'light'] }} />
                 {MODES[m].label}
               </button>
             ))}
-            {hasVirtual && (
+            {hasVirtual && view !== 'ov' && (
               <label className="chip">
                 <input type="checkbox" checked={filters.includeVirtual} onChange={(e) => setFilters({ ...filters, includeVirtual: e.target.checked })} />
                 Virtuele ritten
@@ -121,7 +124,11 @@ export default function App() {
             )}
           </div>}
 
-          {view === 'achievements' ? (
+          {view === 'ov' ? (
+            <Suspense fallback={<p className="card muted">Laden…</p>}>
+              <OvView trips={filters.year === null ? all : all.filter((t) => new Date(t.start).getFullYear() === filters.year)} dark={dark} />
+            </Suspense>
+          ) : view === 'achievements' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
               <AchievementsView allTrips={all} dataVersion={dataVersion} />
             </Suspense>

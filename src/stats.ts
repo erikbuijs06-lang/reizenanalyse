@@ -8,16 +8,16 @@ export interface Filters {
   includeVirtual: boolean
 }
 
-/** Bronnen met nauwkeurige GPS: die winnen van Google Tijdlijn als ze tegelijk plaatsvonden. */
-const PRECISE_SOURCES = new Set<Trip['source']>(['strava', 'komoot'])
+/** Bronnen met nauwkeurige gegevens (GPS of exacte stations): die winnen van Google Tijdlijn als ze tegelijk plaatsvonden. */
+const PRECISE_SOURCES = new Set<Trip['source']>(['strava', 'komoot', 'ns'])
 
 /**
- * Verwijdert Google-segmenten die voor minstens de helft overlappen met een Strava-/Komoot-activiteit.
+ * Verwijdert Google-segmenten die voor minstens de helft overlappen met een Strava-/Komoot-activiteit of NS-reis.
  * Zo telt een fietsrit die in beide staat maar één keer mee.
  */
 export function dedupe(trips: Trip[]): { trips: Trip[]; removed: number } {
   const precise = trips
-    .filter((t) => PRECISE_SOURCES.has(t.source) && !t.virtual)
+    .filter((t) => PRECISE_SOURCES.has(t.source) && !t.virtual && !t.ov?.missedCheckout)
     .map((t) => [t.start, t.start + Math.max(t.elapsedS, t.durationS) * 1000] as const)
     .sort((a, b) => a[0] - b[0])
   if (precise.length === 0) return { trips, removed: 0 }

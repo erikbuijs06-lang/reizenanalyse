@@ -56,9 +56,19 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
             photoSources.push(...entries)
           }
         } else if (name.endsWith('.csv')) {
-          const { trips, skipped } = await importStravaFile(file)
-          await onImport({ trips })
-          messages.push(`${fmt0(trips.length)} Strava-activiteiten geïmporteerd${skipped ? ` (${skipped} overgeslagen)` : ''}.`)
+          const text = await file.text()
+          const { looksLikeNsCsv, parseNsCsv, loadStationData } = await import('../importers/ns')
+          if (looksLikeNsCsv(text.slice(0, 500).split(/\r?\n/)[0].replace(/^\uFEFF/, ''))) {
+            setStatus({ kind: 'busy', text: `${file.name} inlezen…` })
+            const { trips, skipped, otherStops } = parseNsCsv(text, await loadStationData())
+            await onImport({ trips })
+            const train = trips.filter((t) => t.mode === 'train').length
+            messages.push(`${file.name}: ${fmt0(train)} treinreizen${trips.length - train ? ` en ${fmt0(trips.length - train)} bus-/tram-/metroritten` : ''} geïmporteerd${skipped ? ` (${fmt0(skipped)} regels zonder reis overgeslagen, zoals opladen)` : ''}.${otherStops && trips.length - train === 0 ? ` ${otherStops} haltes niet herkend.` : ''}`)
+          } else {
+            const { trips, skipped } = await importStravaFile(file)
+            await onImport({ trips })
+            messages.push(`${fmt0(trips.length)} Strava-activiteiten geïmporteerd${skipped ? ` (${skipped} overgeslagen)` : ''}.`)
+          }
         } else if (name.endsWith('.json') && !(file as File & { webkitRelativePath?: string }).webkitRelativePath) {
           setStatus({ kind: 'busy', text: `${file.name} inlezen…` })
           const { trips, visits, routes, skipped, format } = await importGoogleFile(file)
@@ -120,7 +130,7 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
       >
         <p><strong>Sleep je bestanden of mappen hierheen</strong></p>
         <p className="muted small">
-          Strava-export (<code>.zip</code>) · Google Tijdlijn (<code>.json</code>) · Google Foto's (Takeout-<code>.zip</code>'s, alle delen tegelijk) · een map met foto's · een back-up (<code>.json.gz</code>)
+          Strava-export (<code>.zip</code>) · NS / OV-chipkaart (<code>.csv</code>) · Google Tijdlijn (<code>.json</code>) · Google Foto's (Takeout-<code>.zip</code>'s, alle delen tegelijk) · een map met foto's · een back-up (<code>.json.gz</code>)
         </p>
         <div className="import-actions center">
           <label className={`button ${busy ? 'disabled' : ''}`}>

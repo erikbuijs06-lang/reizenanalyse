@@ -10,7 +10,7 @@ export type Mode =
   | 'water'
   | 'other'
 
-export type Source = 'strava' | 'google' | 'komoot' | 'demo'
+export type Source = 'strava' | 'google' | 'komoot' | 'ns' | 'demo'
 
 /** Eén verplaatsing of activiteit, ongeacht de bron. */
 export interface Trip {
@@ -42,6 +42,25 @@ export interface Trip {
   endLng?: number
   /** Hoe zeker de bron is van het vervoersmiddel (0–1), bijv. bij Google Tijdlijn. */
   confidence?: number
+  /** OV-reizen (NS / OV-chipkaart) */
+  ov?: OvDetails
+}
+
+export interface OvDetails {
+  from: string
+  to?: string
+  /** Stationscode (bijv. UT), als het een treinstation is. */
+  fromCode?: string
+  toCode?: string
+  fromCountry?: string
+  toCountry?: string
+  costEur?: number
+  travelClass?: string
+  product?: string
+  /** Vergeten uit te checken (of een correctie-/instaptarief). */
+  missedCheckout?: boolean
+  /** Afstand komt uit de officiële tarieftabel (anders: geschat). */
+  tariffDistance?: boolean
 }
 
 /** Een verblijf op een plek (uit Google Tijdlijn). */
