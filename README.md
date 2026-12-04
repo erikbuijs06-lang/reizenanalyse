@@ -22,6 +22,14 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
   - vluchten als bogen
   - bezochte plekken, met een hittekaart van waar je de meeste tijd doorbrengt
   - klik op een route of plek voor details
+- **Achievements** (63 badges, met de datum waarop je ze behaalde):
+  - gebieden: provincies, alle 342 gemeenten, landen, continenten, Waddeneilanden, alle provincies per fiets
+  - afstand per vervoersmiddel, rond de aarde, naar de maan
+  - prestaties: centurion, (halve) marathon, hoogtemeters, grote reisdag
+  - gewoontes: reeksen, vroege vogel, nachtuil, elke maand actief
+  - tegels: kaarttegels (zoom 14) op eigen kracht en je grootste aaneengesloten vierkant
+  - gemeenten per provincie, landen in volgorde van je eerste bezoek, uiterste punten, verst van huis
+- Kaartlagen **Gebieden** (bezochte gemeenten en landen) en **Tegels**
 - Filters op jaar, vervoersmiddel en virtuele ritten (gelden voor dashboard én kaart)
 - Demodata om alles uit te proberen zonder eigen export
 - Licht en donker thema
@@ -61,11 +69,20 @@ src/
   importers/routes.ts   GPX-, TCX- en FIT-bestanden lezen
   lib/geo.ts            Afstanden, vereenvoudigen van lijnen, vliegbogen
   components/MapView    De kaart (MapLibre, kaartstijl van CARTO/OpenStreetMap)
+  achievements/         Gebieden opzoeken, tegels, alle achievement-regels
+public/regions/         Grenzen van gemeenten, provincies en landen
+scripts/build-regions.py  Maakt public/regions/ opnieuw (bijv. bij een nieuwe gemeentelijke indeling)
   stats.ts              Alle berekeningen voor het dashboard
   db.ts                 Lokale opslag in de browser
   demo.ts               Nepdata om mee te testen
   components/           Grafieken, tabellen en importscherm
 ```
+
+## Bronnen
+
+- Gemeente- en provinciegrenzen: CBS/PDOK, vereenvoudigd via [cartomap/nl](https://github.com/cartomap/nl)
+- Landsgrenzen: [Natural Earth](https://www.naturalearthdata.com) (publiek domein)
+- Kaart: © OpenStreetMap-bijdragers, © CARTO
 
 ## Plannen
 
@@ -74,4 +91,4 @@ src/
 3. ~~Google Tijdlijn-import (vervoersmiddelen, bezochte plekken, ontdubbelen met Strava)~~ ✅
 4. ~~Kaart met routes per vervoersmiddel~~ ✅
 5. Foto's met locatie en Komoot
-6. Achievements: provincies, gemeenten, landen, tegels, mijlpalen
+6. ~~Achievements: provincies, gemeenten, landen, tegels, mijlpalen~~ ✅

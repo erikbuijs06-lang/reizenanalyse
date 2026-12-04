@@ -1,0 +1,129 @@
+/** Grenzen van landen, provincies en gemeenten, met een snelle "in welk gebied ligt dit punt?". */
+
+type Ring = [number, number][]
+type MultiPolygon = Ring[][]
+
+export interface RegionFeature<P> {
+  type: 'Feature'
+  properties: P
+  geometry: { type: 'MultiPolygon'; coordinates: MultiPolygon }
+}
+export interface RegionCollection<P> { type: 'FeatureCollection'; features: RegionFeature<P>[] }
+
+export interface CountryProps { code: string; name: string; continent: string }
+export interface GemeenteProps { code: string; name: string; prov: string }
+export interface ProvincieProps { code: string; name: string }
+
+export function pointInRing(x: number, y: number, ring: Ring): boolean {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
+
+/** Binnen de buitenrand en niet in een gat. */
+export function pointInMultiPolygon(x: number, y: number, mp: MultiPolygon): boolean {
+  for (const poly of mp) {
+    if (!pointInRing(x, y, poly[0])) continue
+    let inHole = false
+    for (let h = 1; h < poly.length; h++) if (pointInRing(x, y, poly[h])) { inHole = true; break }
+    if (!inHole) return true
+  }
+  return false
+}
+
+/**
+ * Ruimtelijke index: deelt de wereld op in vakjes van `cell` graden en onthoudt per vakje welke
+ * gebieden er (met hun omhullende rechthoek) in kunnen liggen. Zo hoeven we per punt maar een paar
+ * gebieden echt te controleren.
+ */
+export class RegionIndex<P> {
+  private grid = new Map<string, number[]>()
+  private bboxes: [number, number, number, number][] = []
+  readonly features: RegionFeature<P>[]
+  private cell: number
+  constructor(features: RegionFeature<P>[], cell: number) {
+    this.features = features
+    this.cell = cell
+    features.forEach((f, idx) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+      for (const poly of f.geometry.coordinates) for (const [x, y] of poly[0]) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+      }
+      this.bboxes.push([x0, y0, x1, y1])
+      for (let gx = Math.floor(x0 / cell); gx <= Math.floor(x1 / cell); gx++)
+        for (let gy = Math.floor(y0 / cell); gy <= Math.floor(y1 / cell); gy++) {
+          const k = `${gx},${gy}`
+          const list = this.grid.get(k)
+          if (list) list.push(idx); else this.grid.set(k, [idx])
+        }
+    })
+  }
+  lookup(lng: number, lat: number): RegionFeature<P> | undefined {
+    const list = this.grid.get(`${Math.floor(lng / this.cell)},${Math.floor(lat / this.cell)}`)
+    if (!list) return undefined
+    for (const idx of list) {
+      const [x0, y0, x1, y1] = this.bboxes[idx]
+      if (lng < x0 || lng > x1 || lat < y0 || lat > y1) continue
+      if (pointInMultiPolygon(lng, lat, this.features[idx].geometry.coordinates)) return this.features[idx]
+    }
+    return undefined
+  }
+  /**
+   * Zoals lookup, maar ligt het punt nét buiten alle grenzen (vereenvoudigde kustlijn), dan kijken we
+   * in een kring van ~`radiusDeg` eromheen. Zo telt een dag op het strand toch mee.
+   */
+  lookupNear(lng: number, lat: number, radiusDeg = 0.03): RegionFeature<P> | undefined {
+    const hit = this.lookup(lng, lat)
+    if (hit) return hit
+    const sx = radiusDeg / Math.max(0.2, Math.cos((lat * Math.PI) / 180))
+    for (const f of [0.5, 1]) {
+      for (let a = 0; a < 8; a++) {
+        const ang = (a * Math.PI) / 4
+        const near = this.lookup(lng + Math.cos(ang) * sx * f, lat + Math.sin(ang) * radiusDeg * f)
+        if (near) return near
+      }
+    }
+    return undefined
+  }
+}
+
+export interface Regions {
+  countries: RegionIndex<CountryProps>
+  gemeenten: RegionIndex<GemeenteProps>
+  provincies: RegionFeature<ProvincieProps>[]
+}
+
+export function buildRegions(
+  countries: RegionCollection<CountryProps>,
+  gemeenten: RegionCollection<GemeenteProps>,
+  provincies: RegionCollection<ProvincieProps>,
+): Regions {
+  return {
+    countries: new RegionIndex(countries.features, 2),
+    gemeenten: new RegionIndex(gemeenten.features, 0.05),
+    provincies: provincies.features,
+  }
+}
+
+let cached: Promise<Regions> | null = null
+
+/** Laadt de grensbestanden één keer (ze staan in public/regions/). */
+export function loadRegions(): Promise<Regions> {
+  if (!cached) {
+    const base = import.meta.env.BASE_URL
+    const get = <T,>(f: string) => fetch(`${base}regions/${f}`).then((r) => {
+      if (!r.ok) throw new Error(`Kon ${f} niet laden`)
+      return r.json() as Promise<T>
+    })
+    cached = Promise.all([
+      get<RegionCollection<CountryProps>>('landen.json'),
+      get<RegionCollection<GemeenteProps>>('nl-gemeenten.json'),
+      get<RegionCollection<ProvincieProps>>('nl-provincies.json'),
+    ]).then(([c, g, p]) => buildRegions(c, g, p))
+    cached.catch(() => { cached = null })
+  }
+  return cached
+}

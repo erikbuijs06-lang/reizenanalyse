@@ -1,0 +1,309 @@
+import type { Mode, Trip, Visit } from '../types'
+import { MODES } from '../modes'
+import type { Regions } from './regions'
+import { HUMAN_POWERED_MODES, type SeenPoint, type TileStats } from './points'
+import { aggregatePlaces } from '../lib/places'
+import { haversineM } from '../lib/geo'
+
+// ---------- Gebieden ----------
+
+export interface RegionVisit { code: string; name: string; first: number; modes: Set<Mode> }
+
+export interface RegionSummary {
+  countries: Map<string, RegionVisit & { continent: string }>
+  gemeenten: Map<string, RegionVisit & { prov: string }>
+  provincies: Map<string, RegionVisit>
+  /** Aantal gemeenten per provincie (totaal), om percentages te tonen. */
+  gemeentenPerProv: Map<string, number>
+  provNames: Map<string, string>
+  continents: Map<string, number> // continent → eerste keer
+}
+
+function mark<T extends RegionVisit>(m: Map<string, T>, base: Omit<T, 'first' | 'modes'>, p: SeenPoint) {
+  const cur = m.get(base.code)
+  if (!cur) m.set(base.code, { ...base, first: p.t, modes: new Set(p.mode ? [p.mode] : []) } as T)
+  else {
+    if (p.t < cur.first) cur.first = p.t
+    if (p.mode) cur.modes.add(p.mode)
+  }
+}
+
+export function summarizeRegions(points: SeenPoint[], regions: Regions): RegionSummary {
+  const countries = new Map<string, RegionVisit & { continent: string }>()
+  const gemeenten = new Map<string, RegionVisit & { prov: string }>()
+  const provincies = new Map<string, RegionVisit>()
+  const provNames = new Map(regions.provincies.map((p) => [p.properties.code, p.properties.name]))
+  const gemeentenPerProv = new Map<string, number>()
+  for (const g of regions.gemeenten.features) gemeentenPerProv.set(g.properties.prov, (gemeentenPerProv.get(g.properties.prov) ?? 0) + 1)
+
+  // Eerst grof kijken in welk land: in NL ook de gemeente (en daarmee de provincie).
+  // De vereenvoudigde gemeentegrenzen langs de kust zijn wat krap, dus binnen NL's omhullende altijd proberen.
+  for (const p of points) {
+    const inNlBox = p.lng > 3.2 && p.lng < 7.3 && p.lat > 50.7 && p.lat < 53.6
+    const g = inNlBox ? regions.gemeenten.lookupNear(p.lng, p.lat, 0.01) : undefined
+    const c = g ? undefined : regions.countries.lookupNear(p.lng, p.lat)
+    if (g) {
+      const { code, name, prov } = g.properties
+      mark(gemeenten, { code, name, prov }, p)
+      mark(provincies, { code: prov, name: provNames.get(prov) ?? prov }, p)
+      mark(countries, { code: 'NL', name: 'Nederland', continent: 'Europa' }, p)
+    } else if (c) {
+      const { code, name, continent } = c.properties
+      mark(countries, { code, name, continent }, p)
+    }
+  }
+  const continents = new Map<string, number>()
+  for (const c of countries.values()) {
+    if (c.continent === 'Oceanen') continue
+    continents.set(c.continent, Math.min(continents.get(c.continent) ?? Infinity, c.first))
+  }
+  return { countries, gemeenten, provincies, gemeentenPerProv, provNames, continents }
+}
+
+// ---------- Uiterste punten ----------
+
+export interface Extremes {
+  north?: SeenPoint; south?: SeenPoint; east?: SeenPoint; west?: SeenPoint
+  home?: { lat: number; lng: number }
+  farthest?: SeenPoint & { km: number }
+}
+
+export function extremes(points: SeenPoint[], visits: Visit[]): Extremes {
+  const e: Extremes = {}
+  for (const p of points) {
+    if (!e.north || p.lat > e.north.lat) e.north = p
+    if (!e.south || p.lat < e.south.lat) e.south = p
+    if (!e.east || p.lng > e.east.lng) e.east = p
+    if (!e.west || p.lng < e.west.lng) e.west = p
+  }
+  // Thuis: de plek die Google als thuis herkent, anders waar je de meeste tijd was.
+  const places = aggregatePlaces(visits).sort((a, b) => b.hours - a.hours)
+  const home = places.find((p) => p.type && /HOME/.test(p.type)) ?? places[0]
+  if (home) {
+    e.home = { lat: home.lat, lng: home.lng }
+    for (const p of points) {
+      const km = haversineM(home.lat, home.lng, p.lat, p.lng) / 1000
+      if (!e.farthest || km > e.farthest.km) e.farthest = { ...p, km }
+    }
+  }
+  return e
+}
+
+// ---------- Achievements ----------
+
+export type Category = 'Gebieden' | 'Afstand' | 'Prestaties' | 'Gewoontes' | 'Tegels'
+export const CATEGORIES: Category[] = ['Gebieden', 'Afstand', 'Prestaties', 'Gewoontes', 'Tegels']
+
+export interface Achievement {
+  id: string
+  category: Category
+  icon: string
+  title: string
+  description: string
+  achieved: boolean
+  /** Wanneer behaald (ms), als dat bekend is. */
+  achievedAt?: number
+  progress: { current: number; target: number; unit?: string }
+}
+
+/** Het moment waarop de k-de waarde (gesorteerd) werd bereikt. */
+const kth = (times: number[], k: number) => {
+  const s = [...times].sort((a, b) => a - b)
+  return s.length >= k ? s[k - 1] : undefined
+}
+
+/** Wanneer de opgetelde waarde voor het eerst `target` haalde. */
+function crossedAt(trips: Trip[], value: (t: Trip) => number, target: number) {
+  let sum = 0
+  for (const t of trips) {
+    sum += value(t)
+    if (sum >= target) return { at: t.start, sum: total(trips, value) }
+  }
+  return { at: undefined, sum }
+}
+const total = (trips: Trip[], value: (t: Trip) => number) => trips.reduce((s, t) => s + value(t), 0)
+
+const fmtKm = (n: number) => new Intl.NumberFormat('nl-NL').format(n)
+
+export interface AchievementInput {
+  trips: Trip[] // alle (ontdubbelde) verplaatsingen
+  regions?: RegionSummary
+  tiles?: TileStats
+}
+
+export function computeAchievements({ trips, regions, tiles }: AchievementInput): Achievement[] {
+  const list: Achievement[] = []
+  const sorted = trips.filter((t) => !t.virtual).sort((a, b) => a.start - b.start)
+  const human = sorted.filter((t) => HUMAN_POWERED_MODES.includes(t.mode))
+  const push = (a: Omit<Achievement, 'achieved'> & { achieved?: boolean }) =>
+    list.push({ ...a, achieved: a.achieved ?? a.achievedAt !== undefined })
+
+  // --- Gebieden ---
+  if (regions) {
+    const provTimes = [...regions.provincies.values()].map((r) => r.first)
+    for (const [n, title, icon] of [[3, 'Uitstapjes', '🧭'], [6, 'Halverwege', '🗺️'], [9, 'Bijna overal', '🚩'], [12, 'Heel Nederland', '🇳🇱']] as const)
+      push({ id: `prov-${n}`, category: 'Gebieden', icon, title, description: `Bezoek ${n} van de 12 provincies`,
+        achievedAt: kth(provTimes, n), progress: { current: Math.min(provTimes.length, n), target: n } })
+
+    const gemTimes = [...regions.gemeenten.values()].map((r) => r.first)
+    for (const [n, title] of [[25, 'Gemeentelijk'], [50, 'Rondkijker'], [100, 'Ontdekkingsreiziger'], [200, 'Kenner van het land'], [342, 'Alle 342 gemeenten']] as const)
+      push({ id: `gem-${n}`, category: 'Gebieden', icon: '🏘️', title, description: `Bezoek ${n} gemeenten`,
+        achievedAt: kth(gemTimes, n), progress: { current: Math.min(gemTimes.length, n), target: n } })
+
+    const countryTimes = [...regions.countries.values()].map((r) => r.first)
+    for (const [n, title, icon] of [[2, 'Over de grens', '🛂'], [5, 'Europeaan', '🇪🇺'], [10, 'Wereldburger', '🌍'], [25, 'Globetrotter', '🌏'], [50, 'Halve wereld', '🌐']] as const)
+      push({ id: `land-${n}`, category: 'Gebieden', icon, title, description: `Bezoek ${n} landen`,
+        achievedAt: kth(countryTimes, n), progress: { current: Math.min(countryTimes.length, n), target: n } })
+
+    const contTimes = [...regions.continents.values()]
+    for (const [n, title] of [[2, 'Intercontinentaal'], [4, 'Vier windstreken'], [6, 'Alle bewoonde continenten']] as const)
+      push({ id: `cont-${n}`, category: 'Gebieden', icon: '✈️', title, description: `Bezoek ${n} continenten`,
+        achievedAt: kth(contTimes, n), progress: { current: Math.min(contTimes.length, n), target: n } })
+
+    const wadden = ['GM0448', 'GM0096', 'GM0093', 'GM0060', 'GM0088'] // Texel … Schiermonnikoog
+    const waddenTimes = wadden.flatMap((c) => (regions.gemeenten.has(c) ? [regions.gemeenten.get(c)!.first] : []))
+    push({ id: 'wadden', category: 'Gebieden', icon: '🏝️', title: 'Wadloper', description: 'Bezoek alle vijf de Waddeneilanden',
+      achievedAt: kth(waddenTimes, 5), progress: { current: waddenTimes.length, target: 5 } })
+
+    const bikeProvs = [...regions.provincies.values()].filter((p) => p.modes.has('cycling'))
+    push({ id: 'prov-fiets', category: 'Gebieden', icon: '🚲', title: 'Rondje Nederland', description: 'Fiets in alle 12 provincies',
+      achievedAt: bikeProvs.length >= 12 ? Math.max(...bikeProvs.map((p) => p.first)) : undefined, progress: { current: bikeProvs.length, target: 12 } })
+
+    // Eén provincie helemaal compleet
+    let bestPct = 0, bestDone: number | undefined
+    for (const [prov, totalGem] of regions.gemeentenPerProv) {
+      const inProv = [...regions.gemeenten.values()].filter((g) => g.prov === prov)
+      bestPct = Math.max(bestPct, inProv.length / totalGem)
+      if (inProv.length === totalGem) {
+        const done = Math.max(...inProv.map((g) => g.first))
+        bestDone = bestDone === undefined ? done : Math.min(bestDone, done)
+      }
+    }
+    push({ id: 'prov-compleet', category: 'Gebieden', icon: '✅', title: 'Provinciekenner', description: 'Bezoek alle gemeenten van één provincie',
+      achievedAt: bestDone, progress: { current: Math.round(bestPct * 100), target: 100, unit: '%' } })
+  }
+
+  // --- Afstand ---
+  const distTiers: [Mode | 'all', number[], string][] = [
+    ['cycling', [100, 1000, 5000, 10000, 25000], '🚲'],
+    ['walking', [100, 500, 1000, 2500], '🥾'],
+    ['running', [100, 500, 1000, 2500], '🏃'],
+    ['train', [1000, 10000, 50000], '🚆'],
+    ['flight', [10000, 40075, 100000], '✈️'],
+  ]
+  for (const [mode, tiers, icon] of distTiers) {
+    const ts = sorted.filter((t) => t.mode === mode)
+    if (!ts.length && mode !== 'cycling' && mode !== 'walking') continue
+    for (const km of tiers) {
+      const { at, sum } = crossedAt(ts, (t) => t.distanceM / 1000, km)
+      const label = MODES[mode as Mode].label.toLowerCase()
+      push({ id: `km-${mode}-${km}`, category: 'Afstand', icon,
+        title: km === 40075 ? 'Rond de wereld in de lucht' : `${fmtKm(km)} km ${label}`,
+        description: km === 40075 ? 'Vlieg samen de omtrek van de aarde (40.075 km)' : `In totaal ${fmtKm(km)} km ${label}`,
+        achievedAt: at, progress: { current: Math.min(Math.round(sum), km), target: km, unit: 'km' } })
+    }
+  }
+  for (const [km, title, desc, icon] of [
+    [40075, 'Rond de aarde', 'Leg samen de omtrek van de aarde af (40.075 km), met alle vervoer', '🌍'],
+    [384400, 'Naar de maan', 'Leg samen de afstand tot de maan af (384.400 km)', '🌕'],
+  ] as const) {
+    const { at, sum } = crossedAt(sorted, (t) => t.distanceM / 1000, km)
+    push({ id: `km-all-${km}`, category: 'Afstand', icon, title, description: desc, achievedAt: at,
+      progress: { current: Math.min(Math.round(sum), km), target: km, unit: 'km' } })
+  }
+  const humanKm = crossedAt(human, (t) => t.distanceM / 1000, 40075)
+  push({ id: 'km-human-earth', category: 'Afstand', icon: '💪', title: 'Op eigen kracht rond de aarde',
+    description: 'Fiets, loop en ren samen 40.075 km', achievedAt: humanKm.at,
+    progress: { current: Math.min(Math.round(humanKm.sum), 40075), target: 40075, unit: 'km' } })
+
+  // --- Prestaties (in één keer) ---
+  const single = (id: string, icon: string, title: string, description: string, filter: (t: Trip) => boolean, value: (t: Trip) => number, target: number, unit: string) => {
+    const ts = sorted.filter(filter)
+    const hit = ts.find((t) => value(t) >= target)
+    const best = ts.reduce((m, t) => Math.max(m, value(t)), 0)
+    push({ id, category: 'Prestaties', icon, title, description, achievedAt: hit?.start,
+      progress: { current: Math.min(Math.round(best * 10) / 10, target), target, unit } })
+  }
+  const km = (t: Trip) => t.distanceM / 1000
+  single('ride-100', '💯', 'Centurion', 'Fiets 100 km in één rit', (t) => t.mode === 'cycling', km, 100, 'km')
+  single('ride-200', '🔥', 'Dubbele centurion', 'Fiets 200 km in één rit', (t) => t.mode === 'cycling', km, 200, 'km')
+  single('run-21', '🏅', 'Halve marathon', 'Ren 21,1 km in één keer', (t) => t.mode === 'running', km, 21.1, 'km')
+  single('run-42', '🏆', 'Marathon', 'Ren 42,2 km in één keer', (t) => t.mode === 'running', km, 42.2, 'km')
+  single('walk-25', '🥾', 'Lange tocht', 'Wandel 25 km in één keer', (t) => t.mode === 'walking', km, 25, 'km')
+  single('climb-1000', '⛰️', 'Bergop', '1.000 hoogtemeters in één activiteit', () => true, (t) => t.elevationGainM ?? 0, 1000, 'm')
+  {
+    const { at, sum } = crossedAt(sorted, (t) => t.elevationGainM ?? 0, 8849)
+    push({ id: 'everest', category: 'Prestaties', icon: '🏔️', title: 'Everest', description: 'Klim samen 8.849 hoogtemeters',
+      achievedAt: at, progress: { current: Math.min(Math.round(sum), 8849), target: 8849, unit: 'm' } })
+  }
+  {
+    // Meeste km op één dag, met welk vervoer dan ook
+    const perDay = new Map<string, number>()
+    let hitAt: number | undefined
+    for (const t of sorted) {
+      const d = new Date(t.start).toDateString()
+      const dayKm = (perDay.get(d) ?? 0) + km(t)
+      perDay.set(d, dayKm)
+      if (dayKm >= 1000 && hitAt === undefined) hitAt = t.start
+    }
+    const best = Math.max(0, ...perDay.values())
+    push({ id: 'day-1000', category: 'Prestaties', icon: '🚀', title: 'Grote reisdag', description: 'Leg 1.000 km af op één dag',
+      achievedAt: hitAt, progress: { current: Math.min(Math.round(best), 1000), target: 1000, unit: 'km' } })
+  }
+
+  // --- Gewoontes (op eigen kracht) ---
+  {
+    const days = [...new Set(human.map((t) => { const d = new Date(t.start); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) }))].sort((a, b) => a - b)
+    const streakAt = (n: number) => {
+      let run = 0, best = 0
+      for (let i = 0; i < days.length; i++) {
+        run = i && days[i] - days[i - 1] === 86400000 ? run + 1 : 1
+        best = Math.max(best, run)
+        if (run >= n) return { at: days[i], best: n }
+      }
+      return { at: undefined, best }
+    }
+    for (const [n, title] of [[7, 'Week vol'], [30, 'Maand vol']] as const) {
+      const r = streakAt(n)
+      push({ id: `streak-${n}`, category: 'Gewoontes', icon: '📅', title, description: `${n} dagen achter elkaar fietsen, lopen of rennen`,
+        achievedAt: r.at, progress: { current: r.best, target: n, unit: 'dagen' } })
+    }
+    const early = human.find((t) => new Date(t.start).getHours() < 6)
+    push({ id: 'early', category: 'Gewoontes', icon: '🌅', title: 'Vroege vogel', description: 'Begin een activiteit vóór 6:00 uur',
+      achievedAt: early?.start, progress: { current: early ? 1 : 0, target: 1 } })
+    const late = human.find((t) => new Date(t.start).getHours() >= 23)
+    push({ id: 'late', category: 'Gewoontes', icon: '🦉', title: 'Nachtuil', description: 'Begin een activiteit na 23:00 uur',
+      achievedAt: late?.start, progress: { current: late ? 1 : 0, target: 1 } })
+    // Elke maand van één kalenderjaar actief
+    const monthsPerYear = new Map<number, Map<number, number>>()
+    for (const t of human) {
+      const d = new Date(t.start)
+      const m = monthsPerYear.get(d.getFullYear()) ?? new Map<number, number>()
+      if (!m.has(d.getMonth())) m.set(d.getMonth(), t.start)
+      monthsPerYear.set(d.getFullYear(), m)
+    }
+    let allYear: number | undefined, bestMonths = 0
+    for (const [, m] of [...monthsPerYear].sort((a, b) => a[0] - b[0])) {
+      bestMonths = Math.max(bestMonths, m.size)
+      if (m.size === 12 && allYear === undefined) allYear = Math.max(...m.values())
+    }
+    push({ id: 'all-months', category: 'Gewoontes', icon: '🌦️', title: 'Weer of geen weer', description: 'Elke maand van een jaar actief op eigen kracht',
+      achievedAt: allYear, progress: { current: bestMonths, target: 12, unit: 'maanden' } })
+    const modesUsed = new Map<Mode, number>()
+    for (const t of sorted) if (t.mode !== 'other' && !modesUsed.has(t.mode)) modesUsed.set(t.mode, t.start)
+    push({ id: 'all-modes', category: 'Gewoontes', icon: '🎒', title: 'Alles geprobeerd', description: 'Gebruik 6 verschillende vervoersmiddelen',
+      achievedAt: kth([...modesUsed.values()], 6), progress: { current: Math.min(modesUsed.size, 6), target: 6 } })
+  }
+
+  // --- Tegels ---
+  if (tiles) {
+    const times = [...tiles.tiles.values()]
+    for (const n of [100, 500, 1000, 2500])
+      push({ id: `tiles-${n}`, category: 'Tegels', icon: '🟦', title: `${fmtKm(n)} tegels`, description: `Raak ${fmtKm(n)} kaarttegels (±1,5 km) op eigen kracht`,
+        achievedAt: kth(times, n), progress: { current: Math.min(times.length, n), target: n } })
+    for (const n of [5, 10, 20])
+      push({ id: `square-${n}`, category: 'Tegels', icon: '⬛', title: `Vierkant van ${n}×${n}`, description: `Vul een aaneengesloten blok van ${n}×${n} tegels`,
+        achieved: tiles.maxSquare.size >= n, progress: { current: Math.min(tiles.maxSquare.size, n), target: n } })
+  }
+  return list
+}

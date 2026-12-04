@@ -7,6 +7,8 @@ import type { FeatureCollection, LineString, Point } from 'geojson'
 import { db } from '../db'
 import type { Mode, Trip, Visit } from '../types'
 import { aggregatePlaces } from '../lib/places'
+import { useAchievementData } from '../achievements/useAchievementData'
+import { tileToLngLat } from '../achievements/points'
 import { MODES, MODE_ORDER } from '../modes'
 import { greatCircle, unflatten } from '../lib/geo'
 import { date, duration, fmt0, km } from '../lib/format'
@@ -23,10 +25,14 @@ const STYLES = {
 
 interface Props {
   trips: Trip[]
+  /** Alle verplaatsingen (zonder filters), voor de lagen Gebieden en Tegels. */
+  allTrips: Trip[]
   year: number | null
   dark: boolean
   dataVersion: number
 }
+
+const empty: FeatureCollection = { type: 'FeatureCollection', features: [] }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
@@ -35,12 +41,13 @@ const PLACE_TYPES: Record<string, string> = {
   WORK: '💼 Werk', INFERRED_WORK: '💼 Werk', 'INFERRED WORK': '💼 Werk',
 }
 
-export default function MapView({ trips, year, dark, dataVersion }: Props) {
+export default function MapView({ trips, allTrips, year, dark, dataVersion }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [routes, setRoutes] = useState<Map<string, number[]> | null>(null)
   const [visits, setVisits] = useState<Visit[]>([])
-  const [layers, setLayers] = useState({ routes: true, places: true, heat: false })
+  const [layers, setLayers] = useState({ routes: true, places: true, heat: false, regions: false, tiles: false })
+  const ach = useAchievementData(allTrips, dataVersion, layers.regions || layers.tiles)
   const [styleReady, setStyleReady] = useState(0)
   const fitted = useRef(false)
 
@@ -103,6 +110,37 @@ export default function MapView({ trips, year, dark, dataVersion }: Props) {
       properties: { key: p.key, count: p.count, hours: p.hours, home: p.type ? /HOME|WORK/.test(p.type) : false },
     })),
   }), [places])
+  const regionShapes = useMemo(() => {
+    const d = ach.data
+    if (!d) return { gem: empty, countries: empty }
+    return {
+      gem: {
+        type: 'FeatureCollection',
+        features: d.regionsData.gemeenten.features.map((f) => ({
+          ...f, properties: { ...f.properties, visited: d.regions.gemeenten.has(f.properties.code), first: d.regions.gemeenten.get(f.properties.code)?.first ?? 0 },
+        })),
+      } as FeatureCollection,
+      countries: {
+        type: 'FeatureCollection',
+        features: d.regionsData.countries.features.filter((f) => d.regions.countries.has(f.properties.code))
+          .map((f) => ({ ...f, properties: { ...f.properties, first: d.regions.countries.get(f.properties.code)!.first } })),
+      } as FeatureCollection,
+    }
+  }, [ach.data])
+
+  const tileShapes = useMemo<FeatureCollection>(() => {
+    const d = ach.data
+    if (!d) return empty
+    const square = (x: number, y: number, size = 1, props: Record<string, unknown> = {}) => {
+      const [x0, y0] = tileToLngLat(x, y), [x1, y1] = tileToLngLat(x + size, y + size)
+      return { type: 'Feature' as const, properties: props, geometry: { type: 'Polygon' as const, coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]] } }
+    }
+    const features = [...d.tiles.tiles.keys()].map((k) => { const [x, y] = k.split(',').map(Number); return square(x, y) })
+    const ms = d.tiles.maxSquare
+    if (ms.size > 0) features.push(square(ms.x, ms.y, ms.size, { max: true }))
+    return { type: 'FeatureCollection', features }
+  }, [ach.data])
+
   const placeByKey = useMemo(() => new Map(places.map((p) => [p.key, p])), [places])
 
   // Popups lezen via refs, zodat ze altijd de nieuwste gegevens zien.
@@ -138,6 +176,18 @@ export default function MapView({ trips, year, dark, dataVersion }: Props) {
   useEffect(() => {
     const m = map.current
     if (!m || !styleReady || m.getSource('routes')) return
+    const accent = dark ? '#338ced' : '#257de0'
+    for (const id of ['region-countries', 'region-gem', 'tiles']) m.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+    m.addLayer({ id: 'region-countries', type: 'fill', source: 'region-countries', layout: { visibility: 'none' },
+      paint: { 'fill-color': accent, 'fill-opacity': 0.18 } })
+    m.addLayer({ id: 'region-gem', type: 'fill', source: 'region-gem', layout: { visibility: 'none' },
+      paint: { 'fill-color': accent, 'fill-opacity': ['case', ['get', 'visited'], 0.35, 0] } })
+    m.addLayer({ id: 'region-gem-line', type: 'line', source: 'region-gem', layout: { visibility: 'none' },
+      paint: { 'line-color': dark ? '#5a5a5a' : '#b5b5b5', 'line-width': 0.6 } })
+    m.addLayer({ id: 'tiles', type: 'fill', source: 'tiles', filter: ['!', ['has', 'max']], layout: { visibility: 'none' },
+      paint: { 'fill-color': dark ? '#efefef' : '#191919', 'fill-opacity': 0.14, 'fill-outline-color': dark ? '#9c9c9c' : '#666666' } })
+    m.addLayer({ id: 'tiles-max', type: 'line', source: 'tiles', filter: ['has', 'max'], layout: { visibility: 'none' },
+      paint: { 'line-color': dark ? '#efefef' : '#191919', 'line-width': 2.5 } })
     m.addSource('routes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
     m.addSource('places', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
     m.addLayer({
@@ -195,6 +245,13 @@ export default function MapView({ trips, year, dark, dataVersion }: Props) {
     m.on('click', 'routes-solid', showTrip)
     m.on('click', 'routes-dashed', showTrip)
     m.on('click', 'places', showPlace)
+    m.on('click', 'region-gem', (e) => {
+      if (m.queryRenderedFeatures(e.point, { layers: ['routes-solid', 'routes-dashed', 'places'] }).length) return
+      const p = e.features?.[0]?.properties as { name: string; visited: boolean; first: number } | undefined
+      if (!p) return
+      new maplibregl.Popup({ maxWidth: '240px' }).setLngLat(e.lngLat)
+        .setHTML(`<strong>${esc(p.name)}</strong><br/>${p.visited ? `Eerste keer: ${date(p.first)}` : '<span class="muted">Nog niet bezocht</span>'}`).addTo(m)
+    })
     for (const l of ['routes-solid', 'routes-dashed', 'places']) {
       m.on('mouseenter', l, () => (m.getCanvas().style.cursor = 'pointer'))
       m.on('mouseleave', l, () => (m.getCanvas().style.cursor = ''))
@@ -212,6 +269,11 @@ export default function MapView({ trips, year, dark, dataVersion }: Props) {
     m.setLayoutProperty('routes-dashed', 'visibility', vis(layers.routes))
     m.setLayoutProperty('places', 'visibility', vis(layers.places))
     m.setLayoutProperty('heat', 'visibility', vis(layers.heat))
+    ;(m.getSource('region-gem') as GeoJSONSource).setData(regionShapes.gem)
+    ;(m.getSource('region-countries') as GeoJSONSource).setData(regionShapes.countries)
+    ;(m.getSource('tiles') as GeoJSONSource).setData(tileShapes)
+    for (const l of ['region-countries', 'region-gem', 'region-gem-line']) m.setLayoutProperty(l, 'visibility', vis(layers.regions))
+    for (const l of ['tiles', 'tiles-max']) m.setLayoutProperty(l, 'visibility', vis(layers.tiles))
 
     // De eerste keer inzoomen op waar je meestal bent (zonder vluchten, die trekken het beeld te ver).
     if (!fitted.current && (lines.features.length || placePoints.features.length)) {
@@ -229,7 +291,7 @@ export default function MapView({ trips, year, dark, dataVersion }: Props) {
         fitted.current = true
       }
     }
-  }, [lines, placePoints, layers, styleReady])
+  }, [lines, placePoints, layers, styleReady, regionShapes, tileShapes])
 
   const modesShown = MODE_ORDER.filter((mode: Mode) => lines.features.some((f) => f.properties?.mode === mode))
   const withoutLine = trips.filter((t) => !t.virtual).length - lines.features.length
@@ -239,7 +301,7 @@ export default function MapView({ trips, year, dark, dataVersion }: Props) {
       <div className="card-head">
         <h2>Kaart</h2>
         <div className="layer-toggles" role="group" aria-label="Kaartlagen">
-          {([['routes', 'Routes'], ['places', 'Plekken'], ['heat', 'Hittekaart']] as const).map(([k, label]) => (
+          {([['routes', 'Routes'], ['places', 'Plekken'], ['heat', 'Hittekaart'], ['regions', 'Gebieden'], ['tiles', 'Tegels']] as const).map(([k, label]) => (
             <label key={k} className="chip">
               <input type="checkbox" checked={layers[k]} onChange={(e) => setLayers({ ...layers, [k]: e.target.checked })} />
               {label}
@@ -254,6 +316,9 @@ export default function MapView({ trips, year, dark, dataVersion }: Props) {
         ))}
         {layers.places && places.length > 0 && <span><span className="swatch round" style={{ background: dark ? '#efefef' : '#191919' }} />Plekken ({fmt0(places.length)})</span>}
         <span className="muted">- - - geschat (vlucht of alleen begin/eind)</span>
+        {(layers.regions || layers.tiles) && ach.loading && <span className="muted">Gebieden en tegels berekenen…</span>}
+        {layers.regions && ach.data && <span><span className="swatch round" style={{ background: dark ? '#338ced' : '#257de0', opacity: 0.5 }} />Bezochte gemeenten ({ach.data.regions.gemeenten.size}) en landen ({ach.data.regions.countries.size})</span>}
+        {layers.tiles && ach.data && <span><span className="swatch round" style={{ borderRadius: 2, background: dark ? '#efefef' : '#191919', opacity: 0.3 }} />{fmt0(ach.data.tiles.tiles.size)} tegels · grootste vierkant {ach.data.tiles.maxSquare.size}×{ach.data.tiles.maxSquare.size} (zwart kader)</span>}
       </div>
       {routes && withoutLine > 0 && (
         <p className="muted small">{fmt0(withoutLine)} verplaatsingen hebben geen locatiegegevens en staan niet op de kaart.</p>

@@ -11,12 +11,13 @@ import { RecordsTable, TripsTable } from './components/Tables'
 
 // De kaart is een groot onderdeel: pas laden als je hem opent.
 const MapView = lazy(() => import('./components/MapView'))
+const AchievementsView = lazy(() => import('./components/AchievementsView'))
 
 export default function App() {
   const [trips, setTrips] = useState<Trip[] | null>(null)
   const [filters, setFilters] = useState<Filters>({ year: null, modes: new Set(MODE_ORDER), includeVirtual: true })
   const dark = useDarkMode()
-  const [view, setView] = useState<'stats' | 'map'>('stats')
+  const [view, setView] = useState<'stats' | 'map' | 'achievements'>('stats')
   /** Telt op bij elke import, zodat de kaart weet dat hij routes opnieuw moet laden. */
   const [dataVersion, setDataVersion] = useState(0)
 
@@ -86,9 +87,10 @@ export default function App() {
           <nav className="tabs" role="tablist">
             <button role="tab" aria-selected={view === 'stats'} onClick={() => setView('stats')}>📊 Statistieken</button>
             <button role="tab" aria-selected={view === 'map'} onClick={() => setView('map')}>🗺️ Kaart</button>
+            <button role="tab" aria-selected={view === 'achievements'} onClick={() => setView('achievements')}>🏆 Achievements</button>
           </nav>
 
-          <div className="filters" role="toolbar" aria-label="Filters">
+          {view !== 'achievements' && <div className="filters" role="toolbar" aria-label="Filters">
             <select value={filters.year ?? ''} onChange={(e) => setFilters({ ...filters, year: e.target.value ? +e.target.value : null })} aria-label="Jaar">
               <option value="">Alle jaren</option>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -105,11 +107,15 @@ export default function App() {
                 Virtuele ritten
               </label>
             )}
-          </div>
+          </div>}
 
-          {view === 'map' ? (
+          {view === 'achievements' ? (
+            <Suspense fallback={<p className="card muted">Laden…</p>}>
+              <AchievementsView allTrips={all} dataVersion={dataVersion} />
+            </Suspense>
+          ) : view === 'map' ? (
             <Suspense fallback={<p className="card muted">Kaart laden…</p>}>
-              <MapView trips={filtered} year={filters.year} dark={dark} dataVersion={dataVersion} />
+              <MapView trips={filtered} allTrips={all} year={filters.year} dark={dark} dataVersion={dataVersion} />
             </Suspense>
           ) : filtered.length === 0 ? (
             <p className="card muted">Geen activiteiten met deze filters.</p>
