@@ -36,6 +36,11 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
 
 ## Zelf draaien
 
+**Windows:** dubbelklik op **`start.bat`**. Die installeert wat nodig is en opent de app in je browser.
+Laat het zwarte venster open zolang je de app gebruikt.
+
+Of met de hand:
+
 Je hebt [Node.js](https://nodejs.org) nodig (versie 20 of hoger).
 
 ```bash
