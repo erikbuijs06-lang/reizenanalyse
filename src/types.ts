@@ -104,3 +104,14 @@ export interface Photo {
 }
 
 export interface Thumb { id: string; blob: Blob }
+
+/** Een rit die over echte wegen is gelegd (via een routeserver), plat opgeslagen: [lng, lat, …]. */
+export interface RoadRoute {
+  tripId: string
+  status: 'ok' | 'failed'
+  coords?: number[]
+  /** routeprofiel: auto, fiets of lopen */
+  profile?: string
+  distanceM?: number
+  at: number
+}

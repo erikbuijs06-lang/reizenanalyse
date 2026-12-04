@@ -161,3 +161,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .abroad-row summary::-webkit-details-marker { display: none; }
 .abroad-list { columns: 3 200px; margin: 0 0 10px; padding-left: 18px; font-size: .9rem; }
 @media (max-width: 600px) { .abroad-row summary { grid-template-columns: 1fr; gap: 2px; } }
+
+.road-panel { display: flex; flex-direction: column; gap: 8px; }
+.road-panel p { margin: 0; line-height: 1.5; }
+.road-head { display: flex; justify-content: space-between; align-items: center; }

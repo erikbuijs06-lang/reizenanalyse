@@ -23,6 +23,8 @@ function compute(trips: Trip[], key: string): Promise<AchievementData> {
     // Even de browser laten ademen zodat "Berekenen…" zichtbaar wordt.
     await new Promise((r) => setTimeout(r, 0))
     const routes = new Map(routeRows.map((r) => [r.tripId, r.coords]))
+    // Ritten die over echte wegen zijn gelegd: die lijn is nauwkeuriger dan de Google-tussenpunten
+    for (const r of await db.roads.where('status').equals('ok').toArray()) routes.set(r.tripId, r.coords!)
     // Treinreizen over het spoor: zo tellen ook de gemeenten waar je doorheen reed.
     if (trips.some((t) => t.ov?.fromCode && t.ov.toCode)) {
       const { loadRailNetwork, railRoutesFor } = await import('../lib/rail')

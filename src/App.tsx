@@ -8,6 +8,7 @@ import { fmt0, fmt1, fmt2, km } from './lib/format'
 import { ImportPanel } from './components/ImportPanel'
 import { BackupReminder } from './components/BackupReminder'
 import { OnThisDay } from './components/OnThisDay'
+import { RoadMatchPanel } from './components/RoadMatchPanel'
 import { DistanceOverTime, ModeSplit, WeekHeatmap, YearComparison } from './components/Charts'
 import { RecordsTable, TripsTable } from './components/Tables'
 
@@ -23,6 +24,8 @@ export default function App() {
   const [view, setView] = useState<'stats' | 'map' | 'ov' | 'achievements'>('stats')
   /** Telt op bij elke import, zodat de kaart weet dat hij routes opnieuw moet laden. */
   const [dataVersion, setDataVersion] = useState(0)
+  /** Telt op als er nieuwe wegen zijn gevonden, zodat de kaart ze laat zien. */
+  const [roadsVersion, setRoadsVersion] = useState(0)
 
   const [photoCount, setPhotoCount] = useState(0)
   useEffect(() => {
@@ -65,8 +68,8 @@ export default function App() {
   }
 
   async function handleClear() {
-    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs], async () => {
-      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear()])
+    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads], async () => {
+      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear()])
     })
     setTrips([])
     setPhotoCount(0)
@@ -147,7 +150,8 @@ export default function App() {
             </Suspense>
           ) : view === 'map' ? (
             <Suspense fallback={<p className="card muted">Kaart laden…</p>}>
-              <MapView trips={filtered} allTrips={all} year={filters.year} dark={dark} dataVersion={dataVersion} />
+              <RoadMatchPanel dataVersion={dataVersion} onBatch={() => setRoadsVersion((v) => v + 1)} />
+              <MapView roadsVersion={roadsVersion} trips={filtered} allTrips={all} year={filters.year} dark={dark} dataVersion={dataVersion} />
             </Suspense>
           ) : filtered.length === 0 ? (
             <p className="card muted">Geen activiteiten met deze filters.</p>

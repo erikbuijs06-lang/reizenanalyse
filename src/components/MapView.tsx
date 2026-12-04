@@ -31,6 +31,8 @@ interface Props {
   year: number | null
   dark: boolean
   dataVersion: number
+  /** Verandert als er ritten op de weg zijn gelegd. */
+  roadsVersion?: number
 }
 
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -49,7 +51,7 @@ function loadSettings(): Settings {
   } catch { return DEFAULT_SETTINGS }
 }
 
-export default function MapView({ trips, allTrips, year, dark, dataVersion }: Props) {
+export default function MapView({ trips, allTrips, year, dark, dataVersion, roadsVersion = 0 }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
@@ -64,6 +66,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
   const darkBase = BASEMAPS[basemap].dark
 
   const [routes, setRoutes] = useState<Map<string, number[]> | null>(null)
+  const [roads, setRoads] = useState<Map<string, number[]>>(new Map())
   const [visits, setVisits] = useState<Visit[]>([])
   const [photos, setPhotos] = useState<Photo[]>([])
   const [styleReady, setStyleReady] = useState(0)
@@ -85,6 +88,13 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
     return () => { cancelled = true }
   }, [dataVersion])
 
+  // Ritten die over echte wegen zijn gelegd
+  useEffect(() => {
+    let cancelled = false
+    db.roads.where('status').equals('ok').toArray().then((r) => { if (!cancelled) setRoads(new Map(r.map((x) => [x.tripId, x.coords!]))) })
+    return () => { cancelled = true }
+  }, [dataVersion, roadsVersion])
+
   // NS-reizen over het echte spoor (spoornet wordt alleen geladen als er OV-reizen zijn).
   const [railRoutes, setRailRoutes] = useState<Map<string, number[]>>(new Map())
   useEffect(() => {
@@ -104,7 +114,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
     const order = new Map([...MODE_ORDER].reverse().map((m, i) => [m, i]))
     const sorted = [...trips].filter((t) => !t.virtual).sort((a, b) => order.get(a.mode)! - order.get(b.mode)! || a.start - b.start)
     for (const t of sorted) {
-      const flat = routes.get(t.id) ?? railRoutes.get(t.id)
+      const flat = roads.get(t.id) ?? routes.get(t.id) ?? railRoutes.get(t.id)
       let coords: [number, number][] | undefined = flat ? unflatten(flat) : undefined
       let estimated = false
       if (!coords && t.startLat != null && t.endLat != null) {
@@ -127,7 +137,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
       })
     }
     return { type: 'FeatureCollection', features }
-  }, [trips, routes, railRoutes, darkBase])
+  }, [trips, routes, roads, railRoutes, darkBase])
 
   const years = useMemo(() => {
     const ys = lines.features.map((f) => f.properties!.year as number)
@@ -550,7 +560,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
               if (!playing && (timeEnd === null || timeEnd >= timeline.max)) setTimeEnd(timeline.min)
               setPlaying(!playing)
             }}>{playing ? '⏸' : '▶'}</button>
-            <input type="range" min={timeline.min} max={timeline.max} step={86400000} value={timeEnd ?? timeline.max} aria-label="Tijdlijn"
+            <input type="range" min={timeline.min} max={timeline.max} step={Math.max(60000, Math.floor((timeline.max - timeline.min) / 1000))} value={timeEnd ?? timeline.max} aria-label="Tijdlijn"
               onChange={(e) => { setPlaying(false); const v = Number(e.target.value); setTimeEnd(v >= timeline.max ? null : v) }} />
             <span className="timeline-label">
               {timeEnd === null ? 'Alles' : new Date(timeEnd).toLocaleDateString('nl-NL', { month: 'short', year: 'numeric' })}

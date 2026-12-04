@@ -36,6 +36,9 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
   - **tijdlijn** met afspeelknop: zie je reizen door de jaren heen verschijnen
   - **kraskaart**: de wereld is donker waar je nog niet was
   - treinreizen over het echte spoor, vluchten als bogen, foto's, plekken, stations, hittekaart
+  - **auto-, fiets- en wandelritten op de weg leggen** (optioneel, met toestemming): via de gratis routeserver van
+    OpenStreetMap (routing.openstreetmap.de, FOSSGIS). Begin-, eind- en tussenpunten van die ritten gaan daarvoor naar
+    die server; één rit per seconde, elk resultaat wordt bewaard
   - gebieden: gemeenten, buitenlandse regio's en landen; klik voor details; routes lichten op onder de muis
   - instellingen worden onthouden
 - **Achievements** (63 badges, met de datum waarop je ze behaalde):
