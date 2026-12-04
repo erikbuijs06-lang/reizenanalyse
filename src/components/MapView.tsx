@@ -5,7 +5,8 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FeatureCollection, LineString, Point } from 'geojson'
 import { db } from '../db'
-import type { Mode, Trip, Visit } from '../types'
+import type { Mode, Photo, Trip, Visit } from '../types'
+import { fillThumbs } from '../lib/thumbs'
 import { aggregatePlaces } from '../lib/places'
 import { useAchievementData } from '../achievements/useAchievementData'
 import { tileToLngLat } from '../achievements/points'
@@ -34,6 +35,22 @@ interface Props {
 
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] }
 
+/** Foto's die tussen twee tijdstippen zijn genomen (de lijst is gesorteerd op tijd). */
+function photosDuring(photos: Photo[], from: number, to: number): Photo[] {
+  let lo = 0, hi = photos.length
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (photos[mid].takenAt < from) lo = mid + 1; else hi = mid }
+  const out: Photo[] = []
+  for (let i = lo; i < photos.length && photos[i].takenAt <= to; i++) out.push(photos[i])
+  return out
+}
+
+function photoStrip(photos: Photo[], max = 6): string {
+  if (!photos.length) return ''
+  const items = photos.slice(0, max).map((p) =>
+    `<a class="thumb" ${p.url ? `href="${esc(p.url)}" target="_blank" rel="noreferrer"` : ''} title="${esc(p.name)}"><img data-thumb="${esc(p.id)}" alt="" /></a>`).join('')
+  return `<div class="thumb-row">${items}${photos.length > max ? `<span class="muted small">+${photos.length - max}</span>` : ''}</div>`
+}
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 const PLACE_TYPES: Record<string, string> = {
@@ -46,7 +63,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
   const map = useRef<maplibregl.Map | null>(null)
   const [routes, setRoutes] = useState<Map<string, number[]> | null>(null)
   const [visits, setVisits] = useState<Visit[]>([])
-  const [layers, setLayers] = useState({ routes: true, places: true, heat: false, regions: false, tiles: false })
+  const [layers, setLayers] = useState({ routes: true, places: true, photos: true, heat: false, regions: false, tiles: false })
+  const [photos, setPhotos] = useState<Photo[]>([])
   const ach = useAchievementData(allTrips, dataVersion, layers.regions || layers.tiles)
   const [styleReady, setStyleReady] = useState(0)
   const fitted = useRef(false)
@@ -54,10 +72,11 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
   // Routes en bezoeken uit de lokale database laden.
   useEffect(() => {
     let cancelled = false
-    Promise.all([db.routes.toArray(), db.visits.toArray()]).then(([r, v]) => {
+    Promise.all([db.routes.toArray(), db.visits.toArray(), db.photos.orderBy('takenAt').toArray()]).then(([r, v, ph]) => {
       if (cancelled) return
       setRoutes(new Map(r.map((x) => [x.tripId, x.coords])))
       setVisits(v)
+      setPhotos(ph)
     })
     return () => { cancelled = true }
   }, [dataVersion])
@@ -141,12 +160,30 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
     return { type: 'FeatureCollection', features }
   }, [ach.data])
 
+  const shownPhotos = useMemo(
+    () => (year === null ? photos : photos.filter((p) => new Date(p.takenAt).getFullYear() === year)),
+    [photos, year],
+  )
+  const photoPoints = useMemo<FeatureCollection<Point>>(() => ({
+    type: 'FeatureCollection',
+    features: shownPhotos.map((p, i) => ({
+      type: 'Feature', geometry: { type: 'Point', coordinates: [p.lng, p.lat] },
+      // `i` = index, zodat een groep (cluster) via 'max' naar zijn nieuwste foto kan verwijzen.
+      properties: { i },
+    })),
+  }), [shownPhotos])
+
   const placeByKey = useMemo(() => new Map(places.map((p) => [p.key, p])), [places])
 
   // Popups lezen via refs, zodat ze altijd de nieuwste gegevens zien.
   const tripByIdRef = useRef(tripById)
   const placeByKeyRef = useRef(placeByKey)
-  useEffect(() => { tripByIdRef.current = tripById; placeByKeyRef.current = placeByKey }, [tripById, placeByKey])
+  const photosRef = useRef(shownPhotos)
+  const allPhotosRef = useRef(photos)
+  useEffect(() => {
+    tripByIdRef.current = tripById; placeByKeyRef.current = placeByKey
+    photosRef.current = shownPhotos; allPhotosRef.current = photos
+  }, [tripById, placeByKey, shownPhotos, photos])
 
   // Kaart aanmaken (en opnieuw de stijl zetten bij licht/donker).
   useEffect(() => {
@@ -220,17 +257,27 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
       },
     })
 
+    // Foto's: gegroepeerd. De zichtbare groepen tekenen we als HTML-markers met een voorbeeldfoto.
+    m.addSource('photos', {
+      type: 'geojson', data: { type: 'FeatureCollection', features: [] },
+      cluster: true, clusterRadius: 48, clusterMaxZoom: 16,
+      clusterProperties: { newest: ['max', ['get', 'i']] },
+    })
+    m.addLayer({ id: 'photos-hit', type: 'circle', source: 'photos', paint: { 'circle-radius': 1, 'circle-opacity': 0 } })
+
     const showTrip = (e: maplibregl.MapLayerMouseEvent) => {
       const id = e.features?.[0]?.properties?.id as string | undefined
       const t = id ? tripByIdRef.current.get(id) : undefined
       if (!t) return
       const dashed = e.features?.[0]?.properties?.dashed
-      new maplibregl.Popup({ maxWidth: '260px' }).setLngLat(e.lngLat).setHTML(`
+      const popup = new maplibregl.Popup({ maxWidth: '300px' }).setLngLat(e.lngLat).setHTML(`
         <strong>${MODES[t.mode].emoji} ${esc(t.name || t.subtype)}</strong><br/>
         ${date(t.start)} · ${esc(t.subtype)}<br/>
         ${km(t.distanceM / 1000)} · ${duration(t.durationS)}
         ${dashed && t.mode !== 'flight' ? '<br/><span class="muted small">Alleen begin- en eindpunt bekend</span>' : ''}
+        ${photoStrip(photosDuring(allPhotosRef.current, t.start, t.start + Math.max(t.elapsedS, t.durationS) * 1000))}
       `).addTo(m)
+      fillThumbs(popup.getElement())
     }
     const showPlace = (e: maplibregl.MapLayerMouseEvent) => {
       const key = e.features?.[0]?.properties?.key as string | undefined
@@ -258,12 +305,79 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
     }
   }, [styleReady, dark])
 
+  // Fotomarkers: na elke beweging opnieuw bepalen welke groepen zichtbaar zijn.
+  const markers = useRef(new Map<string, maplibregl.Marker>())
+  const photosDataRef = useRef<FeatureCollection<Point> | null>(null)
+  const showPhotosRef = useRef(layers.photos)
+  const updateMarkersRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    const m = map.current
+    if (!m || !styleReady) return
+    const clearAll = () => { for (const mk of markers.current.values()) mk.remove(); markers.current.clear() }
+    const openPhotos = (list: Photo[], at: [number, number]) => {
+      const p = list[0]
+      const single = list.length === 1
+      const popup = new maplibregl.Popup({ maxWidth: '340px' }).setLngLat(at).setHTML(single ? `
+        <a class="photo-large" ${p.url ? `href="${esc(p.url)}" target="_blank" rel="noreferrer"` : ''}><img data-thumb="${esc(p.id)}" alt="" /></a>
+        <strong>${esc(p.name)}</strong><br/>${p.takenAt ? date(p.takenAt) : ''}${p.album ? ` · ${esc(p.album)}` : ''}
+        ${p.url ? `<br/><a href="${esc(p.url)}" target="_blank" rel="noreferrer">Openen in Google Foto's ↗</a>` : ''}
+      ` : `<strong>${list.length} foto's hier</strong><br/><span class="muted small">${date(list[0].takenAt)} – ${date(list[list.length - 1].takenAt)}</span>${photoStrip(list, 24)}`).addTo(m)
+      fillThumbs(popup.getElement())
+    }
+    const update = () => {
+      if (!m.getSource('photos')) return
+      const want = new Map<string, { props: Record<string, number | boolean>; at: [number, number] }>()
+      if (showPhotosRef.current) {
+        for (const f of m.querySourceFeatures('photos')) {
+          const props = f.properties as Record<string, number | boolean>
+          const key = props.cluster ? `c${props.cluster_id}` : `p${props.i}`
+          if (!want.has(key)) want.set(key, { props, at: (f.geometry as Point).coordinates as [number, number] })
+        }
+      }
+      for (const [k, mk] of markers.current) if (!want.has(k)) { mk.remove(); markers.current.delete(k) }
+      for (const [k, { props, at }] of want) {
+        if (markers.current.has(k) || markers.current.size >= 300) continue
+        const photo = photosRef.current[Number(props.cluster ? props.newest : props.i)]
+        if (!photo) continue
+        const el = document.createElement('button')
+        el.className = 'photo-marker'
+        el.title = props.cluster ? `${props.point_count} foto's` : photo.name
+        el.innerHTML = `<img data-thumb="${esc(photo.id)}" alt="" />${props.cluster ? `<span class="count">${props.point_count_abbreviated}</span>` : ''}`
+        fillThumbs(el)
+        el.addEventListener('click', async (ev) => {
+          ev.stopPropagation()
+          const src = m.getSource('photos') as GeoJSONSource
+          if (!props.cluster) return openPhotos([photo], at)
+          const zoom = await src.getClusterExpansionZoom(Number(props.cluster_id))
+          if (zoom <= 16 && zoom > m.getZoom() + 0.5) m.easeTo({ center: at, zoom })
+          else {
+            const leaves = await src.getClusterLeaves(Number(props.cluster_id), 200, 0)
+            openPhotos(leaves.map((l) => photosRef.current[Number(l.properties?.i)]).filter(Boolean).sort((a, b) => a.takenAt - b.takenAt), at)
+          }
+        })
+        markers.current.set(k, new maplibregl.Marker({ element: el }).setLngLat(at).addTo(m))
+      }
+    }
+    updateMarkersRef.current = () => { clearAll(); update() }
+    const onData = (e: maplibregl.MapSourceDataEvent) => { if (e.sourceId === 'photos' && e.isSourceLoaded) update() }
+    m.on('moveend', update)
+    m.on('sourcedata', onData)
+    update()
+    return () => { m.off('moveend', update); m.off('sourcedata', onData); clearAll() }
+  }, [styleReady])
+
   // Gegevens en zichtbaarheid bijwerken.
   useEffect(() => {
     const m = map.current
     if (!m || !styleReady || !m.getSource('routes')) return
     ;(m.getSource('routes') as GeoJSONSource).setData(lines)
     ;(m.getSource('places') as GeoJSONSource).setData(placePoints)
+    if (photosDataRef.current !== photoPoints || showPhotosRef.current !== layers.photos) {
+      photosDataRef.current = photoPoints
+      showPhotosRef.current = layers.photos
+      ;(m.getSource('photos') as GeoJSONSource).setData(photoPoints)
+      updateMarkersRef.current()
+    }
     const vis = (on: boolean) => (on ? 'visible' : 'none')
     m.setLayoutProperty('routes-solid', 'visibility', vis(layers.routes))
     m.setLayoutProperty('routes-dashed', 'visibility', vis(layers.routes))
@@ -276,13 +390,14 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
     for (const l of ['tiles', 'tiles-max']) m.setLayoutProperty(l, 'visibility', vis(layers.tiles))
 
     // De eerste keer inzoomen op waar je meestal bent (zonder vluchten, die trekken het beeld te ver).
-    if (!fitted.current && (lines.features.length || placePoints.features.length)) {
+    if (!fitted.current && (lines.features.length || placePoints.features.length || photoPoints.features.length)) {
       const lngs: number[] = [], lats: number[] = []
       for (const f of lines.features) {
         if (f.properties?.mode === 'flight') continue
         for (const [x, y] of f.geometry.coordinates) { lngs.push(x); lats.push(y) }
       }
       for (const f of placePoints.features) { lngs.push(f.geometry.coordinates[0]); lats.push(f.geometry.coordinates[1]) }
+      for (const f of photoPoints.features) { lngs.push(f.geometry.coordinates[0]); lats.push(f.geometry.coordinates[1]) }
       if (lngs.length) {
         lngs.sort((a, b) => a - b); lats.sort((a, b) => a - b)
         const q = (arr: number[], p: number) => arr[Math.min(arr.length - 1, Math.floor(arr.length * p))]
@@ -291,7 +406,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
         fitted.current = true
       }
     }
-  }, [lines, placePoints, layers, styleReady, regionShapes, tileShapes])
+  }, [lines, placePoints, photoPoints, layers, styleReady, regionShapes, tileShapes])
 
   const modesShown = MODE_ORDER.filter((mode: Mode) => lines.features.some((f) => f.properties?.mode === mode))
   const withoutLine = trips.filter((t) => !t.virtual).length - lines.features.length
@@ -301,7 +416,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
       <div className="card-head">
         <h2>Kaart</h2>
         <div className="layer-toggles" role="group" aria-label="Kaartlagen">
-          {([['routes', 'Routes'], ['places', 'Plekken'], ['heat', 'Hittekaart'], ['regions', 'Gebieden'], ['tiles', 'Tegels']] as const).map(([k, label]) => (
+          {([['routes', 'Routes'], ['places', 'Plekken'], ['photos', "Foto's"], ['heat', 'Hittekaart'], ['regions', 'Gebieden'], ['tiles', 'Tegels']] as const).map(([k, label]) => (
             <label key={k} className="chip">
               <input type="checkbox" checked={layers[k]} onChange={(e) => setLayers({ ...layers, [k]: e.target.checked })} />
               {label}
@@ -315,6 +430,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion }: Pr
           <span key={m}><span className="swatch" style={{ background: MODES[m].color[dark ? 'dark' : 'light'] }} />{MODES[m].label}</span>
         ))}
         {layers.places && places.length > 0 && <span><span className="swatch round" style={{ background: dark ? '#efefef' : '#191919' }} />Plekken ({fmt0(places.length)})</span>}
+        {layers.photos && shownPhotos.length > 0 && <span>📷 {fmt0(shownPhotos.length)} foto's</span>}
         <span className="muted">- - - geschat (vlucht of alleen begin/eind)</span>
         {(layers.regions || layers.tiles) && ach.loading && <span className="muted">Gebieden en tegels berekenen…</span>}
         {layers.regions && ach.data && <span><span className="swatch round" style={{ background: dark ? '#338ced' : '#257de0', opacity: 0.5 }} />Bezochte gemeenten ({ach.data.regions.gemeenten.size}) en landen ({ach.data.regions.countries.size})</span>}

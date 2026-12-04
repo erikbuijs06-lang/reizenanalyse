@@ -19,11 +19,11 @@ let cache: { key: string; promise: Promise<AchievementData> } | null = null
 function compute(trips: Trip[], key: string): Promise<AchievementData> {
   if (cache?.key === key) return cache.promise
   const promise = (async () => {
-    const [regionsData, routeRows, visits] = await Promise.all([loadRegions(), db.routes.toArray(), db.visits.toArray() as Promise<Visit[]>])
+    const [regionsData, routeRows, visits, photos] = await Promise.all([loadRegions(), db.routes.toArray(), db.visits.toArray() as Promise<Visit[]>, db.photos.toArray()])
     // Even de browser laten ademen zodat "Berekenen…" zichtbaar wordt.
     await new Promise((r) => setTimeout(r, 0))
     const routes = new Map(routeRows.map((r) => [r.tripId, r.coords]))
-    const points = collectPoints(trips, routes, visits)
+    const points = collectPoints(trips, routes, visits, photos)
     return {
       regionsData,
       regions: summarizeRegions(points, regionsData),

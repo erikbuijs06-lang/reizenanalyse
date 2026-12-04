@@ -1,47 +1,109 @@
-import { useState } from 'react'
-import { importStravaFile } from '../importers/strava'
+import { useCallback, useEffect, useState } from 'react'
+import { importStravaFile, importStravaSources } from '../importers/strava'
 import { importGoogleFile } from '../importers/google'
+import { filesFromDrop, fromFile, listZip, zipKind, type SourceFile } from '../importers/files'
 import { demoData } from '../demo'
+import { db } from '../db'
 import type { Route, Trip, Visit } from '../types'
+import {
+  downloadBackup, lastBackupAt, markImported, requestPersistentStorage, restoreBackup, storageInfo,
+} from '../lib/backup'
+import { date, fmt0 } from '../lib/format'
 
 interface Props {
   hasData: boolean
   onImport: (data: { trips: Trip[]; visits?: Visit[]; routes?: Route[] }, replaceSource?: Trip['source']) => Promise<void>
+  /** Na het importeren van foto's of het terugzetten van een back-up: alles opnieuw laden. */
+  onChanged: () => Promise<void>
   onClear: () => Promise<void>
 }
 
-export function ImportPanel({ hasData, onImport, onClear }: Props) {
-  const [status, setStatus] = useState<{ kind: 'ok' | 'error' | 'busy'; text: string } | null>(null)
-  const [dragging, setDragging] = useState(false)
+type Status = { kind: 'ok' | 'error' | 'busy'; text: string } | null
 
-  async function handleFiles(files: FileList | null) {
-    if (!files?.length) return
-    for (const file of Array.from(files)) {
-      setStatus({ kind: 'busy', text: `${file.name} inlezen…` })
-      try {
-        if (file.name.toLowerCase().endsWith('.json')) {
+export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
+  const [status, setStatus] = useState<Status>(null)
+  const [dragging, setDragging] = useState(false)
+  const [thumbs, setThumbs] = useState(true)
+  const [open, setOpen] = useState(false)
+  const busy = status?.kind === 'busy'
+  // Tijdens een import het vak openklappen en daarna open laten, zodat je het resultaat ziet.
+  useEffect(() => { if (busy) setOpen(true) }, [busy])
+
+  /** Verwerkt een willekeurige verzameling bestanden: Strava, Google Tijdlijn, Google Foto's, mappen met foto's of een back-up. */
+  const handleFiles = useCallback(async (files: File[]) => {
+    if (!files.length) return
+    const messages: string[] = []
+    const photoSources: SourceFile[] = []
+    try {
+      for (const file of files) {
+        const name = file.name.toLowerCase()
+        if (/backup.*\.json\.gz$|\.json\.gz$/.test(name)) {
+          if (!confirm(`Back-up "${file.name}" terugzetten? Je huidige gegevens worden vervangen.`)) continue
+          setStatus({ kind: 'busy', text: 'Back-up terugzetten…' })
+          const b = await restoreBackup(file)
+          await onChanged()
+          messages.push(`Back-up van ${date(b.createdAt)} teruggezet: ${fmt0(b.trips.length)} verplaatsingen, ${fmt0(b.photos?.length ?? 0)} foto's.`)
+        } else if (name.endsWith('.zip')) {
+          setStatus({ kind: 'busy', text: `${file.name} openen…` })
+          const entries = await listZip(file)
+          const kind = zipKind(entries)
+          if (kind === 'strava') {
+            const { trips, routes, skipped } = await importStravaSources(entries, (d, t) => setStatus({ kind: 'busy', text: `Strava-routes inlezen… ${d} van ${t}` }))
+            await onImport({ trips, routes })
+            messages.push(`${fmt0(trips.length)} Strava-activiteiten en ${fmt0(routes.length)} routes geïmporteerd${skipped ? ` (${skipped} overgeslagen)` : ''}.`)
+          } else {
+            // Google Takeout (of een zip met foto's): verzamelen, want foto en JSON kunnen in verschillende zips zitten.
+            photoSources.push(...entries)
+          }
+        } else if (name.endsWith('.csv')) {
+          const { trips, skipped } = await importStravaFile(file)
+          await onImport({ trips })
+          messages.push(`${fmt0(trips.length)} Strava-activiteiten geïmporteerd${skipped ? ` (${skipped} overgeslagen)` : ''}.`)
+        } else if (name.endsWith('.json') && !(file as File & { webkitRelativePath?: string }).webkitRelativePath) {
+          setStatus({ kind: 'busy', text: `${file.name} inlezen…` })
           const { trips, visits, routes, skipped, format } = await importGoogleFile(file)
-          // Een nieuwe tijdlijn-export bevat alles opnieuw: vervang de vorige.
           await onImport({ trips, visits, routes }, 'google')
-          setStatus({
-            kind: 'ok',
-            text: `Google Tijdlijn (${format === 'android' ? 'Android' : 'iPhone'}): ${trips.length} verplaatsingen en ${visits.length} bezoeken geïmporteerd${skipped ? ` (${skipped} overgeslagen)` : ''}.`,
-          })
+          messages.push(`Google Tijdlijn (${format === 'android' ? 'Android' : 'iPhone'}): ${fmt0(trips.length)} verplaatsingen en ${fmt0(visits.length)} bezoeken${skipped ? ` (${skipped} overgeslagen)` : ''}.`)
         } else {
-          const { trips, routes, skipped } = await importStravaFile(file, (done, total) =>
-            setStatus({ kind: 'busy', text: `Routes inlezen… ${done} van ${total}` }),
-          )
-          await onImport({ trips, routes })
-          setStatus({
-            kind: 'ok',
-            text: `${trips.length} Strava-activiteiten en ${routes.length} routes geïmporteerd${skipped ? ` (${skipped} regels overgeslagen)` : ''}.`,
-          })
+          photoSources.push(fromFile(file))
         }
-      } catch (e) {
-        setStatus({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
       }
+
+      if (photoSources.length) messages.push(await importPhotos(photoSources))
+      if (messages.length) {
+        markImported()
+        await requestPersistentStorage()
+        setStatus({ kind: 'ok', text: messages.join(' ') })
+      } else setStatus(null)
+    } catch (e) {
+      setStatus({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
     }
-  }
+
+    async function importPhotos(sources: SourceFile[]): Promise<string> {
+      const { findPhotos, makeThumbs } = await import('../importers/photos')
+      setStatus({ kind: 'busy', text: "Foto's zoeken…" })
+      const { photos, thumbSources, withoutLocation } = await findPhotos(sources, (p) =>
+        setStatus({ kind: 'busy', text: p.phase === 'lezen' ? `Fotogegevens lezen… ${fmt0(p.done)} van ${fmt0(p.total)}` : `Locatie uit foto's halen… ${fmt0(p.done)} van ${fmt0(p.total)}` }))
+      if (!photos.length) {
+        return withoutLocation
+          ? `Geen foto's met locatie gevonden (${fmt0(withoutLocation)} foto's zonder locatie).`
+          : 'Geen foto\'s gevonden in deze bestanden.'
+      }
+      const existingThumbs = new Set(await db.thumbs.toCollection().primaryKeys())
+      await db.photos.bulkPut(photos.map((p) => ({ ...p, hasThumb: existingThumbs.has(p.id) || undefined })))
+      await onChanged()
+      let made = 0
+      if (thumbs && thumbSources.size) {
+        await makeThumbs(thumbSources, async (batch) => {
+          await db.thumbs.bulkPut(batch)
+          await db.photos.bulkUpdate(batch.map((t) => ({ key: t.id, changes: { hasThumb: true } })))
+          made += batch.length
+        }, (p) => setStatus({ kind: 'busy', text: `Voorbeeldfoto's maken… ${fmt0(p.done)} van ${fmt0(p.total)} (je kunt de app al gebruiken)` }), existingThumbs)
+        await onChanged()
+      }
+      return `${fmt0(photos.length)} foto's met locatie geïmporteerd${made ? `, ${fmt0(made)} voorbeelden gemaakt` : ''}${withoutLocation ? ` (${fmt0(withoutLocation)} zonder locatie overgeslagen)` : ''}.`
+    }
+  }, [onImport, onChanged, thumbs])
 
   const body = (
     <>
@@ -49,40 +111,102 @@ export function ImportPanel({ hasData, onImport, onClear }: Props) {
         className={`dropzone ${dragging ? 'dragging' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
         onDragLeave={() => setDragging(false)}
-        onDrop={(e) => { e.preventDefault(); setDragging(false); handleFiles(e.dataTransfer.files) }}
+        onDrop={async (e) => {
+          e.preventDefault(); setDragging(false)
+          if (busy) return
+          const hasDir = Array.from(e.dataTransfer.items).some((i) => i.webkitGetAsEntry?.()?.isDirectory)
+          handleFiles(hasDir ? await filesFromDrop(e.dataTransfer.items) : Array.from(e.dataTransfer.files))
+        }}
       >
-        <p><strong>Sleep je bestanden hierheen</strong></p>
+        <p><strong>Sleep je bestanden of mappen hierheen</strong></p>
         <p className="muted small">
-          Strava-export (<code>.zip</code> of <code>activities.csv</code>) · Google Tijdlijn (<code>Timeline.json</code> of <code>location-history.json</code>)
+          Strava-export (<code>.zip</code>) · Google Tijdlijn (<code>.json</code>) · Google Foto's (Takeout-<code>.zip</code>'s, alle delen tegelijk) · een map met foto's · een back-up (<code>.json.gz</code>)
         </p>
-        <label className="button">
-          Bestand kiezen
-          <input type="file" accept=".zip,.csv,.json" multiple hidden onChange={(e) => handleFiles(e.target.files)} />
+        <div className="import-actions center">
+          <label className={`button ${busy ? 'disabled' : ''}`}>
+            Bestanden kiezen
+            <input type="file" multiple hidden disabled={busy} accept=".zip,.csv,.json,.gz,image/*,video/*"
+              onChange={(e) => { handleFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+          </label>
+          <label className={`button ${busy ? 'disabled' : ''}`}>
+            Map met foto's kiezen
+            <input type="file" hidden disabled={busy} {...{ webkitdirectory: '', directory: '' }}
+              onChange={(e) => { handleFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+          </label>
+        </div>
+        <label className="small muted">
+          <input type="checkbox" checked={thumbs} onChange={(e) => setThumbs(e.target.checked)} /> Voorbeeldfoto's maken (duurt langer bij veel foto's)
         </label>
         <p className="muted small">Alles blijft in je eigen browser. Er wordt niets geüpload.</p>
       </div>
-      <div className="import-actions">
-        <button onClick={async () => { await onImport(demoData(), 'demo'); setStatus({ kind: 'ok', text: 'Demodata geladen.' }) }}>
-          Demodata laden
-        </button>
-        {hasData && (
-          <button className="danger" onClick={async () => {
-            if (confirm('Alle geïmporteerde gegevens uit deze browser wissen?')) { await onClear(); setStatus(null) }
-          }}>
-            Alles wissen
-          </button>
-        )}
-      </div>
-      {status && <p className={`status ${status.kind}`} role="status">{status.text}</p>}
+      {status && <p className={`status ${status.kind}`} role="status">{status.kind === 'busy' && <span className="spinner" aria-hidden />}{status.text}</p>}
+      <DataManager hasData={hasData} busy={busy} setStatus={setStatus} onClear={onClear} onDemo={async () => { await onImport(demoData(), 'demo'); setStatus({ kind: 'ok', text: 'Demodata geladen.' }) }} />
     </>
   )
 
-  // Zodra er data is, klapt het importvak in zodat het dashboard en de kaart de ruimte krijgen.
   if (!hasData) return <section className="card import">{body}</section>
   return (
-    <details className="card import-details">
-      <summary>Gegevens importeren of beheren</summary>
+    <details className="card import-details" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary>Gegevens importeren, back-up en opslag</summary>
       <div className="import">{body}</div>
     </details>
+  )
+}
+
+function DataManager({ hasData, busy, setStatus, onClear, onDemo }: {
+  hasData: boolean; busy: boolean; setStatus: (s: Status) => void; onClear: () => Promise<void>; onDemo: () => Promise<void>
+}) {
+  const [info, setInfo] = useState<Awaited<ReturnType<typeof storageInfo>> | null>(null)
+  const [withThumbs, setWithThumbs] = useState(true)
+  useEffect(() => { if (!busy) storageInfo().then(setInfo) }, [busy, hasData])
+  const last = lastBackupAt()
+
+  return (
+    <div className="data-manager">
+      {info && hasData && (
+        <p className="small">
+          <strong>Bewaard in deze browser:</strong> {fmt0(info.trips)} verplaatsingen, {fmt0(info.visits)} bezoeken, {fmt0(info.photos)} foto's
+          {info.usedBytes ? ` · ${fmt0(info.usedBytes / 1e6)} MB` : ''}
+          {' · '}{info.persisted ? '🔒 permanent bewaard' : 'kan bij weinig schijfruimte worden opgeruimd'}
+          <br />
+          <span className="muted">Je gegevens blijven bewaard tussen sessies, zolang je dezelfde browser gebruikt en je browsergegevens niet wist.
+          Laatste back-up: {last ? date(last) : 'nog nooit'}.</span>
+        </p>
+      )}
+      <div className="import-actions">
+        {hasData && (
+          <>
+            <button disabled={busy} onClick={async () => {
+              setStatus({ kind: 'busy', text: 'Back-up maken…' })
+              try {
+                const size = await downloadBackup(withThumbs)
+                await requestPersistentStorage()
+                setStatus({ kind: 'ok', text: `Back-up opgeslagen in je Downloads (${fmt0(size / 1e6) || '<1'} MB). Bewaar hem ergens veilig, bijv. in je cloudopslag.` })
+              } catch (e) { setStatus({ kind: 'error', text: `Back-up mislukt: ${e instanceof Error ? e.message : e}` }) }
+            }}>💾 Back-up maken</button>
+            <label className="small muted"><input type="checkbox" checked={withThumbs} onChange={(e) => setWithThumbs(e.target.checked)} /> met voorbeeldfoto's</label>
+          </>
+        )}
+        <label className={`button ${busy ? 'disabled' : ''}`}>
+          Back-up terugzetten
+          <input type="file" hidden accept=".gz,.json" disabled={busy} onChange={async (e) => {
+            const f = e.target.files?.[0]; e.target.value = ''
+            if (!f || !confirm('Back-up terugzetten? Je huidige gegevens worden vervangen.')) return
+            setStatus({ kind: 'busy', text: 'Back-up terugzetten…' })
+            try {
+              const b = await restoreBackup(f)
+              setStatus({ kind: 'ok', text: `Back-up van ${date(b.createdAt)} teruggezet. Pagina wordt herladen…` })
+              setTimeout(() => location.reload(), 800)
+            } catch (err) { setStatus({ kind: 'error', text: err instanceof Error ? err.message : String(err) }) }
+          }} />
+        </label>
+        <button disabled={busy} onClick={onDemo}>Demodata laden</button>
+        {hasData && (
+          <button className="danger" disabled={busy} onClick={async () => {
+            if (confirm('Alle geïmporteerde gegevens uit deze browser wissen? Maak eerst een back-up als je ze wilt bewaren.')) { await onClear(); setStatus(null) }
+          }}>Alles wissen</button>
+        )}
+      </div>
+    </div>
   )
 }

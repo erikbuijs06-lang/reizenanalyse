@@ -6,6 +6,8 @@ import { applyFilters, comparisons, dedupe, highlights, totals, yearsIn, type Fi
 import { useDarkMode } from './lib/theme'
 import { fmt0, fmt1, fmt2, km } from './lib/format'
 import { ImportPanel } from './components/ImportPanel'
+import { BackupReminder } from './components/BackupReminder'
+import { OnThisDay } from './components/OnThisDay'
 import { DistanceOverTime, ModeSplit, WeekHeatmap, YearComparison } from './components/Charts'
 import { RecordsTable, TripsTable } from './components/Tables'
 
@@ -21,7 +23,11 @@ export default function App() {
   /** Telt op bij elke import, zodat de kaart weet dat hij routes opnieuw moet laden. */
   const [dataVersion, setDataVersion] = useState(0)
 
-  useEffect(() => { db.trips.toArray().then(setTrips) }, [])
+  const [photoCount, setPhotoCount] = useState(0)
+  useEffect(() => {
+    db.trips.toArray().then(setTrips)
+    db.photos.count().then(setPhotoCount)
+  }, [])
 
   async function handleImport(data: { trips: Trip[]; visits?: Visit[]; routes?: Route[] }, replaceSource?: Trip['source']) {
     await db.transaction('rw', db.trips, db.visits, db.routes, async () => {
@@ -38,13 +44,18 @@ export default function App() {
     setDataVersion((v) => v + 1)
   }
 
+  async function handleChanged() {
+    setTrips(await db.trips.toArray())
+    setPhotoCount(await db.photos.count())
+    setDataVersion((v) => v + 1)
+  }
+
   async function handleClear() {
-    await db.transaction('rw', db.trips, db.visits, db.routes, async () => {
-      await db.trips.clear()
-      await db.visits.clear()
-      await db.routes.clear()
+    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs], async () => {
+      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear()])
     })
     setTrips([])
+    setPhotoCount(0)
     setDataVersion((v) => v + 1)
   }
 
@@ -80,9 +91,10 @@ export default function App() {
         )}
       </header>
 
-      <ImportPanel hasData={all.length > 0} onImport={handleImport} onClear={handleClear} />
+      <ImportPanel hasData={all.length > 0 || photoCount > 0} onImport={handleImport} onChanged={handleChanged} onClear={handleClear} />
+      <BackupReminder hasData={all.length > 0 || photoCount > 0} dataVersion={dataVersion} />
 
-      {all.length > 0 && (
+      {(all.length > 0 || photoCount > 0) && (
         <>
           <nav className="tabs" role="tablist">
             <button role="tab" aria-selected={view === 'stats'} onClick={() => setView('stats')}>📊 Statistieken</button>
@@ -138,6 +150,7 @@ export default function App() {
                 ))}
               </section>
 
+              <OnThisDay trips={all} dataVersion={dataVersion} />
               <DistanceOverTime trips={filtered} dark={dark} />
               <div className="two-col">
                 <ModeSplit trips={filtered} dark={dark} />

@@ -64,3 +64,22 @@ export interface Route {
   source: Source
   coords: number[]
 }
+
+/** Een foto (of video) met locatie. De foto zelf blijft waar hij is; we bewaren alleen een klein voorbeeld. */
+export interface Photo {
+  /** Uniek: de Google Foto's-link, of anders naam + tijdstip. */
+  id: string
+  source: 'google-photos' | 'folder'
+  takenAt: number
+  lat: number
+  lng: number
+  name: string
+  /** Link naar de foto in Google Foto's, als die bekend is. */
+  url?: string
+  /** Map of album waar de foto in stond. */
+  album?: string
+  video?: boolean
+  hasThumb?: boolean
+}
+
+export interface Thumb { id: string; blob: Blob }

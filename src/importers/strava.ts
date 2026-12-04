@@ -1,7 +1,7 @@
 import Papa from 'papaparse'
-import JSZip from 'jszip'
 import type { Mode, Route, Trip } from '../types'
 import { parseTrackFile } from './routes'
+import { listZip, type SourceFile } from './files'
 import { flatten, simplify } from '../lib/geo'
 
 /** Vertaalt een Strava-activiteitstype (Engels of Nederlands) naar een vervoersmiddel. */
@@ -121,10 +121,7 @@ export function parseStravaCsv(text: string): { trips: Trip[]; skipped: number; 
   return { trips, skipped, filenames }
 }
 
-/**
- * Accepteert de hele Strava-export (zip) of alleen activities.csv.
- * Uit de zip worden ook de routes (GPX/TCX/FIT, eventueel gezipt) gelezen.
- */
+/** Accepteert de hele Strava-export (zip) of alleen activities.csv. */
 export async function importStravaFile(
   file: File,
   onProgress?: (done: number, total: number) => void,
@@ -133,20 +130,28 @@ export async function importStravaFile(
     const r = parseStravaCsv(await file.text())
     return { ...r, routes: [] }
   }
-  const zip = await JSZip.loadAsync(file)
-  const entry = Object.values(zip.files).find((f) => /(^|\/)activities\.csv$/i.test(f.name))
-  if (!entry) throw new Error('Geen activities.csv gevonden in deze zip. Is dit de Strava-export?')
-  const { trips, skipped, filenames } = parseStravaCsv(await entry.async('string'))
+  return importStravaSources(await listZip(file), onProgress)
+}
 
-  const prefix = entry.name.replace(/activities\.csv$/i, '')
+/** Leest activities.csv en de bijbehorende routebestanden (GPX/TCX/FIT, eventueel gezipt). */
+export async function importStravaSources(
+  files: SourceFile[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ trips: Trip[]; routes: Route[]; skipped: number }> {
+  const csv = files.find((f) => /(^|\/)activities\.csv$/i.test(f.path))
+  if (!csv) throw new Error('Geen activities.csv gevonden in deze zip. Is dit de Strava-export?')
+  const { trips, skipped, filenames } = parseStravaCsv(await csv.text())
+
+  const prefix = csv.path.replace(/activities\.csv$/i, '')
+  const byPath = new Map(files.map((f) => [f.path, f]))
   const routes: Route[] = []
   const todo = trips.filter((t) => filenames.has(t.id) && !t.virtual)
   let done = 0
   for (const t of todo) {
-    const zf = zip.file(prefix + filenames.get(t.id))
-    if (zf) {
+    const f = byPath.get(prefix + filenames.get(t.id))
+    if (f) {
       try {
-        const pts = parseTrackFile(zf.name, await zf.async('uint8array'))
+        const pts = parseTrackFile(f.path, await f.bytes())
         if (pts.length >= 2) {
           routes.push({ tripId: t.id, source: 'strava', coords: flatten(simplify(pts, 0.00005)) })
           const [lng0, lat0] = pts[0], [lng1, lat1] = pts[pts.length - 1]

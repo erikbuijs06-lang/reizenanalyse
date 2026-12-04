@@ -1,4 +1,4 @@
-import type { Mode, Trip, Visit } from '../types'
+import type { Mode, Photo, Trip, Visit } from '../types'
 import { unflatten } from '../lib/geo'
 
 /** Een plek waar je bent geweest, met wanneer en hoe. `mode` is undefined voor een bezoek (verblijf). */
@@ -21,10 +21,10 @@ function densify(coords: [number, number][], step: number, emit: (lng: number, l
  * Verzamelt alle plekken waar je bent geweest:
  *  - echte routes (Strava, Google-tussenpunten): langs de hele lijn
  *  - vluchten en ritten met alleen begin/eind: alleen die twee punten (je vloog er niet "doorheen")
- *  - bezoeken: de plek zelf
+ *  - bezoeken en foto's: de plek zelf
  * Dubbele punten (op ~200 m) worden samengevoegd; de vroegste datum per vervoersmiddel blijft.
  */
-export function collectPoints(trips: Trip[], routes: Map<string, number[]>, visits: Visit[]): SeenPoint[] {
+export function collectPoints(trips: Trip[], routes: Map<string, number[]>, visits: Visit[], photos: Photo[] = []): SeenPoint[] {
   const seen = new Map<string, SeenPoint>()
   const add = (lng: number, lat: number, t: number, mode?: Mode) => {
     const k = `${Math.round(lng * 500)},${Math.round(lat * 500)},${mode ?? 'v'}`
@@ -47,6 +47,7 @@ export function collectPoints(trips: Trip[], routes: Map<string, number[]>, visi
     }
   }
   for (const v of visits) add(v.lng, v.lat, v.start)
+  for (const p of photos) if (p.takenAt > 0) add(p.lng, p.lat, p.takenAt)
   return [...seen.values()]
 }
 

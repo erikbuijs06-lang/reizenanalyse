@@ -1,0 +1,31 @@
+import { db } from '../db'
+
+const cache = new Map<string, Promise<string | undefined>>()
+
+/** Geeft een adres (object-URL) voor het voorbeeld van een foto, of undefined als er (nog) geen is. */
+export function thumbUrl(id: string): Promise<string | undefined> {
+  let p = cache.get(id)
+  if (!p) {
+    p = db.thumbs.get(id).then((t) => {
+      // "Nog geen voorbeeld" niet onthouden: misschien wordt het zo meteen gemaakt.
+      if (!t) cache.delete(id)
+      return t ? URL.createObjectURL(t.blob) : undefined
+    })
+    cache.set(id, p)
+  }
+  return p
+}
+
+/**
+ * Vult alle <img data-thumb="id"> binnen een element met het juiste voorbeeld.
+ * Zonder voorbeeld krijgt het omringende element de klasse "no-thumb" (toont een 📷).
+ */
+export function fillThumbs(root: ParentNode) {
+  root.querySelectorAll<HTMLImageElement>('img[data-thumb]').forEach(async (img) => {
+    const url = await thumbUrl(img.dataset.thumb!)
+    if (url) {
+      img.src = url
+      img.parentElement?.classList.remove('no-thumb')
+    } else img.parentElement?.classList.add('no-thumb')
+  })
+}

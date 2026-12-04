@@ -9,6 +9,13 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
 - Strava-export importeren (de hele `.zip` of alleen `activities.csv`, Engels of Nederlands)
 - Google Tijdlijn-export importeren (Android `Timeline.json` en iPhone `location-history.json`): verplaatsingen met vervoersmiddel en bezochte plekken
 - Ontdubbelen: staat een rit in Strava én in Google Tijdlijn, dan telt alleen de Strava-versie
+- **Google Foto's** (Takeout-zips, alle delen tegelijk) en **mappen met foto's** (locatie uit EXIF):
+  - foto's op de kaart, gegroepeerd met voorbeeldfoto
+  - foto's die je onderweg nam in de pop-up van een rit
+  - "Op deze dag": wat deed je 1, 2, 3… jaar geleden
+  - plekken uit foto's tellen mee voor gemeenten, landen en uiterste punten
+- **Bewaren:** alles blijft in je browser bewaard tussen sessies; met **Back-up maken** sla je alles op in één bestand
+  (bijv. voor in je cloudopslag) en met **Back-up terugzetten** zet je het terug, ook op een andere computer
 - Statistiekendashboard:
   - totalen: afstand, tijd, activiteiten, hoogtemeters, bespaarde CO₂
   - kilometers per maand of jaar, per vervoersmiddel
@@ -63,6 +70,15 @@ Sinds 2024 staat je tijdlijn op je telefoon. Exporteer hem zo:
 
 Zet het JSON-bestand op je computer en sleep het in de app. Een nieuwe export vervangt de vorige.
 
+## Je Google Foto's exporteren
+
+1. Ga naar https://takeout.google.com en klik op *Deselecteer alles*.
+2. Vink alleen **Google Foto's** aan, kies *Eenmalig exporteren*, bestandstype `.zip`.
+3. Je krijgt een of meer zips (bij veel foto's in delen: `-001.zip`, `-002.zip`, …).
+   **Selecteer of sleep alle delen tegelijk** in de app: een foto en zijn gegevens kunnen in verschillende delen zitten.
+
+Uitpakken hoeft niet. De app leest alleen wat nodig is, ook uit zips van vele GB's.
+
 ## Projectstructuur
 
 ```
@@ -72,6 +88,9 @@ src/
   importers/strava.ts   Strava-export → Trips
   importers/google.ts   Google Tijdlijn-export → Trips, Visits en Routes
   importers/routes.ts   GPX-, TCX- en FIT-bestanden lezen
+  importers/photos.ts   Google Foto's (Takeout) en EXIF uit losse foto's
+  importers/files.ts    Bestanden uit (grote) zips en mappen lezen
+  lib/backup.ts         Back-up maken en terugzetten
   lib/geo.ts            Afstanden, vereenvoudigen van lijnen, vliegbogen
   components/MapView    De kaart (MapLibre, kaartstijl van CARTO/OpenStreetMap)
   achievements/         Gebieden opzoeken, tegels, alle achievement-regels
@@ -95,5 +114,5 @@ scripts/build-regions.py  Maakt public/regions/ opnieuw (bijv. bij een nieuwe ge
 2. ~~Statistiekendashboard~~ ✅
 3. ~~Google Tijdlijn-import (vervoersmiddelen, bezochte plekken, ontdubbelen met Strava)~~ ✅
 4. ~~Kaart met routes per vervoersmiddel~~ ✅
-5. Foto's met locatie en Komoot
+5. ~~Foto's met locatie~~ ✅ en Komoot
 6. ~~Achievements: provincies, gemeenten, landen, tegels, mijlpalen~~ ✅
