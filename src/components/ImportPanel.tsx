@@ -21,13 +21,13 @@ interface Props {
 type Status = { kind: 'ok' | 'error' | 'busy'; text: string } | null
 
 export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
-  const [status, setStatus] = useState<Status>(null)
+  const [status, setStatusRaw] = useState<Status>(null)
   const [dragging, setDragging] = useState(false)
   const [thumbs, setThumbs] = useState(true)
   const [open, setOpen] = useState(false)
   const busy = status?.kind === 'busy'
   // Tijdens een import het vak openklappen en daarna open laten, zodat je het resultaat ziet.
-  useEffect(() => { if (busy) setOpen(true) }, [busy])
+  const setStatus = useCallback((s: Status) => { if (s?.kind === 'busy') setOpen(true); setStatusRaw(s) }, [])
 
   /** Verwerkt een willekeurige verzameling bestanden: Strava, Google Tijdlijn, Google Foto's, mappen met foto's of een back-up. */
   const handleFiles = useCallback(async (files: File[]) => {
@@ -103,7 +103,7 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
       }
       return `${fmt0(photos.length)} foto's met locatie geïmporteerd${made ? `, ${fmt0(made)} voorbeelden gemaakt` : ''}${withoutLocation ? ` (${fmt0(withoutLocation)} zonder locatie overgeslagen)` : ''}.`
     }
-  }, [onImport, onChanged, thumbs])
+  }, [onImport, onChanged, thumbs, setStatus])
 
   const body = (
     <>
