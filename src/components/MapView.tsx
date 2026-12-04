@@ -1,0 +1,263 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import * as maplibregl from 'maplibre-gl'
+import type { GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import type { FeatureCollection, LineString, Point } from 'geojson'
+import { db } from '../db'
+import type { Mode, Trip, Visit } from '../types'
+import { aggregatePlaces } from '../lib/places'
+import { MODES, MODE_ORDER } from '../modes'
+import { greatCircle, unflatten } from '../lib/geo'
+import { date, duration, fmt0, km } from '../lib/format'
+
+// MapLibre zoekt zijn achtergrondproces (worker) normaal naast zijn eigen bestand;
+// na het bundelen staat dat elders, dus we vertellen waar het staat.
+maplibregl.setWorkerUrl(new URL(workerUrl, window.location.href).href)
+
+/** Gratis kaartstijlen van CARTO (OpenStreetMap-data), licht en donker. */
+const STYLES = {
+  light: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
+  dark: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+}
+
+interface Props {
+  trips: Trip[]
+  year: number | null
+  dark: boolean
+  dataVersion: number
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+
+const PLACE_TYPES: Record<string, string> = {
+  HOME: '🏠 Thuis', INFERRED_HOME: '🏠 Thuis', 'INFERRED HOME': '🏠 Thuis',
+  WORK: '💼 Werk', INFERRED_WORK: '💼 Werk', 'INFERRED WORK': '💼 Werk',
+}
+
+export default function MapView({ trips, year, dark, dataVersion }: Props) {
+  const container = useRef<HTMLDivElement>(null)
+  const map = useRef<maplibregl.Map | null>(null)
+  const [routes, setRoutes] = useState<Map<string, number[]> | null>(null)
+  const [visits, setVisits] = useState<Visit[]>([])
+  const [layers, setLayers] = useState({ routes: true, places: true, heat: false })
+  const [styleReady, setStyleReady] = useState(0)
+  const fitted = useRef(false)
+
+  // Routes en bezoeken uit de lokale database laden.
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([db.routes.toArray(), db.visits.toArray()]).then(([r, v]) => {
+      if (cancelled) return
+      setRoutes(new Map(r.map((x) => [x.tripId, x.coords])))
+      setVisits(v)
+    })
+    return () => { cancelled = true }
+  }, [dataVersion])
+
+  const tripById = useMemo(() => new Map(trips.map((t) => [t.id, t])), [trips])
+
+  const lines = useMemo<FeatureCollection<LineString>>(() => {
+    const features: FeatureCollection<LineString>['features'] = []
+    if (!routes) return { type: 'FeatureCollection', features }
+    // Volgorde: eerst "overig", dan omgekeerde vaste volgorde, zodat fiets/lopen bovenop liggen.
+    const order = new Map([...MODE_ORDER].reverse().map((m, i) => [m, i]))
+    const sorted = [...trips].filter((t) => !t.virtual).sort((a, b) => order.get(a.mode)! - order.get(b.mode)!)
+    for (const t of sorted) {
+      const flat = routes.get(t.id)
+      let coords: [number, number][] | undefined = flat ? unflatten(flat) : undefined
+      let estimated = false
+      if (!coords && t.startLat != null && t.endLat != null) {
+        coords = [[t.startLng!, t.startLat], [t.endLng!, t.endLat!]]
+        estimated = true
+      }
+      if (!coords || coords.length < 2) continue
+      if (t.mode === 'flight') {
+        const [a, b] = [coords[0], coords[coords.length - 1]]
+        coords = greatCircle(a[0], a[1], b[0], b[1])
+      }
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: coords },
+        properties: {
+          id: t.id,
+          mode: t.mode,
+          color: MODES[t.mode].color[dark ? 'dark' : 'light'],
+          dashed: t.mode === 'flight' || estimated,
+        },
+      })
+    }
+    return { type: 'FeatureCollection', features }
+  }, [trips, routes, dark])
+
+  const places = useMemo(() => {
+    const vs = year === null ? visits : visits.filter((v) => new Date(v.start).getFullYear() === year)
+    return aggregatePlaces(vs)
+  }, [visits, year])
+
+  const placePoints = useMemo<FeatureCollection<Point>>(() => ({
+    type: 'FeatureCollection',
+    features: places.map((p) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [p.lng, p.lat] },
+      properties: { key: p.key, count: p.count, hours: p.hours, home: p.type ? /HOME|WORK/.test(p.type) : false },
+    })),
+  }), [places])
+  const placeByKey = useMemo(() => new Map(places.map((p) => [p.key, p])), [places])
+
+  // Popups lezen via refs, zodat ze altijd de nieuwste gegevens zien.
+  const tripByIdRef = useRef(tripById)
+  const placeByKeyRef = useRef(placeByKey)
+  useEffect(() => { tripByIdRef.current = tripById; placeByKeyRef.current = placeByKey }, [tripById, placeByKey])
+
+  // Kaart aanmaken (en opnieuw de stijl zetten bij licht/donker).
+  useEffect(() => {
+    if (!container.current) return
+    if (!map.current) {
+      map.current = new maplibregl.Map({
+        container: container.current,
+        style: STYLES[dark ? 'dark' : 'light'],
+        center: [5.3, 52.2],
+        zoom: 6.5,
+        attributionControl: { compact: true },
+      })
+      map.current.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+      map.current.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left')
+    } else {
+      map.current.setStyle(STYLES[dark ? 'dark' : 'light'])
+    }
+    const m = map.current
+    const onLoad = () => setStyleReady((n) => n + 1)
+    m.once('style.load', onLoad)
+    return () => { m.off('style.load', onLoad) }
+  }, [dark])
+
+  useEffect(() => () => { map.current?.remove(); map.current = null }, [])
+
+  // Lagen toevoegen zodra de stijl er is.
+  useEffect(() => {
+    const m = map.current
+    if (!m || !styleReady || m.getSource('routes')) return
+    m.addSource('routes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+    m.addSource('places', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+    m.addLayer({
+      id: 'heat', type: 'heatmap', source: 'places', layout: { visibility: 'none' },
+      paint: {
+        'heatmap-weight': ['min', 1, ['/', ['sqrt', ['get', 'hours']], 10]],
+        'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 3, 8, 12, 30],
+        'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 3, 0.6, 12, 2],
+        'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'],
+          0, 'rgba(37,125,224,0)', 0.2, '#9dc8f7', 0.4, '#519ced', 0.6, '#257de0', 0.8, '#1b64be', 1, '#0e3d7e'],
+      },
+    })
+    const linePaint: maplibregl.LineLayerSpecification['paint'] = {
+      'line-color': ['get', 'color'],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.2, 10, 2, 15, 4],
+      'line-opacity': 0.8,
+    }
+    m.addLayer({ id: 'routes-solid', type: 'line', source: 'routes', filter: ['!', ['get', 'dashed']],
+      layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: linePaint })
+    m.addLayer({ id: 'routes-dashed', type: 'line', source: 'routes', filter: ['get', 'dashed'],
+      layout: { 'line-cap': 'round' }, paint: { ...linePaint, 'line-dasharray': [2, 2], 'line-opacity': 0.65 } })
+    m.addLayer({
+      id: 'places', type: 'circle', source: 'places',
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['sqrt', ['get', 'count']], 1, 3, 10, 9, 40, 16],
+        'circle-color': dark ? '#efefef' : '#191919',
+        'circle-opacity': 0.75,
+        'circle-stroke-color': dark ? '#191919' : '#ffffff',
+        'circle-stroke-width': 1.5,
+      },
+    })
+
+    const showTrip = (e: maplibregl.MapLayerMouseEvent) => {
+      const id = e.features?.[0]?.properties?.id as string | undefined
+      const t = id ? tripByIdRef.current.get(id) : undefined
+      if (!t) return
+      const dashed = e.features?.[0]?.properties?.dashed
+      new maplibregl.Popup({ maxWidth: '260px' }).setLngLat(e.lngLat).setHTML(`
+        <strong>${MODES[t.mode].emoji} ${esc(t.name || t.subtype)}</strong><br/>
+        ${date(t.start)} · ${esc(t.subtype)}<br/>
+        ${km(t.distanceM / 1000)} · ${duration(t.durationS)}
+        ${dashed && t.mode !== 'flight' ? '<br/><span class="muted small">Alleen begin- en eindpunt bekend</span>' : ''}
+      `).addTo(m)
+    }
+    const showPlace = (e: maplibregl.MapLayerMouseEvent) => {
+      const key = e.features?.[0]?.properties?.key as string | undefined
+      const p = key ? placeByKeyRef.current.get(key) : undefined
+      if (!p) return
+      new maplibregl.Popup({ maxWidth: '260px' }).setLngLat([p.lng, p.lat]).setHTML(`
+        <strong>${p.type && PLACE_TYPES[p.type] ? PLACE_TYPES[p.type] : '📍 Plek'}</strong><br/>
+        ${fmt0(p.count)}× bezocht · ${p.hours >= 48 ? `${fmt0(p.hours / 24)} dagen` : `${fmt0(p.hours)} uur`} totaal<br/>
+        Eerste keer: ${date(p.first)}<br/>Laatste keer: ${date(p.last)}
+      `).addTo(m)
+    }
+    m.on('click', 'routes-solid', showTrip)
+    m.on('click', 'routes-dashed', showTrip)
+    m.on('click', 'places', showPlace)
+    for (const l of ['routes-solid', 'routes-dashed', 'places']) {
+      m.on('mouseenter', l, () => (m.getCanvas().style.cursor = 'pointer'))
+      m.on('mouseleave', l, () => (m.getCanvas().style.cursor = ''))
+    }
+  }, [styleReady, dark])
+
+  // Gegevens en zichtbaarheid bijwerken.
+  useEffect(() => {
+    const m = map.current
+    if (!m || !styleReady || !m.getSource('routes')) return
+    ;(m.getSource('routes') as GeoJSONSource).setData(lines)
+    ;(m.getSource('places') as GeoJSONSource).setData(placePoints)
+    const vis = (on: boolean) => (on ? 'visible' : 'none')
+    m.setLayoutProperty('routes-solid', 'visibility', vis(layers.routes))
+    m.setLayoutProperty('routes-dashed', 'visibility', vis(layers.routes))
+    m.setLayoutProperty('places', 'visibility', vis(layers.places))
+    m.setLayoutProperty('heat', 'visibility', vis(layers.heat))
+
+    // De eerste keer inzoomen op waar je meestal bent (zonder vluchten, die trekken het beeld te ver).
+    if (!fitted.current && (lines.features.length || placePoints.features.length)) {
+      const lngs: number[] = [], lats: number[] = []
+      for (const f of lines.features) {
+        if (f.properties?.mode === 'flight') continue
+        for (const [x, y] of f.geometry.coordinates) { lngs.push(x); lats.push(y) }
+      }
+      for (const f of placePoints.features) { lngs.push(f.geometry.coordinates[0]); lats.push(f.geometry.coordinates[1]) }
+      if (lngs.length) {
+        lngs.sort((a, b) => a - b); lats.sort((a, b) => a - b)
+        const q = (arr: number[], p: number) => arr[Math.min(arr.length - 1, Math.floor(arr.length * p))]
+        const bounds: LngLatBoundsLike = [[q(lngs, 0.02), q(lats, 0.02)], [q(lngs, 0.98), q(lats, 0.98)]]
+        m.fitBounds(bounds, { padding: 40, duration: 0, maxZoom: 13 })
+        fitted.current = true
+      }
+    }
+  }, [lines, placePoints, layers, styleReady])
+
+  const modesShown = MODE_ORDER.filter((mode: Mode) => lines.features.some((f) => f.properties?.mode === mode))
+  const withoutLine = trips.filter((t) => !t.virtual).length - lines.features.length
+
+  return (
+    <section className="card map-card">
+      <div className="card-head">
+        <h2>Kaart</h2>
+        <div className="layer-toggles" role="group" aria-label="Kaartlagen">
+          {([['routes', 'Routes'], ['places', 'Plekken'], ['heat', 'Hittekaart']] as const).map(([k, label]) => (
+            <label key={k} className="chip">
+              <input type="checkbox" checked={layers[k]} onChange={(e) => setLayers({ ...layers, [k]: e.target.checked })} />
+              {label}
+            </label>
+          ))}
+        </div>
+      </div>
+      <div ref={container} className="map" />
+      <div className="map-legend">
+        {modesShown.map((m) => (
+          <span key={m}><span className="swatch" style={{ background: MODES[m].color[dark ? 'dark' : 'light'] }} />{MODES[m].label}</span>
+        ))}
+        {layers.places && places.length > 0 && <span><span className="swatch round" style={{ background: dark ? '#efefef' : '#191919' }} />Plekken ({fmt0(places.length)})</span>}
+        <span className="muted">- - - geschat (vlucht of alleen begin/eind)</span>
+      </div>
+      {routes && withoutLine > 0 && (
+        <p className="muted small">{fmt0(withoutLine)} verplaatsingen hebben geen locatiegegevens en staan niet op de kaart.</p>
+      )}
+    </section>
+  )
+}

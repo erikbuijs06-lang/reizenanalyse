@@ -17,7 +17,12 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
   - jaren met elkaar vergelijken
   - records per vervoersmiddel, drukste dag, langste reeks
   - tabel met alle activiteiten
-- Filters op jaar, vervoersmiddel en virtuele ritten
+- **Kaart:**
+  - routes in kleur per vervoersmiddel (Strava GPX/TCX/FIT en Google Tijdlijn-tussenpunten)
+  - vluchten als bogen
+  - bezochte plekken, met een hittekaart van waar je de meeste tijd doorbrengt
+  - klik op een route of plek voor details
+- Filters op jaar, vervoersmiddel en virtuele ritten (gelden voor dashboard én kaart)
 - Demodata om alles uit te proberen zonder eigen export
 - Licht en donker thema
 
@@ -52,7 +57,10 @@ src/
   types.ts              Het Trip-datamodel (één verplaatsing, ongeacht de bron)
   modes.ts              Vervoersmiddelen: namen, vaste kleuren, CO₂ per km
   importers/strava.ts   Strava-export → Trips
-  importers/google.ts   Google Tijdlijn-export → Trips en Visits
+  importers/google.ts   Google Tijdlijn-export → Trips, Visits en Routes
+  importers/routes.ts   GPX-, TCX- en FIT-bestanden lezen
+  lib/geo.ts            Afstanden, vereenvoudigen van lijnen, vliegbogen
+  components/MapView    De kaart (MapLibre, kaartstijl van CARTO/OpenStreetMap)
   stats.ts              Alle berekeningen voor het dashboard
   db.ts                 Lokale opslag in de browser
   demo.ts               Nepdata om mee te testen
@@ -64,6 +72,6 @@ src/
 1. ~~Fundament en Strava-import~~ ✅
 2. ~~Statistiekendashboard~~ ✅
 3. ~~Google Tijdlijn-import (vervoersmiddelen, bezochte plekken, ontdubbelen met Strava)~~ ✅
-4. Kaart met routes per vervoersmiddel
+4. ~~Kaart met routes per vervoersmiddel~~ ✅
 5. Foto's met locatie en Komoot
 6. Achievements: provincies, gemeenten, landen, tegels, mijlpalen

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { db } from './db'
-import type { Mode, Trip, Visit } from './types'
+import type { Mode, Route, Trip, Visit } from './types'
 import { MODES, MODE_ORDER } from './modes'
 import { applyFilters, comparisons, dedupe, highlights, totals, yearsIn, type Filters } from './stats'
 import { useDarkMode } from './lib/theme'
@@ -9,27 +9,42 @@ import { ImportPanel } from './components/ImportPanel'
 import { DistanceOverTime, ModeSplit, WeekHeatmap, YearComparison } from './components/Charts'
 import { RecordsTable, TripsTable } from './components/Tables'
 
+// De kaart is een groot onderdeel: pas laden als je hem opent.
+const MapView = lazy(() => import('./components/MapView'))
+
 export default function App() {
   const [trips, setTrips] = useState<Trip[] | null>(null)
   const [filters, setFilters] = useState<Filters>({ year: null, modes: new Set(MODE_ORDER), includeVirtual: true })
   const dark = useDarkMode()
+  const [view, setView] = useState<'stats' | 'map'>('stats')
+  /** Telt op bij elke import, zodat de kaart weet dat hij routes opnieuw moet laden. */
+  const [dataVersion, setDataVersion] = useState(0)
 
   useEffect(() => { db.trips.toArray().then(setTrips) }, [])
 
-  async function handleImport(newTrips: Trip[], visits: Visit[], replaceSource?: Trip['source']) {
-    if (replaceSource) {
-      await db.trips.where('source').equals(replaceSource).delete()
-      await db.visits.where('source').equals(replaceSource).delete()
-    }
-    await db.trips.bulkPut(newTrips)
-    await db.visits.bulkPut(visits)
+  async function handleImport(data: { trips: Trip[]; visits?: Visit[]; routes?: Route[] }, replaceSource?: Trip['source']) {
+    await db.transaction('rw', db.trips, db.visits, db.routes, async () => {
+      if (replaceSource) {
+        await db.trips.where('source').equals(replaceSource).delete()
+        await db.visits.where('source').equals(replaceSource).delete()
+        await db.routes.where('source').equals(replaceSource).delete()
+      }
+      await db.trips.bulkPut(data.trips)
+      if (data.visits?.length) await db.visits.bulkPut(data.visits)
+      if (data.routes?.length) await db.routes.bulkPut(data.routes)
+    })
     setTrips(await db.trips.toArray())
+    setDataVersion((v) => v + 1)
   }
 
   async function handleClear() {
-    await db.trips.clear()
-    await db.visits.clear()
+    await db.transaction('rw', db.trips, db.visits, db.routes, async () => {
+      await db.trips.clear()
+      await db.visits.clear()
+      await db.routes.clear()
+    })
     setTrips([])
+    setDataVersion((v) => v + 1)
   }
 
   const deduped = useMemo(() => dedupe(trips ?? []), [trips])
@@ -68,6 +83,11 @@ export default function App() {
 
       {all.length > 0 && (
         <>
+          <nav className="tabs" role="tablist">
+            <button role="tab" aria-selected={view === 'stats'} onClick={() => setView('stats')}>📊 Statistieken</button>
+            <button role="tab" aria-selected={view === 'map'} onClick={() => setView('map')}>🗺️ Kaart</button>
+          </nav>
+
           <div className="filters" role="toolbar" aria-label="Filters">
             <select value={filters.year ?? ''} onChange={(e) => setFilters({ ...filters, year: e.target.value ? +e.target.value : null })} aria-label="Jaar">
               <option value="">Alle jaren</option>
@@ -87,7 +107,11 @@ export default function App() {
             )}
           </div>
 
-          {filtered.length === 0 ? (
+          {view === 'map' ? (
+            <Suspense fallback={<p className="card muted">Kaart laden…</p>}>
+              <MapView trips={filtered} year={filters.year} dark={dark} dataVersion={dataVersion} />
+            </Suspense>
+          ) : filtered.length === 0 ? (
             <p className="card muted">Geen activiteiten met deze filters.</p>
           ) : (
             <>

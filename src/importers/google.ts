@@ -1,4 +1,5 @@
-import type { Mode, Trip, Visit } from '../types'
+import type { Mode, Route, Trip, Visit } from '../types'
+import { flatten, simplify } from '../lib/geo'
 
 /**
  * Google Tijdlijn-export vanaf je telefoon (sinds 2024 staat de tijdlijn op je toestel).
@@ -62,6 +63,7 @@ interface RawSegment {
     probability?: number | string
     topCandidate?: { type?: string; probability?: number | string }
   }
+  timelinePath?: { point?: string; time?: string; durationMinutesOffsetFromStartTime?: string | number }[]
   visit?: {
     topCandidate?: { placeId?: string; placeID?: string; semanticType?: string; placeLocation?: unknown }
   }
@@ -70,6 +72,7 @@ interface RawSegment {
 export interface GoogleImport {
   trips: Trip[]
   visits: Visit[]
+  routes: Route[]
   skipped: number
   format: 'android' | 'iphone'
 }
@@ -101,6 +104,25 @@ export function parseGoogleTimeline(data: unknown): GoogleImport {
   const visits: Visit[] = []
   let skipped = 0
 
+  // Alle tussenpunten met hun tijdstip, om straks aan verplaatsingen te koppelen.
+  const pathPts: { t: number; lng: number; lat: number }[] = []
+  for (const s of segments) {
+    if (!s?.timelinePath) continue
+    const base = Date.parse(s.startTime ?? '')
+    for (const p of s.timelinePath) {
+      const ll = parseLatLng(p.point)
+      const t = p.time ? Date.parse(p.time) : base + toNum(p.durationMinutesOffsetFromStartTime) * 60000
+      if (ll && !Number.isNaN(t)) pathPts.push({ t, lng: ll.lng, lat: ll.lat })
+    }
+  }
+  pathPts.sort((a, b) => a.t - b.t)
+  const firstAtOrAfter = (t: number) => {
+    let lo = 0, hi = pathPts.length
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (pathPts[mid].t < t) lo = mid + 1; else hi = mid }
+    return lo
+  }
+  const routes: Route[] = []
+
   for (const s of segments) {
     if (!s || (!s.activity && !s.visit)) continue // timelinePath en timelineMemory slaan we nu over
     const start = Date.parse(s.startTime ?? '')
@@ -128,6 +150,11 @@ export function parseGoogleTimeline(data: unknown): GoogleImport {
         startLat: from?.lat, startLng: from?.lng, endLat: to?.lat, endLng: to?.lng,
         confidence: Number.isNaN(conf) ? undefined : conf,
       })
+      const line: [number, number][] = []
+      if (from) line.push([from.lng, from.lat])
+      for (let i = firstAtOrAfter(start); i < pathPts.length && pathPts[i].t <= end; i++) line.push([pathPts[i].lng, pathPts[i].lat])
+      if (to) line.push([to.lng, to.lat])
+      if (line.length >= 2) routes.push({ tripId: `google:${sourceId}`, source: 'google', coords: flatten(simplify(line)) })
     } else if (s.visit?.topCandidate) {
       const c = s.visit.topCandidate
       const loc = parseLatLng(c.placeLocation)
@@ -144,7 +171,7 @@ export function parseGoogleTimeline(data: unknown): GoogleImport {
       })
     }
   }
-  return { trips, visits, skipped, format }
+  return { trips, visits, routes, skipped, format }
 }
 
 export async function importGoogleFile(file: File): Promise<GoogleImport> {

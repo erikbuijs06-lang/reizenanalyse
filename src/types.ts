@@ -57,3 +57,10 @@ export interface Visit {
   /** Bijv. HOME, WORK, INFERRED_HOME, UNKNOWN. */
   semanticType?: string
 }
+
+/** De lijn van een verplaatsing, vereenvoudigd en plat opgeslagen: [lng, lat, lng, lat, …]. */
+export interface Route {
+  tripId: string
+  source: Source
+  coords: number[]
+}

@@ -1,6 +1,8 @@
 import Papa from 'papaparse'
 import JSZip from 'jszip'
-import type { Mode, Trip } from '../types'
+import type { Mode, Route, Trip } from '../types'
+import { parseTrackFile } from './routes'
+import { flatten, simplify } from '../lib/geo'
 
 /** Vertaalt een Strava-activiteitstype (Engels of Nederlands) naar een vervoersmiddel. */
 export function stravaTypeToMode(type: string): Mode {
@@ -53,6 +55,7 @@ const COLUMNS = {
   maxSpeed: ['Max Speed', 'Max. snelheid', 'Maximale snelheid'],
   elevation: ['Elevation Gain', 'Hoogtewinst', 'Stijging'],
   commute: ['Commute', 'Woon-werkverkeer'],
+  filename: ['Filename', 'Bestandsnaam'],
 }
 
 function num(v: string | undefined): number {
@@ -61,7 +64,7 @@ function num(v: string | undefined): number {
 }
 
 /** Leest Strava's activities.csv en geeft één Trip per activiteit. */
-export function parseStravaCsv(text: string): { trips: Trip[]; skipped: number } {
+export function parseStravaCsv(text: string): { trips: Trip[]; skipped: number; filenames: Map<string, string> } {
   const rows = Papa.parse<string[]>(text.replace(/^﻿/, ''), { skipEmptyLines: true }).data
   if (rows.length === 0) throw new Error('Leeg bestand')
   const header = rows[0].map((h) => h.trim())
@@ -81,6 +84,7 @@ export function parseStravaCsv(text: string): { trips: Trip[]; skipped: number }
   }
 
   const trips: Trip[] = []
+  const filenames = new Map<string, string>()
   let skipped = 0
   for (const r of rows.slice(1)) {
     const id = r[col.id[0]]
@@ -94,6 +98,8 @@ export function parseStravaCsv(text: string): { trips: Trip[]; skipped: number }
     const elapsedS = num(r[col.elapsed[0]])
     const movingS = col.moving.length ? num(r[col.moving[0]]) : NaN
     const type = r[col.type[0]] ?? ''
+    const file = col.filename.length ? r[col.filename[0]]?.trim() : ''
+    if (file) filenames.set(`strava:${id}`, file)
 
     trips.push({
       id: `strava:${id}`,
@@ -112,14 +118,45 @@ export function parseStravaCsv(text: string): { trips: Trip[]; skipped: number }
       commute: col.commute.length ? r[col.commute[0]]?.toLowerCase() === 'true' : undefined,
     })
   }
-  return { trips, skipped }
+  return { trips, skipped, filenames }
 }
 
-/** Accepteert de hele Strava-export (zip) of alleen activities.csv. */
-export async function importStravaFile(file: File): Promise<{ trips: Trip[]; skipped: number }> {
-  if (file.name.toLowerCase().endsWith('.csv')) return parseStravaCsv(await file.text())
+/**
+ * Accepteert de hele Strava-export (zip) of alleen activities.csv.
+ * Uit de zip worden ook de routes (GPX/TCX/FIT, eventueel gezipt) gelezen.
+ */
+export async function importStravaFile(
+  file: File,
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ trips: Trip[]; routes: Route[]; skipped: number }> {
+  if (file.name.toLowerCase().endsWith('.csv')) {
+    const r = parseStravaCsv(await file.text())
+    return { ...r, routes: [] }
+  }
   const zip = await JSZip.loadAsync(file)
   const entry = Object.values(zip.files).find((f) => /(^|\/)activities\.csv$/i.test(f.name))
   if (!entry) throw new Error('Geen activities.csv gevonden in deze zip. Is dit de Strava-export?')
-  return parseStravaCsv(await entry.async('string'))
+  const { trips, skipped, filenames } = parseStravaCsv(await entry.async('string'))
+
+  const prefix = entry.name.replace(/activities\.csv$/i, '')
+  const routes: Route[] = []
+  const todo = trips.filter((t) => filenames.has(t.id) && !t.virtual)
+  let done = 0
+  for (const t of todo) {
+    const zf = zip.file(prefix + filenames.get(t.id))
+    if (zf) {
+      try {
+        const pts = parseTrackFile(zf.name, await zf.async('uint8array'))
+        if (pts.length >= 2) {
+          routes.push({ tripId: t.id, source: 'strava', coords: flatten(simplify(pts, 0.00005)) })
+          const [lng0, lat0] = pts[0], [lng1, lat1] = pts[pts.length - 1]
+          Object.assign(t, { startLat: lat0, startLng: lng0, endLat: lat1, endLng: lng1 })
+        }
+      } catch {
+        // Een kapot routebestand mag de rest van de import niet tegenhouden.
+      }
+    }
+    if (++done % 25 === 0) onProgress?.(done, todo.length)
+  }
+  return { trips, routes, skipped }
 }

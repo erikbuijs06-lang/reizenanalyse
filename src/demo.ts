@@ -1,11 +1,40 @@
-import type { Mode, Trip } from './types'
+import type { Mode, Route, Trip } from './types'
+import { flatten, greatCircle } from './lib/geo'
 
 /** Nep-activiteiten om de app te bekijken zolang je echte export er nog niet is. */
 export function demoTrips(years = 3): Trip[] {
+  return demoData(years).trips
+}
+
+/** Plekken rond Utrecht waar de demo-persoon heen gaat. [lng, lat] */
+const HOME: [number, number] = [5.1214, 52.0907]
+const PLACES: Record<string, [number, number]> = {
+  'Naar werk': [4.9041, 52.3676], 'Naar ouders': [6.0830, 52.5168], Terug: HOME,
+  'Vakantie heen': [2.0785, 41.2974], 'Vakantie terug': [4.7683, 52.3105],
+}
+
+export function demoData(years = 3): { trips: Trip[]; routes: Route[] } {
   let seed = 42
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
   const trips: Trip[] = []
+  const routes: Route[] = []
   const now = new Date()
+  /** Een kronkelende lus vanaf huis, ongeveer zo lang als de rit. */
+  const loop = (km: number): [number, number][] => {
+    const pts: [number, number][] = [HOME]
+    let [x, y] = HOME
+    let dir = rnd() * Math.PI * 2
+    const steps = 30, stepDeg = km / steps / 111
+    for (let i = 1; i < steps; i++) {
+      const back = Math.atan2(HOME[1] - y, HOME[0] - x)
+      dir += (rnd() - 0.5) * 0.9 + (i > steps / 2 ? (back - dir) * 0.25 : 0)
+      x += Math.cos(dir) * stepDeg * 1.6
+      y += Math.sin(dir) * stepDeg
+      pts.push([x, y])
+    }
+    pts.push(HOME)
+    return pts
+  }
   const startDay = new Date(now.getFullYear() - years + 1, 0, 1)
   const add = (day: Date, hour: number, mode: Mode, subtype: string, km: number, kmh: number, climb: number, name: string) => {
     const start = new Date(day)
@@ -17,6 +46,23 @@ export function demoTrips(years = 3): Trip[] {
       elevationGainM: Math.round(climb), maxSpeedMs: (kmh * 1.6) / 3.6,
       commute: name === 'Naar werk' || name === 'Naar huis' || undefined,
     })
+    const id = trips[trips.length - 1].id
+    let line: [number, number][]
+    if (mode === 'flight') {
+      const from = name === 'Vakantie heen' ? [4.7683, 52.3105] : PLACES['Vakantie heen']
+      const to = PLACES[name]
+      line = greatCircle(from[0], from[1], to[0], to[1])
+    } else if (name === 'Naar werk' || name === 'Naar huis') {
+      // Woon-werk met een beetje variatie
+      const w = PLACES['Naar werk']
+      line = [HOME, [5.06, 52.13], [5.0 + rnd() * 0.004, 52.25], [4.95, 52.33], w]
+      if (name === 'Naar huis') line.reverse()
+    } else if (PLACES[name]) {
+      line = name === 'Terug' ? [PLACES['Naar ouders'], [5.6, 52.3], HOME] : [HOME, [5.6, 52.3], PLACES[name]]
+    } else {
+      line = loop(km)
+    }
+    routes.push({ tripId: id, source: 'demo', coords: flatten(line) })
   }
   for (let d = new Date(startDay); d <= now; d.setDate(d.getDate() + 1)) {
     const wd = d.getDay()
@@ -37,5 +83,5 @@ export function demoTrips(years = 3): Trip[] {
     if (d.getMonth() === 7 && d.getDate() === 1) add(d, 7, 'flight', 'Vliegtuig', 1100 + rnd() * 400, 650, 0, 'Vakantie heen')
     if (d.getMonth() === 7 && d.getDate() === 21) add(d, 15, 'flight', 'Vliegtuig', 1100 + rnd() * 400, 650, 0, 'Vakantie terug')
   }
-  return trips
+  return { trips, routes }
 }
