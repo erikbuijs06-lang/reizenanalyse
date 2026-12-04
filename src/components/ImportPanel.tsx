@@ -12,7 +12,11 @@ import { date, fmt0 } from '../lib/format'
 
 interface Props {
   hasData: boolean
-  onImport: (data: { trips: Trip[]; visits?: Visit[]; routes?: Route[] }, replaceSource?: Trip['source']) => Promise<void>
+  onImport: (
+    data: { trips: Trip[]; visits?: Visit[]; routes?: Route[] },
+    replaceSource?: Trip['source'],
+    replaceRange?: { source: Trip['source']; from: number; to: number },
+  ) => Promise<void>
   /** Na het importeren van foto's of het terugzetten van een back-up: alles opnieuw laden. */
   onChanged: () => Promise<void>
   onClear: () => Promise<void>
@@ -60,10 +64,21 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
           const { looksLikeNsCsv, parseNsCsv, loadStationData } = await import('../importers/ns')
           if (looksLikeNsCsv(text.slice(0, 500).split(/\r?\n/)[0].replace(/^\uFEFF/, ''))) {
             setStatus({ kind: 'busy', text: `${file.name} inlezen…` })
-            const { trips, skipped, otherStops } = parseNsCsv(text, await loadStationData())
-            await onImport({ trips })
-            const train = trips.filter((t) => t.mode === 'train').length
-            messages.push(`${file.name}: ${fmt0(train)} treinreizen${trips.length - train ? ` en ${fmt0(trips.length - train)} bus-/tram-/metroritten` : ''} geïmporteerd${skipped ? ` (${fmt0(skipped)} regels zonder reis overgeslagen, zoals opladen)` : ''}.${otherStops && trips.length - train === 0 ? ` ${otherStops} haltes niet herkend.` : ''}`)
+            const { trips, skipped, columns } = parseNsCsv(text, await loadStationData())
+            if (trips.length) {
+              // Eerdere import van dezelfde periode vervangen (zo verdwijnen ook reizen uit een oudere, foute import).
+              const day = 86400000
+              await onImport({ trips }, undefined, { source: 'ns', from: trips[0].start - day, to: trips[trips.length - 1].start + day })
+            }
+            const train = trips.filter((t) => t.mode === 'train' && !t.ov?.missedCheckout).length
+            const transit = trips.filter((t) => t.mode === 'transit' && !t.ov?.missedCheckout).length
+            const missed = trips.filter((t) => t.ov?.missedCheckout).length
+            const withTime = trips.filter((t) => t.durationS > 0).length
+            messages.push(`${file.name}: ${fmt0(train)} treinreizen${transit ? ` en ${fmt0(transit)} bus-/tram-/metroritten` : ''} geïmporteerd` +
+              `${missed ? `, ${missed}× niet uitgecheckt` : ''}${skipped ? ` (${fmt0(skipped)} regels zonder reis overgeslagen, zoals opladen of losse check-ins)` : ''}.` +
+              (withTime < trips.length / 2
+                ? ` Let op: bij ${fmt0(trips.length - withTime)} reizen kon ik geen reistijd bepalen. Gebruikte kolommen: ${Object.entries(columns).map(([k, v]) => `${k}=“${v}”`).join(', ')}. Stuur deze melding naar Claude.`
+                : ''))
           } else {
             const { trips, skipped } = await importStravaFile(file)
             await onImport({ trips })

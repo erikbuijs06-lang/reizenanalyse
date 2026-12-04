@@ -89,3 +89,60 @@ describe('parseNsCsv', () => {
     expect(() => parseNsCsv('foo;bar\n1;2', data)).toThrow(/Gevonden kolommen: foo, bar/)
   })
 })
+
+describe('andere opbouw van de export', () => {
+  const H = 'Datum;Check-in;Vertrek;Check-uit;Bestemming;Bedrag;Transactie;Klasse;Product;Opmerkingen;Naam;Kaartnummer'
+
+  it('aparte check-in- en check-uitregels worden één reis, geen vergeten uitcheck', () => {
+    const r = parseNsCsv([H,
+      '08-01-2024;08:12;Utrecht Centraal;;;;Check-in;2;;;;',
+      '08-01-2024;08:12;Utrecht Centraal;08:45;Amsterdam Centraal;7,50;Check-uit;2;;;;',
+      '08-01-2024;17:30;Amsterdam Centraal;;;;Check-in;2;;;;',
+      '08-01-2024;17:30;Amsterdam Centraal;18:02;Utrecht Centraal;10,70;Check-uit;2;;;;',
+    ].join('\n'), data)
+    expect(r.trips).toHaveLength(2)
+    expect(r.trips.every((t) => !t.ov?.missedCheckout)).toBe(true)
+    expect(r.trips[0].durationS).toBe(33 * 60)
+  })
+
+  it('check-uitregel met alleen de uitchecktijd: inchecktijd uit de check-inregel', () => {
+    const r = parseNsCsv([H,
+      '08-01-2024;08:12;Utrecht Centraal;;;;Check-in;2;;;;',
+      '08-01-2024;;Utrecht Centraal;08:45;Amsterdam Centraal;7,50;Check-uit;2;;;;',
+    ].join('\n'), data)
+    expect(r.trips).toHaveLength(1)
+    expect(new Date(r.trips[0].start).getHours()).toBe(8)
+    expect(r.trips[0].durationS).toBe(33 * 60)
+  })
+
+  it('losse check-in zonder reis en zonder melding: overslaan, niet als vergeten tellen', () => {
+    const r = parseNsCsv([H, '08-01-2024;08:12;Utrecht Centraal;;;;Check-in;2;;;;'].join('\n'), data)
+    expect(r.trips).toHaveLength(0)
+    expect(r.skipped).toBe(1)
+  })
+
+  it('tijdkolommen met onbekende namen worden aan de inhoud herkend', () => {
+    const r = parseNsCsv([
+      'Datum;Tijd A;Vertrek;Tijd B;Bestemming;Bedrag',
+      '08-01-2024;08:12;Utrecht Centraal;08:45;Amsterdam Centraal;7,50',
+      '09-01-2024;07:50;Utrecht Centraal;08:22;Amsterdam Centraal;7,50',
+      '09-01-2024;17:10;Amsterdam Centraal;17:44;Utrecht Centraal;7,50',
+    ].join('\n'), data)
+    expect(r.columns).toMatchObject({ checkin: 'Tijd A', checkout: 'Tijd B' })
+    expect(r.trips[0].durationS).toBe(33 * 60)
+  })
+
+  it('woorden in de kolomnaam: "Inchecktijd" en "Uitchecken om"', () => {
+    const r = parseNsCsv([
+      'Reisdatum;Inchecktijd;Vertrekstation;Uitchecken om;Aankomststation;Kosten (€)',
+      '08-01-2024;08:12;Utrecht Centraal;08:45;Amsterdam Centraal;7,50',
+    ].join('\n'), data)
+    expect(r.trips[0].durationS).toBe(33 * 60)
+    expect(r.trips[0].ov?.costEur).toBe(7.5)
+  })
+
+  it('zonder tijden: reistijd onbekend (0), niet 13 uur', () => {
+    const r = parseNsCsv(['Datum;Vertrek;Bestemming', '08-01-2024;Utrecht Centraal;Amsterdam Centraal'].join('\n'), data)
+    expect(r.trips[0].durationS).toBe(0)
+  })
+})

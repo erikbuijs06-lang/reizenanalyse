@@ -30,8 +30,17 @@ export default function App() {
     db.photos.count().then(setPhotoCount)
   }, [])
 
-  async function handleImport(data: { trips: Trip[]; visits?: Visit[]; routes?: Route[] }, replaceSource?: Trip['source']) {
+  async function handleImport(
+    data: { trips: Trip[]; visits?: Visit[]; routes?: Route[] },
+    replaceSource?: Trip['source'],
+    replaceRange?: { source: Trip['source']; from: number; to: number },
+  ) {
     await db.transaction('rw', db.trips, db.visits, db.routes, async () => {
+      if (replaceRange) {
+        // Bijv. een nieuwe NS-export: oude reizen van die bron in dezelfde periode vervangen.
+        await db.trips.where('start').between(replaceRange.from, replaceRange.to, true, true)
+          .filter((t) => t.source === replaceRange.source).delete()
+      }
       if (replaceSource) {
         await db.trips.where('source').equals(replaceSource).delete()
         await db.visits.where('source').equals(replaceSource).delete()

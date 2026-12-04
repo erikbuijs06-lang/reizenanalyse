@@ -65,6 +65,7 @@ export function ovTotals(trips: Trip[]) {
   const trainCost = sum(trains, (t) => t.ov?.costEur ?? 0)
   const trainKm = sum(trains, (t) => t.distanceM / 1000)
   const pricedTrains = trains.filter((t) => t.ov?.costEur !== undefined && t.ov.costEur > 0)
+  const pricedKm = sum(pricedTrains, (t) => t.distanceM / 1000)
   const peak = trains.filter((t) => isPeak(t.start))
   const firstClass = trains.filter((t) => t.ov?.travelClass === '1')
   return {
@@ -73,10 +74,14 @@ export function ovTotals(trips: Trip[]) {
     transitCount: ov.filter((t) => t.mode === 'transit' && !t.ov?.missedCheckout).length,
     trainKm,
     trainHours: sum(trains, (t) => t.durationS) / 3600,
+    trainCostAll: trainCost,
     totalCost: sum(ov, (t) => t.ov?.costEur ?? 0),
     trainCost,
     avgTrainCost: pricedTrains.length ? sum(pricedTrains, (t) => t.ov!.costEur!) / pricedTrains.length : undefined,
-    costPerKm: trainKm > 0 && pricedTrains.length ? trainCost / trainKm : undefined,
+    // Alleen reizen waarvoor je betaalde (met een abonnement kost een reis vaak € 0)
+    costPerKm: pricedKm > 0 ? sum(pricedTrains, (t) => t.ov!.costEur!) / pricedKm : undefined,
+    freeTrainCount: trains.length - pricedTrains.length,
+    timedTrainCount: trains.filter((t) => t.durationS > 0).length,
     missedCount: missed.length,
     missedCost: sum(missed, (t) => t.ov?.costEur ?? 0),
     peakShare: trains.length ? peak.length / trains.length : 0,

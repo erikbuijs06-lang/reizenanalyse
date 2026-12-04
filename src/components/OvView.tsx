@@ -73,9 +73,12 @@ export default function OvView({ trips, dark }: { trips: Trip[]; dark: boolean }
       <section className="tiles">
         <Tile label="Treinreizen" value={fmt0(tot.trainCount)} sub={tot.transitCount ? `+ ${fmt0(tot.transitCount)} bus/tram/metro` : undefined} />
         <Tile label="Treinkilometers" value={km(tot.trainKm)} sub={tot.allTariff ? 'volgens de NS-tariefafstand' : 'tariefafstand, deels geschat'} />
-        <Tile label="In de trein" value={`${fmt0(tot.trainHours)} uur`} sub={tot.trainCount ? `gem. ${duration((tot.trainHours * 3600) / tot.trainCount)} per reis` : undefined} />
-        {tot.hasCosts && <Tile label="Reiskosten" value={euro(tot.totalCost)} sub={tot.avgTrainCost !== undefined ? `gem. ${euro(tot.avgTrainCost)} per treinreis` : undefined} />}
-        {tot.costPerKm !== undefined && <Tile label="Prijs per km" value={euro(tot.costPerKm)} sub="met de trein" />}
+        {tot.timedTrainCount > 0 && <Tile label="In de trein" value={`${fmt0(tot.trainHours)} uur`} sub={`gem. ${duration((tot.trainHours * 3600) / tot.timedTrainCount)} per reis${tot.timedTrainCount < tot.trainCount ? ` (van ${fmt0(tot.timedTrainCount)} reizen met in- en uitchecktijd)` : ''}`} />}
+        {tot.hasCosts && <Tile label="Reiskosten" value={euro(tot.totalCost)} sub={[
+          tot.avgTrainCost !== undefined ? `gem. ${euro(tot.avgTrainCost)} per betaalde treinreis` : '',
+          tot.freeTrainCount ? `${fmt0(tot.freeTrainCount)} reizen zonder kosten (bijv. abonnement)` : '',
+        ].filter(Boolean).join(' · ') || undefined} />}
+        {tot.costPerKm !== undefined && <Tile label="Prijs per km" value={euro(tot.costPerKm)} sub="met de trein, alleen betaalde reizen" />}
         <Tile label="Stations" value={`${fmt0(nlStations)} / 397`} sub={`Nederlandse stations bezocht${stations.some((s) => s.country && s.country !== 'NL') ? ` · +${stations.filter((s) => s.country && s.country !== 'NL').length} in het buitenland` : ''}`} />
         <Tile label="In de spits" value={`${fmt0(tot.peakShare * 100)}%`} sub="van je treinreizen (werkdagen 6:30–9:00 en 16:00–18:30)" />
         {tot.firstClassShare > 0 && <Tile label="1e klas" value={`${fmt0(tot.firstClassShare * 100)}%`} sub="van je treinreizen" />}
