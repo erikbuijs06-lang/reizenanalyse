@@ -7,6 +7,8 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
 ## Wat het nu kan
 
 - Strava-export importeren (de hele `.zip` of alleen `activities.csv`, Engels of Nederlands)
+- Google Tijdlijn-export importeren (Android `Timeline.json` en iPhone `location-history.json`): verplaatsingen met vervoersmiddel en bezochte plekken
+- Ontdubbelen: staat een rit in Strava én in Google Tijdlijn, dan telt alleen de Strava-versie
 - Statistiekendashboard:
   - totalen: afstand, tijd, activiteiten, hoogtemeters, bespaarde CO₂
   - kilometers per maand of jaar, per vervoersmiddel
@@ -34,6 +36,15 @@ npm run build   # maakt een versie om online te zetten (map dist/)
 
 strava.com → Instellingen → Mijn account → *Je account downloaden of verwijderen* → *Aan de slag* → *Archief aanvragen*. Je krijgt een mail met een zip. Sleep die in de app.
 
+## Je Google Tijdlijn exporteren
+
+Sinds 2024 staat je tijdlijn op je telefoon. Exporteer hem zo:
+
+- **Android:** Instellingen → Locatie → Locatieservices → Tijdlijn → *Tijdlijngegevens exporteren*
+- **iPhone:** Google Maps → je profielfoto → Je tijdlijn → ⋯ → Locatie- en privacyinstellingen → *Tijdlijngegevens exporteren*
+
+Zet het JSON-bestand op je computer en sleep het in de app. Een nieuwe export vervangt de vorige.
+
 ## Projectstructuur
 
 ```
@@ -41,6 +52,7 @@ src/
   types.ts              Het Trip-datamodel (één verplaatsing, ongeacht de bron)
   modes.ts              Vervoersmiddelen: namen, vaste kleuren, CO₂ per km
   importers/strava.ts   Strava-export → Trips
+  importers/google.ts   Google Tijdlijn-export → Trips en Visits
   stats.ts              Alle berekeningen voor het dashboard
   db.ts                 Lokale opslag in de browser
   demo.ts               Nepdata om mee te testen
@@ -51,7 +63,7 @@ src/
 
 1. ~~Fundament en Strava-import~~ ✅
 2. ~~Statistiekendashboard~~ ✅
-3. Google Tijdlijn-import (vervoersmiddelen, bezochte plekken, ontdubbelen met Strava)
+3. ~~Google Tijdlijn-import (vervoersmiddelen, bezochte plekken, ontdubbelen met Strava)~~ ✅
 4. Kaart met routes per vervoersmiddel
 5. Foto's met locatie en Komoot
 6. Achievements: provincies, gemeenten, landen, tegels, mijlpalen

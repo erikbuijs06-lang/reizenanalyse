@@ -56,7 +56,7 @@ select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid
 .segmented button[aria-pressed='true'] { background: var(--accent); color: #fff; }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-.tile-value { font-size: 1.7rem; font-weight: 700; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+.tile-value { white-space: nowrap; font-size: clamp(1.2rem, 2.2vw, 1.6rem); font-weight: 700; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
 .tile.small .tile-value { font-size: 1.25rem; }
 
 .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }

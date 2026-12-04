@@ -35,4 +35,25 @@ export interface Trip {
   /** Virtuele rit (bijv. Zwift): telt mee in sportstatistieken, niet op de kaart. */
   virtual?: boolean
   commute?: boolean
+  /** Begin- en eindpunt (graden), als de bron die geeft. */
+  startLat?: number
+  startLng?: number
+  endLat?: number
+  endLng?: number
+  /** Hoe zeker de bron is van het vervoersmiddel (0–1), bijv. bij Google Tijdlijn. */
+  confidence?: number
+}
+
+/** Een verblijf op een plek (uit Google Tijdlijn). */
+export interface Visit {
+  id: string
+  source: Source
+  start: number
+  end: number
+  lat: number
+  lng: number
+  /** Google place ID, om dezelfde plek te herkennen. */
+  placeId?: string
+  /** Bijv. HOME, WORK, INFERRED_HOME, UNKNOWN. */
+  semanticType?: string
 }

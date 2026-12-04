@@ -8,6 +8,44 @@ export interface Filters {
   includeVirtual: boolean
 }
 
+/** Bronnen met nauwkeurige GPS: die winnen van Google Tijdlijn als ze tegelijk plaatsvonden. */
+const PRECISE_SOURCES = new Set<Trip['source']>(['strava', 'komoot'])
+
+/**
+ * Verwijdert Google-segmenten die voor minstens de helft overlappen met een Strava-/Komoot-activiteit.
+ * Zo telt een fietsrit die in beide staat maar één keer mee.
+ */
+export function dedupe(trips: Trip[]): { trips: Trip[]; removed: number } {
+  const precise = trips
+    .filter((t) => PRECISE_SOURCES.has(t.source) && !t.virtual)
+    .map((t) => [t.start, t.start + Math.max(t.elapsedS, t.durationS) * 1000] as const)
+    .sort((a, b) => a[0] - b[0])
+  if (precise.length === 0) return { trips, removed: 0 }
+
+  // Voor snelle opzoeking: hoogste eindtijd tot en met index i.
+  const maxEnd: number[] = []
+  precise.forEach(([, e], i) => (maxEnd[i] = Math.max(e, i ? maxEnd[i - 1] : 0)))
+
+  const overlapsPrecise = (start: number, end: number) => {
+    // Laatste precise-activiteit die begint vóór `end`.
+    let lo = 0, hi = precise.length - 1, idx = -1
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1
+      if (precise[mid][0] < end) { idx = mid; lo = mid + 1 } else hi = mid - 1
+    }
+    for (let i = idx; i >= 0 && maxEnd[i] > start; i--) {
+      const [ps, pe] = precise[i]
+      const overlap = Math.min(end, pe) - Math.max(start, ps)
+      const shorter = Math.min(end - start, pe - ps)
+      if (shorter > 0 && overlap >= shorter * 0.5) return true
+    }
+    return false
+  }
+
+  const kept = trips.filter((t) => t.source !== 'google' || !overlapsPrecise(t.start, t.start + t.elapsedS * 1000))
+  return { trips: kept, removed: trips.length - kept.length }
+}
+
 export function applyFilters(trips: Trip[], f: Filters): Trip[] {
   return trips.filter(
     (t) =>

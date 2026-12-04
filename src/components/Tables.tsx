@@ -47,7 +47,7 @@ export function TripsTable({ trips }: { trips: Trip[] }) {
   )
   return (
     <section className="card">
-      <div className="card-head"><h2>Alle activiteiten <span className="muted small">{fmt0(trips.length)}</span></h2></div>
+      <div className="card-head"><h2>Alle verplaatsingen <span className="muted small">{fmt0(trips.length)}</span></h2></div>
       <div className="table-wrap">
         <table>
           <thead><tr>{th('start', 'Datum')}<th>Naam</th><th>Type</th>{th('distanceM', 'Afstand')}{th('durationS', 'Tijd')}<th>Gem.</th>{th('elevationGainM', 'Hoogtemeters')}</tr></thead>

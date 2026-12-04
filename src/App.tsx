@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { db } from './db'
-import type { Mode, Trip } from './types'
+import type { Mode, Trip, Visit } from './types'
 import { MODES, MODE_ORDER } from './modes'
-import { applyFilters, comparisons, highlights, totals, yearsIn, type Filters } from './stats'
+import { applyFilters, comparisons, dedupe, highlights, totals, yearsIn, type Filters } from './stats'
 import { useDarkMode } from './lib/theme'
 import { fmt0, fmt1, fmt2, km } from './lib/format'
 import { ImportPanel } from './components/ImportPanel'
@@ -16,18 +16,25 @@ export default function App() {
 
   useEffect(() => { db.trips.toArray().then(setTrips) }, [])
 
-  async function handleImport(newTrips: Trip[], replaceSource?: Trip['source']) {
-    if (replaceSource) await db.trips.where('source').equals(replaceSource).delete()
+  async function handleImport(newTrips: Trip[], visits: Visit[], replaceSource?: Trip['source']) {
+    if (replaceSource) {
+      await db.trips.where('source').equals(replaceSource).delete()
+      await db.visits.where('source').equals(replaceSource).delete()
+    }
     await db.trips.bulkPut(newTrips)
+    await db.visits.bulkPut(visits)
     setTrips(await db.trips.toArray())
   }
 
   async function handleClear() {
     await db.trips.clear()
+    await db.visits.clear()
     setTrips([])
   }
 
-  const all = useMemo(() => trips ?? [], [trips])
+  const deduped = useMemo(() => dedupe(trips ?? []), [trips])
+  const all = deduped.trips
+  const sources = useMemo(() => [...new Set(all.map((t) => t.source))], [all])
   const years = useMemo(() => yearsIn(all), [all])
   const presentModes = useMemo(() => MODE_ORDER.filter((m) => all.some((t) => t.mode === m)), [all])
   const hasVirtual = all.some((t) => t.virtual)
@@ -49,6 +56,12 @@ export default function App() {
       <header className="top">
         <h1>🗺️ Mijn Reizen</h1>
         <p className="muted">Waar je allemaal bent geweest, en hoe.</p>
+        {all.length > 0 && (
+          <p className="muted small">
+            Bronnen: {sources.map((s) => ({ strava: 'Strava', google: 'Google Tijdlijn', komoot: 'Komoot', demo: 'Demodata' })[s]).join(', ')}
+            {deduped.removed > 0 && ` · ${fmt0(deduped.removed)} dubbele Google-segmenten weggelaten (staan al in Strava)`}
+          </p>
+        )}
       </header>
 
       <ImportPanel hasData={all.length > 0} onImport={handleImport} onClear={handleClear} />
@@ -81,9 +94,10 @@ export default function App() {
               <section className="tiles">
                 <Tile label="Afstand" value={km(tot.distanceKm)} />
                 <Tile label="Tijd onderweg" value={`${fmt0(tot.hours)} uur`} sub={`${fmt1(tot.hours / 24)} dagen`} />
-                <Tile label="Activiteiten" value={fmt0(tot.count)} sub={`op ${fmt0(tot.activeDays)} dagen`} />
-                <Tile label="Hoogtemeters" value={`${fmt0(tot.elevationM)} m`} sub={`${fmt1(tot.elevationM / 8849)}× de Mount Everest`} />
+                <Tile label="Verplaatsingen" value={fmt0(tot.count)} sub={`op ${fmt0(tot.activeDays)} dagen`} />
+                {tot.elevationM > 0 && <Tile label="Hoogtemeters" value={`${fmt0(tot.elevationM)} m`} sub={`${fmt1(tot.elevationM / 8849)}× de Mount Everest`} />}
                 <Tile label="CO₂ bespaard" value={`${fmt0(tot.co2SavedKg)} kg`} sub="door te fietsen/lopen i.p.v. de auto" />
+                {tot.co2EmittedKg > 0 && <Tile label="CO₂-uitstoot" value={`${fmt0(tot.co2EmittedKg)} kg`} sub="auto, OV, vliegen en boot (schatting)" />}
               </section>
 
               <section className="tiles">

@@ -53,3 +53,24 @@ describe('stats', () => {
     expect(h.busiest?.km).toBe(50)
   })
 })
+
+import { dedupe } from './stats'
+
+describe('dedupe', () => {
+  const strava = t(10, '2025-05-01T10:00:00Z', 'cycling', 30, 60, { source: 'strava', id: 'strava:1' })
+  const googleSame = t(11, '2025-05-01T10:05:00Z', 'car', 29, 50, { source: 'google', id: 'google:1' })
+  const googleOther = t(12, '2025-05-01T12:00:00Z', 'car', 20, 30, { source: 'google', id: 'google:2' })
+  const googleEdge = t(13, '2025-05-01T10:55:00Z', 'walking', 1, 20, { source: 'google', id: 'google:3' })
+
+  it('haalt Google-segmenten weg die met Strava overlappen', () => {
+    const r = dedupe([strava, googleSame, googleOther, googleEdge])
+    expect(r.trips.map((x) => x.id)).toEqual(['strava:1', 'google:2', 'google:3'])
+    expect(r.removed).toBe(1)
+  })
+  it('laat alles staan zonder Strava', () => {
+    expect(dedupe([googleSame, googleOther]).removed).toBe(0)
+  })
+  it('negeert virtuele Strava-ritten', () => {
+    expect(dedupe([{ ...strava, virtual: true }, googleSame]).removed).toBe(0)
+  })
+})

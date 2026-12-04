@@ -30,6 +30,12 @@ export function demoTrips(years = 3): Trip[] {
     if (wd === 0 && rnd() < 0.35) add(d, 13, 'walking', 'Walk', 4 + rnd() * 10, 4.5 + rnd(), 15 + rnd() * 80, 'Zondagwandeling')
     if (d.getMonth() === 7 && rnd() < 0.3) add(d, 10, 'walking', 'Hike', 12 + rnd() * 10, 3.8, 600 + rnd() * 900, 'Bergwandeling')
     if (d.getMonth() === 6 && rnd() < 0.08) add(d, 14, 'water', 'Kayaking', 6 + rnd() * 8, 6, 0, 'Kanoën')
+    // Verplaatsingen zoals Google Tijdlijn ze zou vastleggen
+    if (wd === 5 && rnd() < 0.6) { add(d, 18, 'train', 'Trein', 60 + rnd() * 40, 80, 0, 'Naar ouders'); add(d, 20, 'transit', 'Bus', 6 + rnd() * 4, 22, 0, '') }
+    if (wd === 0 && rnd() < 0.6) add(d, 18, 'train', 'Trein', 60 + rnd() * 40, 80, 0, 'Terug')
+    if ((wd === 6 || wd === 0) && rnd() < 0.4) add(d, 11 + Math.floor(rnd() * 6), 'car', 'Auto', 10 + rnd() * 60, 55 + rnd() * 30, 0, '')
+    if (d.getMonth() === 7 && d.getDate() === 1) add(d, 7, 'flight', 'Vliegtuig', 1100 + rnd() * 400, 650, 0, 'Vakantie heen')
+    if (d.getMonth() === 7 && d.getDate() === 21) add(d, 15, 'flight', 'Vliegtuig', 1100 + rnd() * 400, 650, 0, 'Vakantie terug')
   }
   return trips
 }
