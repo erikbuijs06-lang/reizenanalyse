@@ -117,8 +117,10 @@ export default function App() {
   return (
     <main className="app">
       <header className="top">
-        <h1>🗺️ Mijn Reizen</h1>
-        <p className="muted">Waar je allemaal bent geweest, en hoe.</p>
+        <div className="brand">
+          <h1>🗺️ Mijn Reizen</h1>
+          <span className="muted">Waar je allemaal bent geweest, en hoe.</span>
+        </div>
         {all.length > 0 && (
           <p className="muted small">
             Bronnen: {sources.map((s) => ({ strava: 'Strava', google: 'Google Tijdlijn', komoot: 'Komoot', gpx: 'GPX-bestanden', maps: 'Google Maps (aangevinkt)', manual: 'Handmatig ingetekend', ns: 'NS / OV-chipkaart', demo: 'Demodata' })[s]).join(', ')}
@@ -132,6 +134,7 @@ export default function App() {
 
       {(all.length > 0 || photoCount > 0 || mapsCount > 0) && (
         <>
+          <div className="sticky-bar">
           <nav className="tabs" role="tablist">
             <button role="tab" aria-selected={view === 'stats'} onClick={() => setView('stats')}>📊 Statistieken</button>
             <button role="tab" aria-selected={view === 'map'} onClick={() => setView('map')}>🗺️ Kaart</button>
@@ -158,7 +161,11 @@ export default function App() {
                 Virtuele ritten
               </label>
             )}
+            {view === 'stats' && years.length > 0 && (
+              <button className="wrapped-open" onClick={() => setWrappedYear(filters.year ?? years[0])}>🎁 Jouw {filters.year ?? years[0]} in beeld</button>
+            )}
           </div>}
+          </div>
 
           {view === 'maps' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
@@ -194,11 +201,6 @@ export default function App() {
             <p className="card muted">Geen activiteiten met deze filters.</p>
           ) : (
             <>
-              {years.length > 0 && (
-                <div className="wrapped-row">
-                  <button className="wrapped-open" onClick={() => setWrappedYear(filters.year ?? years[0])}>🎁 Jouw {filters.year ?? years[0]} in beeld</button>
-                </div>
-              )}
               {wrappedYear !== null && (
                 <Suspense fallback={null}><Wrapped allTrips={all} dataVersion={dataVersion} year={wrappedYear} onClose={() => setWrappedYear(null)} /></Suspense>
               )}
