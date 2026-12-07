@@ -14,6 +14,10 @@ describe('uitschieters weghalen', () => {
     const route: [number, number][] = [[5.0, 52.0], [5.05, 52.02], [5.10, 52.0], [5.15, 52.03], [5.2, 52.0]]
     expect(cleanPath(route)).toEqual(route)
   })
+  it('laat het keerpunt van een rondrit staan', () => {
+    const round: [number, number][] = [[5.12, 52.09], [5.2, 52.15], [5.3, 52.0], [5.12, 52.09]]
+    expect(cleanPath(round)).toEqual(round)
+  })
   it('laat een heen-en-terug-rit staan als het eind ook ver weg is', () => {
     const route: [number, number][] = [[5.0, 52.0], [5.1, 52.0], [5.2, 52.0]]
     expect(cleanPath(route)).toEqual(route)

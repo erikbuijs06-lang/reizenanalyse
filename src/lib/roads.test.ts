@@ -23,6 +23,9 @@ describe('welke ritten', () => {
     // Google meldt geen afstand (0): dan telt hemelsbreed
     expect(needsRoad(trip({ distanceM: 0 }))).toBe(true)
     expect(needsRoad(trip({ distanceM: 0, endLat: 52.0905, endLng: 5.1205 }))).toBe(false) // nog geen 100 m
+    // Rondrit: begin en eind op dezelfde plek, geen afstand, maar de GPS-punten gaan 20 km weg
+    const round = trip({ distanceM: 0, endLat: 52.09, endLng: 5.12 })
+    expect(needsRoad(round, [5.2, 52.15, 5.3, 52.0])).toBe(true)
     expect(needsRoad(trip({ endLat: undefined }))).toBe(false)
   })
   it('profiel op basis van snelheid', () => {

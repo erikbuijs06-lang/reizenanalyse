@@ -12,7 +12,7 @@ import { useAchievementData } from '../achievements/useAchievementData'
 import { tileToLngLat } from '../achievements/points'
 import { GROUP_NAMES } from '../achievements/regions'
 import { stationStats } from '../ov'
-import { loadRailNetwork, railRoutesFor } from '../lib/rail'
+import { loadRailNetwork, railRoutesFor, wantsRail } from '../lib/rail'
 import { cleanFlat } from '../lib/pathclean'
 import { MODES, MODE_ORDER } from '../modes'
 import { greatCircle, unflatten } from '../lib/geo'
@@ -107,7 +107,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   // NS-reizen over het echte spoor (spoornet wordt alleen geladen als er OV-reizen zijn).
   const [railRoutes, setRailRoutes] = useState<Map<string, number[]>>(new Map())
   useEffect(() => {
-    if (!allTrips.some((t) => t.ov?.fromCode && t.ov.toCode)) return
+    if (!allTrips.some(wantsRail)) return
     let cancelled = false
     loadRailNetwork().then((net) => { if (!cancelled) setRailRoutes(railRoutesFor(allTrips, net)) }).catch(() => {})
     return () => { cancelled = true }
@@ -126,7 +126,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       // Geen weg gevonden: standaard verbergen (rommelige rechte lijnen), tenzij je ze wilt zien
       const unmatched = noRoad.has(t.id)
       if (unmatched && !layers.unmatched) continue
-      const flat = roads.get(t.id) ?? routes.get(t.id) ?? railRoutes.get(t.id)
+      // Volgorde: over de weg gelegd → over het spoor (treinen) → eigen GPS-punten
+      const flat = roads.get(t.id) ?? (t.mode === 'train' ? railRoutes.get(t.id) : undefined) ?? routes.get(t.id) ?? railRoutes.get(t.id)
       let coords: [number, number][] | undefined = flat ? unflatten(flat) : undefined
       let estimated = false
       if (!coords && t.startLat != null && t.endLat != null) {

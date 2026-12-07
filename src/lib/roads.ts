@@ -27,10 +27,11 @@ export const setConsent = (on: boolean) => (on ? localStorage.setItem(CONSENT_KE
  * Ritten die een weg nodig hebben: alles uit Google Tijdlijn over land (auto, fiets, lopen, bus/tram, onbekend).
  * Trein, vliegtuig en boot niet: die hebben hun eigen weergave.
  */
-export function needsRoad(t: Trip): boolean {
+export function needsRoad(t: Trip, routeFlat?: number[]): boolean {
   if (t.source !== 'google' || !PROFILES[t.mode] || t.startLat == null || t.endLat == null) return false
-  // Google meldt niet altijd een afstand (dan 0): dan hemelsbreed gebruiken
-  return Math.max(t.distanceM, straightM(t)) >= MIN_DISTANCE_M
+  // Google meldt niet altijd een afstand (dan 0), en bij een rondrit liggen begin en eind op dezelfde plek:
+  // dan telt de lengte van de (opgeschoonde) GPS-punten.
+  return effectiveDistance(t, routeFlat) >= MIN_DISTANCE_M
 }
 
 const straightM = (t: Trip) => haversineM(t.startLat!, t.startLng!, t.endLat!, t.endLng!)
@@ -165,16 +166,19 @@ export function onRoadProgress(l: Listener) { listeners.add(l); return () => { l
 
 /** Ritten die nog op de weg gelegd kunnen worden (nieuw, of eerder mislukt met een oudere methode). */
 export async function pendingRoadTrips(): Promise<Trip[]> {
-  const [trips, roads] = await Promise.all([db.trips.where('source').equals('google').toArray(), db.roads.toArray()])
+  const [trips, roads, routes] = await Promise.all([
+    db.trips.where('source').equals('google').toArray(), db.roads.toArray(), db.routes.where('source').equals('google').toArray(),
+  ])
   const byId = new Map(trips.map((t) => [t.id, t]))
+  const pathOf = new Map(routes.map((r) => [r.tripId, r.coords]))
   const finished = new Set(roads.filter((r) => {
     if ((r.v ?? 1) >= ROAD_VERSION) return true
     if (r.status !== 'ok') return false // eerder mislukt: opnieuw proberen
     // Eerder gelukt met de oude, ruimere controle: alleen opnieuw als het een flinke omweg lijkt
     const t = byId.get(r.tripId)
-    return !t || !r.distanceM || r.distanceM / effectiveDistance(t) <= 1.4
+    return !t || !r.distanceM || r.distanceM / effectiveDistance(t, pathOf.get(t.id)) <= 1.4
   }).map((r) => r.tripId))
-  return trips.filter((t) => needsRoad(t) && !finished.has(t.id)).sort((a, b) => b.start - a.start) // nieuwste eerst
+  return trips.filter((t) => needsRoad(t, pathOf.get(t.id)) && !finished.has(t.id)).sort((a, b) => b.start - a.start) // nieuwste eerst
 }
 
 /** Hoeveel ritten na alle pogingen niet op de weg lukten. */

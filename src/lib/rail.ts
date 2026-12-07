@@ -12,6 +12,8 @@ interface RailFile {
 export interface RailNetwork {
   route(fromCode: string, toCode: string): { coords: [number, number][]; meters: number } | undefined
   hasStation(code: string): boolean
+  /** Dichtstbijzijnde station (code) binnen `maxM` meter, of undefined. */
+  nearestStation(lng: number, lat: number, maxM?: number): string | undefined
 }
 
 /** Kleine binaire heap voor Dijkstra. */
@@ -65,8 +67,21 @@ export function buildRailNetwork(file: RailFile): RailNetwork {
     return forward ? out : out.reverse()
   }
 
+  const stationList = Object.entries(file.stations).map(([code, i]) => ({ code, lng: file.nodes[i * 2] / 1e5, lat: file.nodes[i * 2 + 1] / 1e5 }))
+
   return {
     hasStation: (code) => code in file.stations,
+    nearestStation(lng, lat, maxM = 3000) {
+      let best: string | undefined, bestD = maxM
+      const kx = 111320 * Math.cos((lat * Math.PI) / 180), ky = 110540
+      for (const s of stationList) {
+        const dx = (s.lng - lng) * kx, dy = (s.lat - lat) * ky
+        if (Math.abs(dx) > bestD || Math.abs(dy) > bestD) continue
+        const d = Math.hypot(dx, dy)
+        if (d < bestD) { bestD = d; best = s.code }
+      }
+      return best
+    },
     route(fromCode, toCode) {
       const key = fromCode < toCode ? `${fromCode}|${toCode}` : `${toCode}|${fromCode}`
       if (cache.has(key)) {
@@ -121,13 +136,38 @@ export function loadRailNetwork(): Promise<RailNetwork> {
   return cached
 }
 
-/** Spoorroutes (plat: lng,lat,lng,lat,…) voor alle OV-reizen met bekende begin- en eindstations. */
-export function railRoutesFor(trips: { id: string; ov?: { fromCode?: string; toCode?: string; missedCheckout?: boolean } }[], net: RailNetwork): Map<string, number[]> {
+interface RailTrip {
+  id: string
+  mode: string
+  distanceM: number
+  startLat?: number; startLng?: number; endLat?: number; endLng?: number
+  ov?: { fromCode?: string; toCode?: string; missedCheckout?: boolean }
+}
+
+/** Heeft deze reis een spoorroute nodig? NS-reizen met stations, en treinreizen uit Google Tijdlijn. */
+export const wantsRail = (t: RailTrip) => !!(t.ov?.fromCode && t.ov.toCode) || (t.mode === 'train' && !t.ov && t.startLat != null && t.endLat != null)
+
+/**
+ * Spoorroutes (plat: lng,lat,lng,lat,…) voor:
+ *  - OV-reizen met bekende begin- en eindstations (NS-export);
+ *  - treinreizen uit Google Tijdlijn: via het dichtstbijzijnde station bij begin en eind (binnen 3 km).
+ *    Alleen als de spoorroute ongeveer zo lang is als wat Google mat, anders klopt de koppeling niet.
+ */
+export function railRoutesFor(trips: RailTrip[], net: RailNetwork): Map<string, number[]> {
   const out = new Map<string, number[]>()
   for (const t of trips) {
-    if (!t.ov?.fromCode || !t.ov.toCode || t.ov.missedCheckout) continue
-    const r = net.route(t.ov.fromCode, t.ov.toCode)
-    if (r) out.set(t.id, r.coords.flat())
+    if (t.ov) {
+      if (!t.ov.fromCode || !t.ov.toCode || t.ov.missedCheckout) continue
+      const r = net.route(t.ov.fromCode, t.ov.toCode)
+      if (r) out.set(t.id, r.coords.flat())
+    } else if (wantsRail(t)) {
+      const a = net.nearestStation(t.startLng!, t.startLat!), b = net.nearestStation(t.endLng!, t.endLat!)
+      if (!a || !b || a === b) continue
+      const r = net.route(a, b)
+      if (!r) continue
+      if (t.distanceM > 0 && (r.meters / t.distanceM > 1.6 || r.meters / t.distanceM < 0.6)) continue
+      out.set(t.id, r.coords.flat())
+    }
   }
   return out
 }
