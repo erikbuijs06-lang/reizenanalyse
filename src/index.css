@@ -165,3 +165,5 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .road-panel { display: flex; flex-direction: column; gap: 8px; }
 .road-panel p { margin: 0; line-height: 1.5; }
 .road-head { display: flex; justify-content: space-between; align-items: center; }
+.road-panel.compact { flex-direction: row; justify-content: space-between; align-items: center; padding: 8px 16px; }
+.road-stats { display: flex; gap: 16px; flex-wrap: wrap; }

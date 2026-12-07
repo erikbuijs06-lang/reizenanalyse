@@ -17,57 +17,85 @@ const MIN_DISTANCE_M = 150
 const MAX_WAYPOINTS = 20
 const PAUSE_MS = 1100
 /** Verhoog dit als de zoekmethode beter wordt: dan worden eerder mislukte ritten opnieuw geprobeerd. */
-export const ROAD_VERSION = 3
+export const ROAD_VERSION = 4
 
 const CONSENT_KEY = 'mijn-reizen:wegen-toestemming'
 export const hasConsent = () => localStorage.getItem(CONSENT_KEY) === 'ja'
 export const setConsent = (on: boolean) => (on ? localStorage.setItem(CONSENT_KEY, 'ja') : localStorage.removeItem(CONSENT_KEY))
 
+type P = [number, number]
+const dist = (a: P, b: P) => haversineM(a[1], a[0], b[1], b[0])
+
+/** Bronnen met een echte GPS-lijn: die hoeven niet op de weg gelegd te worden. */
+const GPS_SOURCES = new Set<Trip['source']>(['strava', 'komoot', 'demo'])
+
 /**
- * Ritten die een weg nodig hebben: alles uit Google Tijdlijn over land (auto, fiets, lopen, bus/tram, onbekend).
+ * De lijn zoals die op de kaart staat (zonder weg): begin, eigen punten en eind, zonder uitschieters.
+ * Ontbreekt het begin of eind, dan telt het eerste/laatste punt. Undefined als er geen lijn is.
+ */
+export function roadGeometry(t: Trip, routeFlat?: number[]): P[] | undefined {
+  const pts: P[] = []
+  if (t.startLat != null && t.startLng != null) pts.push([t.startLng, t.startLat])
+  if (routeFlat?.length) pts.push(...unflatten(routeFlat))
+  if (t.endLat != null && t.endLng != null) pts.push([t.endLng, t.endLat])
+  const clean = cleanPath(pts)
+  return clean.length >= 2 ? clean : undefined
+}
+
+/** Langste rechte stuk in een lijn (meters). Echte wegen en GPS hebben korte stukken; ontbrekende data lange. */
+export function longestSegmentM(pts: P[]): number {
+  let max = 0
+  for (let i = 1; i < pts.length; i++) max = Math.max(max, dist(pts[i - 1], pts[i]))
+  return max
+}
+
+/**
+ * De beste schatting van de afstand. Wat Google mat, tenzij dat verdacht is: 0, of veel korter dan
+ * de punten zelf (dan klopt het niet). Anders de lengte van de punten, minstens hemelsbreed.
+ */
+export function effectiveDistance(t: Trip, routeFlat?: number[]): number {
+  const g = roadGeometry(t, routeFlat)
+  const own = g ? Math.max(pathLengthM(g), dist(g[0], g[g.length - 1])) : 0
+  if (t.distanceM > 0 && (!own || t.distanceM >= own * 0.5)) return t.distanceM
+  return own
+}
+
+/**
+ * Moet deze rit op de weg gelegd worden? Elke rit over land (auto, fiets, lopen, bus/tram, onbekend)
+ * zonder eigen GPS-lijn, die als lijn op de kaart staat en minstens 150 m lang is.
  * Trein, vliegtuig en boot niet: die hebben hun eigen weergave.
  */
 export function needsRoad(t: Trip, routeFlat?: number[]): boolean {
-  if (t.source !== 'google' || !PROFILES[t.mode] || t.startLat == null || t.endLat == null) return false
-  // Google meldt niet altijd een afstand (dan 0), en bij een rondrit liggen begin en eind op dezelfde plek:
-  // dan telt de lengte van de (opgeschoonde) GPS-punten.
+  if (GPS_SOURCES.has(t.source) || !PROFILES[t.mode] || t.virtual) return false
+  if (!roadGeometry(t, routeFlat)) return false
   return effectiveDistance(t, routeFlat) >= MIN_DISTANCE_M
 }
 
-const straightM = (t: Trip) => haversineM(t.startLat!, t.startLng!, t.endLat!, t.endLng!)
-
-/** De beste schatting van de afstand: wat Google mat, anders de lengte van de (opgeschoonde) punten, anders hemelsbreed. */
-export function effectiveDistance(t: Trip, routeFlat?: number[]): number {
-  if (t.distanceM > 0) return t.distanceM
-  if (routeFlat?.length) return Math.max(straightM(t), pathLengthM(cleanPath([[t.startLng!, t.startLat!], ...unflatten(routeFlat), [t.endLng!, t.endLat!]])))
-  return straightM(t)
-}
-
-/** Gemiddelde snelheid in km/u, op basis van de afstand die Google mat (of hemelsbreed). */
-const speedKmh = (t: Trip) => (t.durationS > 0 ? ((t.distanceM || straightM(t)) / t.durationS) * 3.6 : undefined)
+/** Gemiddelde snelheid in km/u. */
+const speedKmh = (t: Trip, d: number) => (t.durationS > 0 ? (d / t.durationS) * 3.6 : undefined)
 
 /** Welk routeprofiel past het best bij de snelheid? (Google vergist zich soms in het vervoermiddel.) */
-export function profileBySpeed(t: Trip): string {
-  const v = speedKmh(t)
+export function profileBySpeed(t: Trip, routeFlat?: number[]): string {
+  const v = speedKmh(t, effectiveDistance(t, routeFlat))
   if (v === undefined) return PROFILES[t.mode] ?? CAR
   return v < 7 ? FOOT : v < 25 ? BIKE : CAR
 }
 
 /**
- * Punten om langs te routeren: begin, de tussenpunten van Google (uitgedund) en het eind.
- * Punten die vlak bij elkaar liggen (< 150 m) worden overgeslagen.
+ * Punten om langs te routeren: de lijn (zonder uitschieters), punten < 150 m uit elkaar samengevoegd,
+ * maximaal 20, begin en eind blijven altijd.
  */
-export function waypoints(t: Trip, routeFlat?: number[]): [number, number][] {
-  const raw: [number, number][] = routeFlat ? unflatten(routeFlat) : []
-  // Eerst uitschieters weghalen: één verkeerd GPS-punt laat de route anders een grote omweg maken
-  const pts = cleanPath([[t.startLng!, t.startLat!], ...raw, [t.endLng!, t.endLat!]])
-  const out: [number, number][] = []
-  for (const p of pts) {
+export function waypoints(t: Trip, routeFlat?: number[]): P[] {
+  const pts = roadGeometry(t, routeFlat) ?? []
+  if (pts.length < 2) return pts
+  const end = pts[pts.length - 1]
+  const out: P[] = []
+  for (const p of pts.slice(0, -1)) {
     const last = out[out.length - 1]
-    if (!last || haversineM(last[1], last[0], p[1], p[0]) > 150) out.push(p)
+    if (!last || dist(last, p) > 150) out.push(p)
   }
-  const end: [number, number] = [t.endLng!, t.endLat!]
-  if (out.length === 1 || haversineM(out[out.length - 1][1], out[out.length - 1][0], end[1], end[0]) > 1) out.push(end)
+  if (out.length > 1 && dist(out[out.length - 1], end) < 150) out.pop()
+  out.push(end)
   if (out.length <= MAX_WAYPOINTS) return out
   const step = (out.length - 1) / (MAX_WAYPOINTS - 1)
   return Array.from({ length: MAX_WAYPOINTS }, (_, i) => out[Math.round(i * step)])
@@ -92,12 +120,14 @@ const MAX_SNAP_M = 250
  * Ruimere controle voor latere pogingen: Google's afstand is soms flink mis (bijv. bij een gemiste
  * tussenstop), dus mag de weg meer afwijken, zolang hij niet absurd lang is t.o.v. hemelsbreed.
  */
-export function plausibleRelaxed(routedM: number, t: Trip, tripM = t.distanceM): boolean {
-  const direct = straightM(t)
-  if (routedM > Math.max(direct * 3, direct + 3000)) return false
+export function plausibleRelaxed(routedM: number, t: Trip, tripM = t.distanceM, routeFlat?: number[]): boolean {
+  const g = roadGeometry(t, routeFlat)
+  const direct = g ? dist(g[0], g[g.length - 1]) : 0
+  // Niet absurd lang t.o.v. hemelsbreed (behalve bij een rondrit, waar hemelsbreed bijna 0 is)
+  if (direct > 300 && routedM > Math.max(direct * 3, direct + 3000)) return false
   if (!tripM) return true
   const r = routedM / tripM
-  return r > 0.4 && r < 2.5
+  return r > 0.4 && r < 2.5 && (direct > 300 || routedM < tripM * 2)
 }
 
 interface OsrmResponse {
@@ -133,14 +163,23 @@ export async function roadFor(
   pause: () => Promise<void> = async () => {},
 ): Promise<RoadRoute> {
   const own = PROFILES[t.mode] ?? CAR
-  const ends: [number, number][] = [[t.startLng!, t.startLat!], [t.endLng!, t.endLat!]]
   const pts = waypoints(t, routeFlat)
-  const dist = effectiveDistance(t, routeFlat)
+  const ends: P[] = [pts[0], pts[pts.length - 1]]
+  const tripM = effectiveDistance(t, routeFlat)
+  // Rondrit (begin ≈ eind): alleen begin-eind heeft geen zin, dan alleen via de punten
+  const roundTrip = dist(ends[0], ends[1]) < Math.max(300, tripM * 0.15)
   const attempts: { profile: string; pts: [number, number][]; ok: (m: number, snap: number) => boolean; method: string }[] = []
-  if (pts.length > 2) attempts.push({ profile: own, pts, ok: (m, snap) => snap <= MAX_SNAP_M && plausible(m, dist), method: 'tussenpunten' })
-  attempts.push({ profile: own, pts: ends, ok: (m) => plausibleRelaxed(m, t, dist), method: 'begin-eind' })
-  const bySpeed = profileBySpeed(t)
-  if (bySpeed !== own) attempts.push({ profile: bySpeed, pts: ends, ok: (m) => plausibleRelaxed(m, t, dist), method: 'ander profiel' })
+  const bySpeed = profileBySpeed(t, routeFlat)
+  if (pts.length > 2) {
+    attempts.push({ profile: own, pts, ok: (m, snap) => snap <= MAX_SNAP_M && plausible(m, tripM), method: 'tussenpunten' })
+    // Tussenpunten met een ruimere controle (punten liggen soms wat naast de weg)
+    attempts.push({ profile: own, pts, ok: (m, snap) => snap <= 1000 && plausibleRelaxed(m, t, tripM, routeFlat), method: 'tussenpunten (ruim)' })
+    if (bySpeed !== own) attempts.push({ profile: bySpeed, pts, ok: (m, snap) => snap <= 1000 && plausibleRelaxed(m, t, tripM, routeFlat), method: 'tussenpunten, ander profiel' })
+  }
+  if (!roundTrip) {
+    attempts.push({ profile: own, pts: ends, ok: (m) => plausibleRelaxed(m, t, tripM, routeFlat), method: 'begin-eind' })
+    if (bySpeed !== own) attempts.push({ profile: bySpeed, pts: ends, ok: (m) => plausibleRelaxed(m, t, tripM, routeFlat), method: 'ander profiel' })
+  }
 
   for (const [i, a] of attempts.entries()) {
     if (i > 0) await pause()
@@ -164,22 +203,54 @@ const emit = (p: Partial<RoadProgress>) => { state = { ...state, ...p }; listene
 export const roadProgress = () => state
 export function onRoadProgress(l: Listener) { listeners.add(l); return () => { listeners.delete(l) } }
 
-/** Ritten die nog op de weg gelegd kunnen worden (nieuw, of eerder mislukt met een oudere methode). */
-export async function pendingRoadTrips(): Promise<Trip[]> {
-  const [trips, roads, routes] = await Promise.all([
-    db.trips.where('source').equals('google').toArray(), db.roads.toArray(), db.routes.where('source').equals('google').toArray(),
-  ])
-  const byId = new Map(trips.map((t) => [t.id, t]))
-  const pathOf = new Map(routes.map((r) => [r.tripId, r.coords]))
-  const finished = new Set(roads.filter((r) => {
-    if ((r.v ?? 1) >= ROAD_VERSION) return true
-    if (r.status !== 'ok') return false // eerder mislukt: opnieuw proberen
-    // Eerder gelukt met de oude, ruimere controle: alleen opnieuw als het een flinke omweg lijkt
-    const t = byId.get(r.tripId)
-    return !t || !r.distanceM || r.distanceM / effectiveDistance(t, pathOf.get(t.id)) <= 1.4
-  }).map((r) => r.tripId))
-  return trips.filter((t) => needsRoad(t, pathOf.get(t.id)) && !finished.has(t.id)).sort((a, b) => b.start - a.start) // nieuwste eerst
+/** Is een eerder gevonden weg nog goed volgens de huidige regels? */
+export function roadStillGood(r: RoadRoute, t: Trip, routeFlat?: number[]): boolean {
+  if (r.status !== 'ok' || !r.coords || r.coords.length < 4) return false
+  // Geen controle op rechte stukken: een lijn van de routeserver ligt altijd op een weg, en een weg kan
+  // kilometers recht zijn (Afsluitdijk, polderwegen). Alleen een flinke omweg t.o.v. de rit telt.
+  const d = effectiveDistance(t, routeFlat)
+  return !r.distanceM || !d || r.distanceM / d <= 2.5
 }
+
+/**
+ * Ritten die (opnieuw) op de weg gelegd moeten worden:
+ *  - nog nooit geprobeerd;
+ *  - eerder mislukt met een oudere methode;
+ *  - eerder "gelukt", maar volgens de huidige regels niet goed (bijv. een recht stuk of een flinke omweg).
+ */
+export async function pendingRoadTrips(): Promise<Trip[]> {
+  const [trips, roads, routes] = await Promise.all([db.trips.toArray(), db.roads.toArray(), db.routes.toArray()])
+  const pathOf = new Map(routes.map((r) => [r.tripId, r.coords]))
+  const roadOf = new Map(roads.map((r) => [r.tripId, r]))
+  return trips.filter((t) => {
+    const path = pathOf.get(t.id)
+    if (!needsRoad(t, path)) return false
+    const r = roadOf.get(t.id)
+    if (!r) return true
+    if (r.status === 'ok') return !roadStillGood(r, t, path)
+    return (r.v ?? 1) < ROAD_VERSION
+  }).sort((a, b) => b.start - a.start) // nieuwste eerst
+}
+
+/** Overzicht voor het paneel. */
+export async function roadSummary() {
+  const [trips, roads, routes] = await Promise.all([db.trips.toArray(), db.roads.toArray(), db.routes.toArray()])
+  const pathOf = new Map(routes.map((r) => [r.tripId, r.coords]))
+  const roadOf = new Map(roads.map((r) => [r.tripId, r]))
+  let candidates = 0, ok = 0, failed = 0
+  for (const t of trips) {
+    const path = pathOf.get(t.id)
+    if (!needsRoad(t, path)) continue
+    candidates++
+    const r = roadOf.get(t.id)
+    if (r?.status === 'ok' && roadStillGood(r, t, path)) ok++
+    else if (r?.status === 'failed' && (r.v ?? 1) >= ROAD_VERSION) failed++
+  }
+  return { candidates, ok, failed, pending: candidates - ok - failed }
+}
+
+/** Alles opnieuw: alle gevonden wegen wissen. */
+export async function resetRoads() { await db.roads.clear() }
 
 /** Hoeveel ritten na alle pogingen niet op de weg lukten. */
 export async function failedRoadCount(): Promise<number> {

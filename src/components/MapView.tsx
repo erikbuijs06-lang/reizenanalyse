@@ -20,7 +20,7 @@ import { date, duration, fmt0, km } from '../lib/format'
 import { BASEMAPS, DEM_SOURCE, resolveBasemap, type Basemap } from '../map/styles'
 import { esc, fogPolygon, PLACE_TYPES, photoStrip, photosDuring, yearColorExpression, YEAR_RAMP_CSS } from '../map/helpers'
 import { MapControls, type ColorMode, type Layers } from './MapControls'
-import { ROAD_VERSION } from '../lib/roads'
+import { ROAD_VERSION, hasConsent, longestSegmentM, PROFILES } from '../lib/roads'
 
 // MapLibre zoekt zijn achtergrondproces (worker) normaal naast zijn eigen bestand;
 // na het bundelen staat dat elders, dus we vertellen waar het staat.
@@ -98,7 +98,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     let cancelled = false
     db.roads.toArray().then((r) => {
       if (cancelled) return
-      setRoads(new Map(r.filter((x) => x.status === 'ok').map((x) => [x.tripId, x.coords!])))
+      setRoads(new Map(r.filter((x) => x.status === 'ok' && x.coords).map((x) => [x.tripId, x.coords!])))
       setNoRoad(new Set(r.filter((x) => x.status === 'failed' && (x.v ?? 1) >= ROAD_VERSION).map((x) => x.tripId)))
     })
     return () => { cancelled = true }
@@ -116,18 +116,18 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   const tripById = useMemo(() => new Map(trips.map((t) => [t.id, t])), [trips])
 
   // ---------- routes ----------
-  const lines = useMemo<FeatureCollection<LineString>>(() => {
+  const { lines, hiddenUnmatched } = useMemo(() => {
     const features: FeatureCollection<LineString>['features'] = []
-    if (!routes) return { type: 'FeatureCollection', features }
+    const hiddenIds: string[] = []
+    if (!routes) return { lines: { type: 'FeatureCollection', features } as FeatureCollection<LineString>, hiddenUnmatched: 0 }
     // Eerst "overig", dan omgekeerde vaste volgorde, zodat fiets/lopen bovenop liggen.
     const order = new Map([...MODE_ORDER].reverse().map((m, i) => [m, i]))
     const sorted = [...trips].filter((t) => !t.virtual).sort((a, b) => order.get(a.mode)! - order.get(b.mode)! || a.start - b.start)
+    const roadsWanted = hasConsent()
     for (const t of sorted) {
-      // Geen weg gevonden: standaard verbergen (rommelige rechte lijnen), tenzij je ze wilt zien
-      const unmatched = noRoad.has(t.id)
-      if (unmatched && !layers.unmatched) continue
       // Volgorde: over de weg gelegd → over het spoor (treinen) → eigen GPS-punten
-      const flat = roads.get(t.id) ?? (t.mode === 'train' ? railRoutes.get(t.id) : undefined) ?? routes.get(t.id) ?? railRoutes.get(t.id)
+      const road = roads.get(t.id)
+      const flat = road ?? (t.mode === 'train' ? railRoutes.get(t.id) : undefined) ?? routes.get(t.id) ?? railRoutes.get(t.id)
       let coords: [number, number][] | undefined = flat ? unflatten(flat) : undefined
       let estimated = false
       if (!coords && t.startLat != null && t.endLat != null) {
@@ -135,6 +135,11 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         estimated = true
       }
       if (!coords || coords.length < 2) continue
+      // Geen weg gevonden, of (vangnet) een rit over land zonder weg en zonder eigen GPS met een recht stuk
+      // van kilometers: rommelige lijn. Verbergen (als je wegen laat zoeken), tenzij "Ritten zonder weg" aan staat.
+      const overLand = !!PROFILES[t.mode] && t.source !== 'strava' && t.source !== 'komoot' && t.source !== 'demo'
+      const unmatched = noRoad.has(t.id) || (roadsWanted && overLand && !road && longestSegmentM(coords) > 3000)
+      if (unmatched && !layers.unmatched) { hiddenIds.push(t.id); continue }
       if (t.mode === 'flight') {
         const [a, b] = [coords[0], coords[coords.length - 1]]
         coords = greatCircle(a[0], a[1], b[0], b[1])
@@ -149,7 +154,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         },
       })
     }
-    return { type: 'FeatureCollection', features }
+    return { lines: { type: 'FeatureCollection', features } as FeatureCollection<LineString>, hiddenUnmatched: hiddenIds.length }
   }, [trips, routes, roads, noRoad, layers.unmatched, railRoutes, darkBase])
 
   const years = useMemo(() => {
@@ -552,8 +557,6 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
 
   // ---------- legenda ----------
   const modesShown = MODE_ORDER.filter((mode: Mode) => lines.features.some((f) => f.properties?.mode === mode))
-  const hiddenUnmatched = layers.unmatched ? 0 : trips.filter((t) => noRoad.has(t.id)).length
-  const shownUnmatched = layers.unmatched ? trips.filter((t) => noRoad.has(t.id)).length : 0
   const withoutLine = trips.filter((t) => !t.virtual).length - lines.features.length - hiddenUnmatched
   const needsAch = layers.regions || layers.tiles || layers.fog
 
@@ -567,7 +570,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
           terrain={terrain} onTerrain={(t) => update({ terrain: t })}
           color={color} onColor={(c) => update({ color: c })}
           layers={layers} onLayers={(l) => update({ layers: l as Layers })}
-          hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched + shownUnmatched > 0}
+          hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched > 0 || layers.unmatched}
         />
         {timeline && timeline.max > timeline.min && (
           <div className="timeline">
