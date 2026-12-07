@@ -3,7 +3,7 @@ import * as maplibregl from 'maplibre-gl'
 import type { ExpressionSpecification, GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import type { FeatureCollection, LineString, Point } from 'geojson'
+import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
 import { db } from '../db'
 import type { Mode, Photo, Trip, Visit } from '../types'
 import { fillThumbs } from '../lib/thumbs'
@@ -18,6 +18,7 @@ import { MODES, MODE_ORDER } from '../modes'
 import { greatCircle, unflatten } from '../lib/geo'
 import { date, duration, fmt0, km } from '../lib/format'
 import { BASEMAPS, DEM_SOURCE, resolveBasemap, type Basemap } from '../map/styles'
+import { loadDetailShapes, type DetailShapes } from '../map/regionDetail'
 import { esc, fogPolygon, PLACE_TYPES, photoStrip, photosDuring, yearColorExpression, YEAR_RAMP_CSS } from '../map/helpers'
 import { MapControls, type ColorMode, type Layers } from './MapControls'
 import { ROAD_VERSION, hasConsent, longestSegmentM, PROFILES } from '../lib/roads'
@@ -218,30 +219,38 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   }), [stationList])
 
   // ---------- gebieden, tegels, kraskaart ----------
+  // Gedetailleerde grenzen (alleen voor bezochte landen), om de gebiedenlaag mooi te tekenen
+  const [detail, setDetail] = useState<DetailShapes | null>(null)
+  useEffect(() => {
+    const d = ach.data
+    if (!layers.regions || !d) return
+    let cancelled = false
+    const visited = [...d.regions.countries.keys()]
+    loadDetailShapes(visited, visited.filter((c) => d.regions.admin1Totals.has(c))).then((r) => { if (!cancelled) setDetail(r) })
+    return () => { cancelled = true }
+  }, [layers.regions, ach.data])
+
   const regionShapes = useMemo(() => {
     const d = ach.data
     if (!d) return { gem: empty, countries: empty, admin1: empty }
     const visitedCountries = new Set(d.regions.countries.keys())
-    return {
-      gem: {
-        type: 'FeatureCollection',
-        features: d.regionsData.gemeenten.features.map((f) => ({
-          ...f, properties: { ...f.properties, visited: d.regions.gemeenten.has(f.properties.code), first: d.regions.gemeenten.get(f.properties.code)?.first ?? 0 },
-        })),
-      } as FeatureCollection,
-      countries: {
-        type: 'FeatureCollection',
-        features: d.regionsData.countries.features.filter((f) => visitedCountries.has(f.properties.code))
-          .map((f) => ({ ...f, properties: { ...f.properties, first: d.regions.countries.get(f.properties.code)!.first } })),
-      } as FeatureCollection,
-      admin1: {
-        type: 'FeatureCollection',
-        features: d.regionsData.admin1.features.filter((f) => visitedCountries.has(f.properties.country)).map((f) => ({
-          ...f, properties: { ...f.properties, visited: d.regions.admin1.has(f.properties.code), first: d.regions.admin1.get(f.properties.code)?.first ?? 0 },
-        })),
-      } as FeatureCollection,
+    // Gedetailleerd waar beschikbaar; anders (of voor ontbrekende stukken) de compacte grenzen
+    const withFallback = <T extends { code: string }>(detailed: Feature[] | undefined, coarse: { properties: T; geometry: unknown }[], keep: (p: T) => boolean) => {
+      const have = new Set((detailed ?? []).map((f) => (f.properties as { code: string }).code))
+      return [
+        ...(detailed ?? []).map((f) => ({ type: 'Feature' as const, properties: f.properties as T, geometry: f.geometry })),
+        ...coarse.filter((f) => keep(f.properties) && !have.has(f.properties.code)).map((f) => ({ type: 'Feature' as const, properties: f.properties, geometry: f.geometry as Feature['geometry'] })),
+      ]
     }
-  }, [ach.data])
+    const gem = withFallback(detail?.gemeenten, d.regionsData.gemeenten.features, () => true)
+    const countries = withFallback(detail?.countries, d.regionsData.countries.features, (p) => visitedCountries.has(p.code))
+    const admin1 = withFallback(detail?.admin1, d.regionsData.admin1.features, (p) => visitedCountries.has(p.country))
+    return {
+      gem: { type: 'FeatureCollection', features: gem.map((f) => ({ ...f, properties: { ...f.properties, visited: d.regions.gemeenten.has(f.properties.code), first: d.regions.gemeenten.get(f.properties.code)?.first ?? 0 } })) } as FeatureCollection,
+      countries: { type: 'FeatureCollection', features: countries.filter((f) => visitedCountries.has(f.properties.code)).map((f) => ({ ...f, properties: { ...f.properties, first: d.regions.countries.get(f.properties.code)?.first ?? 0 } })) } as FeatureCollection,
+      admin1: { type: 'FeatureCollection', features: admin1.map((f) => ({ ...f, properties: { ...f.properties, visited: d.regions.admin1.has(f.properties.code), first: d.regions.admin1.get(f.properties.code)?.first ?? 0 } })) } as FeatureCollection,
+    }
+  }, [ach.data, detail])
 
   const tileShapes = useMemo<FeatureCollection>(() => {
     const d = ach.data

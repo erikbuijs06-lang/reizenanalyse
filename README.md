@@ -116,7 +116,9 @@ src/
   lib/geo.ts            Afstanden, vereenvoudigen van lijnen, vliegbogen
   components/MapView    De kaart (MapLibre, kaartstijl van CARTO/OpenStreetMap)
   achievements/         Gebieden opzoeken, tegels, alle achievement-regels
-public/regions/         Grenzen van gemeenten, provincies en landen
+public/regions/         Grenzen van gemeenten, provincies en landen (compact, om op te zoeken)
+public/regions/detail/  Gedetailleerde grenzen per land (om mooi te tekenen; alleen bezochte landen worden geladen)
+scripts/build-regions-detail.py  Maakt public/regions/detail/ (vereist: pip install shapely)
 scripts/build-regions.py  Maakt public/regions/ opnieuw (bijv. bij een nieuwe gemeentelijke indeling)
 public/stations/        Stations en NS-tariefafstanden
 public/rail/            Routeerbare spoornetten uit OpenStreetMap: Nederland (met stations) en de
@@ -132,8 +134,9 @@ scripts/build-stations.py Maakt public/stations/ opnieuw
 
 ## Bronnen
 
-- Gemeente- en provinciegrenzen: CBS/PDOK, vereenvoudigd via [cartomap/nl](https://github.com/cartomap/nl)
-- Landsgrenzen: [Natural Earth](https://www.naturalearthdata.com) (publiek domein)
+- Gemeente- en provinciegrenzen: CBS/PDOK, vereenvoudigd via [cartomap/nl](https://github.com/cartomap/nl) (opzoeken);
+  gedetailleerde weergave uit OpenStreetMap (© OpenStreetMap-bijdragers, ODbL), gekoppeld via de CBS-gemeentecode
+- Landsgrenzen en regio's: [Natural Earth](https://www.naturalearthdata.com) (publiek domein), weergave op 1:10m
 - Spoornet: © OpenStreetMap-bijdragers (ODbL)
 - Stations en tariefafstanden: [Rijden de Treinen](https://www.rijdendetreinen.nl/open-data) (CC BY 4.0)
 - Kaart: © OpenStreetMap-bijdragers, © CARTO; luchtfoto's © Esri; terreinkaart © OpenTopoMap; hoogtedata Mapzen/AWS
