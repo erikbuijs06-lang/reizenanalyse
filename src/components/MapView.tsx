@@ -19,6 +19,7 @@ import { date, duration, fmt0, km } from '../lib/format'
 import { BASEMAPS, DEM_SOURCE, resolveBasemap, type Basemap } from '../map/styles'
 import { esc, fogPolygon, PLACE_TYPES, photoStrip, photosDuring, yearColorExpression, YEAR_RAMP_CSS } from '../map/helpers'
 import { MapControls, type ColorMode, type Layers } from './MapControls'
+import { ROAD_VERSION } from '../lib/roads'
 
 // MapLibre zoekt zijn achtergrondproces (worker) normaal naast zijn eigen bestand;
 // na het bundelen staat dat elders, dus we vertellen waar het staat.
@@ -42,7 +43,7 @@ const SETTINGS_KEY = 'mijn-reizen:kaart'
 interface Settings { basemap: Basemap; globe: boolean; terrain: boolean; color: ColorMode; layers: Layers }
 const DEFAULT_SETTINGS: Settings = {
   basemap: 'auto', globe: false, terrain: false, color: 'mode',
-  layers: { routes: true, places: true, photos: true, stations: true, heat: false, regions: false, tiles: false, fog: false },
+  layers: { routes: true, places: true, photos: true, stations: true, heat: false, regions: false, tiles: false, fog: false, unmatched: false },
 }
 function loadSettings(): Settings {
   try {
@@ -67,6 +68,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
 
   const [routes, setRoutes] = useState<Map<string, number[]> | null>(null)
   const [roads, setRoads] = useState<Map<string, number[]>>(new Map())
+  /** Ritten waarvoor na alle pogingen geen weg is gevonden */
+  const [noRoad, setNoRoad] = useState<Set<string>>(new Set())
   const [visits, setVisits] = useState<Visit[]>([])
   const [photos, setPhotos] = useState<Photo[]>([])
   const [styleReady, setStyleReady] = useState(0)
@@ -91,7 +94,11 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   // Ritten die over echte wegen zijn gelegd
   useEffect(() => {
     let cancelled = false
-    db.roads.where('status').equals('ok').toArray().then((r) => { if (!cancelled) setRoads(new Map(r.map((x) => [x.tripId, x.coords!]))) })
+    db.roads.toArray().then((r) => {
+      if (cancelled) return
+      setRoads(new Map(r.filter((x) => x.status === 'ok').map((x) => [x.tripId, x.coords!])))
+      setNoRoad(new Set(r.filter((x) => x.status === 'failed' && (x.v ?? 1) >= ROAD_VERSION).map((x) => x.tripId)))
+    })
     return () => { cancelled = true }
   }, [dataVersion, roadsVersion])
 
@@ -114,6 +121,9 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     const order = new Map([...MODE_ORDER].reverse().map((m, i) => [m, i]))
     const sorted = [...trips].filter((t) => !t.virtual).sort((a, b) => order.get(a.mode)! - order.get(b.mode)! || a.start - b.start)
     for (const t of sorted) {
+      // Geen weg gevonden: standaard verbergen (rommelige rechte lijnen), tenzij je ze wilt zien
+      const unmatched = noRoad.has(t.id)
+      if (unmatched && !layers.unmatched) continue
       const flat = roads.get(t.id) ?? routes.get(t.id) ?? railRoutes.get(t.id)
       let coords: [number, number][] | undefined = flat ? unflatten(flat) : undefined
       let estimated = false
@@ -132,12 +142,12 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         properties: {
           id: t.id, mode: t.mode, t: t.start, year: new Date(t.start).getFullYear(),
           color: MODES[t.mode].color[darkBase ? 'dark' : 'light'],
-          dashed: t.mode === 'flight' || estimated,
+          dashed: t.mode === 'flight' || estimated || unmatched,
         },
       })
     }
     return { type: 'FeatureCollection', features }
-  }, [trips, routes, roads, railRoutes, darkBase])
+  }, [trips, routes, roads, noRoad, layers.unmatched, railRoutes, darkBase])
 
   const years = useMemo(() => {
     const ys = lines.features.map((f) => f.properties!.year as number)
@@ -539,7 +549,9 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
 
   // ---------- legenda ----------
   const modesShown = MODE_ORDER.filter((mode: Mode) => lines.features.some((f) => f.properties?.mode === mode))
-  const withoutLine = trips.filter((t) => !t.virtual).length - lines.features.length
+  const hiddenUnmatched = layers.unmatched ? 0 : trips.filter((t) => noRoad.has(t.id)).length
+  const shownUnmatched = layers.unmatched ? trips.filter((t) => noRoad.has(t.id)).length : 0
+  const withoutLine = trips.filter((t) => !t.virtual).length - lines.features.length - hiddenUnmatched
   const needsAch = layers.regions || layers.tiles || layers.fog
 
   return (
@@ -552,7 +564,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
           terrain={terrain} onTerrain={(t) => update({ terrain: t })}
           color={color} onColor={(c) => update({ color: c })}
           layers={layers} onLayers={(l) => update({ layers: l as Layers })}
-          hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0}
+          hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched + shownUnmatched > 0}
         />
         {timeline && timeline.max > timeline.min && (
           <div className="timeline">
@@ -580,7 +592,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         {layers.places && places.length > 0 && <span><span className="swatch round" style={{ background: darkBase ? '#efefef' : '#191919' }} />Plekken ({fmt0(places.length)})</span>}
         {layers.photos && shownPhotos.length > 0 && <span>📷 {fmt0(shownPhotos.length)} foto's</span>}
         {layers.stations && stationList.length > 0 && <span><span className="swatch round" style={{ background: MODES.train.color[darkBase ? 'dark' : 'light'] }} />{fmt0(stationList.length)} stations</span>}
-        {layers.routes && <span className="muted">- - - geschat (vlucht of alleen begin/eind)</span>}
+        {layers.routes && <span className="muted">- - - geschat (vlucht, alleen begin/eind of geen weg gevonden)</span>}
+        {layers.routes && hiddenUnmatched > 0 && <span className="muted">{fmt0(hiddenUnmatched)} ritten zonder gevonden weg verborgen</span>}
         {needsAch && ach.loading && <span className="muted">Gebieden en tegels berekenen…</span>}
         {layers.regions && ach.data && (
           <span><span className="swatch round" style={{ background: darkBase ? '#338ced' : '#257de0', opacity: 0.5 }} />

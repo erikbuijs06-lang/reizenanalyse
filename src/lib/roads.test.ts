@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Trip } from '../types'
-import { needsRoad, plausible, RateLimited, roadFor, routeUrl, waypoints } from './roads'
+import { needsRoad, plausible, plausibleRelaxed, profileBySpeed, RateLimited, roadFor, routeUrl, waypoints, ROAD_VERSION } from './roads'
 
 const trip = (extra: Partial<Trip> = {}): Trip => ({
   id: 'google:1', source: 'google', sourceId: '1', mode: 'car', subtype: 'Auto', start: 0, durationS: 1800, elapsedS: 1800,
@@ -10,13 +10,23 @@ const trip = (extra: Partial<Trip> = {}): Trip => ({
 const fakeFetch = (body: unknown, status = 200) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
 
 describe('welke ritten', () => {
-  it('auto, fiets en lopen uit Google, niet te kort', () => {
+  it('alles over land uit Google, niet te kort', () => {
     expect(needsRoad(trip())).toBe(true)
     expect(needsRoad(trip({ mode: 'cycling' }))).toBe(true)
+    expect(needsRoad(trip({ mode: 'transit' }))).toBe(true)
+    expect(needsRoad(trip({ mode: 'other' }))).toBe(true)
     expect(needsRoad(trip({ mode: 'train' }))).toBe(false)
+    expect(needsRoad(trip({ mode: 'flight' }))).toBe(false)
+    expect(needsRoad(trip({ mode: 'water' }))).toBe(false)
     expect(needsRoad(trip({ source: 'strava' }))).toBe(false) // die heeft al GPS
-    expect(needsRoad(trip({ distanceM: 200 }))).toBe(false)
+    expect(needsRoad(trip({ distanceM: 200 }))).toBe(true)
+    expect(needsRoad(trip({ distanceM: 100 }))).toBe(false)
     expect(needsRoad(trip({ endLat: undefined }))).toBe(false)
+  })
+  it('profiel op basis van snelheid', () => {
+    expect(profileBySpeed(trip({ distanceM: 4000, durationS: 3600 }))).toBe('routed-foot')
+    expect(profileBySpeed(trip({ distanceM: 15000, durationS: 3600 }))).toBe('routed-bike')
+    expect(profileBySpeed(trip({ distanceM: 60000, durationS: 3600 }))).toBe('routed-car')
   })
 })
 
@@ -42,6 +52,7 @@ describe('tussenpunten', () => {
 describe('resultaat', () => {
   it('geloofwaardigheid t.o.v. de gemeten afstand', () => {
     expect(plausible(45000, 40000)).toBe(true)
+    expect(plausible(60000, 40000)).toBe(false)
     expect(plausible(90000, 40000)).toBe(false)
     expect(plausible(10000, 40000)).toBe(false)
     expect(plausible(5000, 0)).toBe(true)
@@ -54,12 +65,50 @@ describe('resultaat', () => {
     expect(r.distanceM).toBe(46000)
     expect(r.coords!.length).toBeGreaterThanOrEqual(4)
   })
-  it('weigert een onzinnige weg', async () => {
+  it('weigert een onzinnige weg, ook na alle pogingen', async () => {
     const r = await roadFor(trip(), undefined, fakeFetch({ code: 'Ok', routes: [{ distance: 150000, geometry: { coordinates: [[5, 52], [4, 51]] } }] }))
     expect(r.status).toBe('failed')
+    expect(r.v).toBe(ROAD_VERSION)
   })
   it('geen weg gevonden', async () => {
     expect((await roadFor(trip(), undefined, fakeFetch({ code: 'NoRoute' }))).status).toBe('failed')
+  })
+  it('ruimere controle', () => {
+    const t = trip() // hemelsbreed ±36 km, Google zegt 40 km
+    expect(plausibleRelaxed(85000, t)).toBe(true) // Google kan flink mis zitten
+    expect(plausibleRelaxed(120000, t)).toBe(false) // meer dan 3× hemelsbreed: onzin
+    expect(plausibleRelaxed(12000, t)).toBe(false) // korter dan hemelsbreed kan niet
+  })
+  it('tussenpunt ver van de weg: door naar begin-eind', async () => {
+    const asked: string[] = []
+    const line = { coordinates: Array.from({ length: 20 }, (_, i) => [5.12 - i * 0.011, 52.09 + i * 0.0147]) }
+    const fetcher = (async (url: string) => {
+      asked.push(url)
+      return new Response(JSON.stringify({ code: 'Ok', routes: [{ distance: 41000, geometry: line }], waypoints: asked.length === 1 ? [{ distance: 5 }, { distance: 2600 }, { distance: 8 }] : [{ distance: 5 }, { distance: 8 }] }))
+    }) as unknown as typeof fetch
+    const r = await roadFor(trip(), [5.3, 52.6], fetcher)
+    expect(asked).toHaveLength(2)
+    expect(r.method).toBe('begin-eind')
+  })
+  it('valt terug op begin-eind en daarna op een ander profiel', async () => {
+    const asked: string[] = []
+    const line = { coordinates: Array.from({ length: 20 }, (_, i) => [5.12 - i * 0.011, 52.09 + i * 0.0147]) }
+    // Poging 1 (tussenpunten): omweg; poging 2 (begin-eind, auto): geen route; poging 3 (fiets): goed
+    const fetcher = (async (url: string) => {
+      asked.push(url)
+      if (asked.length === 1) return new Response(JSON.stringify({ code: 'Ok', routes: [{ distance: 200000, geometry: line }] }))
+      if (asked.length === 2) return new Response(JSON.stringify({ code: 'NoRoute' }))
+      return new Response(JSON.stringify({ code: 'Ok', routes: [{ distance: 41000, geometry: line }] }))
+    }) as unknown as typeof fetch
+    let pauses = 0
+    // 40 km in 2 uur = 20 km/u: eigenlijk fietsen, ook al zegt Google "auto"
+    const r = await roadFor(trip({ durationS: 7200 }), [5.0, 52.2, 4.95, 52.3], fetcher, undefined, async () => { pauses++ })
+    expect(asked).toHaveLength(3)
+    expect(asked[0]).toContain('routed-car')
+    expect(asked[1].split(';')).toHaveLength(2) // alleen begin en eind
+    expect(asked[2]).toContain('routed-bike')
+    expect(pauses).toBe(2) // tussen de pogingen netjes gewacht
+    expect(r).toMatchObject({ status: 'ok', profile: 'routed-bike', method: 'ander profiel' })
   })
   it('te druk: opnieuw proberen in plaats van opgeven', async () => {
     await expect(roadFor(trip(), undefined, fakeFetch({}, 429))).rejects.toBeInstanceOf(RateLimited)

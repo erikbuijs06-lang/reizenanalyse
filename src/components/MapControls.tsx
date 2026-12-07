@@ -5,6 +5,8 @@ export type ColorMode = 'mode' | 'year' | 'glow'
 export interface Layers {
   routes: boolean; places: boolean; photos: boolean; stations: boolean
   heat: boolean; regions: boolean; tiles: boolean; fog: boolean
+  /** Ritten waarvoor geen weg gevonden is (rechte lijnen) */
+  unmatched: boolean
 }
 
 interface Props {
@@ -13,11 +15,12 @@ interface Props {
   terrain: boolean; onTerrain: (t: boolean) => void
   color: ColorMode; onColor: (c: ColorMode) => void
   layers: Layers; onLayers: (l: Partial<Layers>) => void
-  hasStations: boolean; hasPhotos: boolean; hasPlaces: boolean
+  hasStations: boolean; hasPhotos: boolean; hasPlaces: boolean; hasUnmatched: boolean
 }
 
 const LAYER_INFO: [keyof Layers, string, string][] = [
   ['routes', 'Routes', 'Al je verplaatsingen'],
+  ['unmatched', 'Ritten zonder weg', 'Ritten waarvoor geen weg gevonden is (als stippellijn)'],
   ['photos', "Foto's", "Foto's met locatie"],
   ['places', 'Plekken', 'Waar je verbleef'],
   ['stations', 'Stations', 'Waar je in- en uitcheckte'],
@@ -30,7 +33,7 @@ const LAYER_INFO: [keyof Layers, string, string][] = [
 /** Bedieningspaneel dat over de kaart zweeft. */
 export function MapControls(p: Props) {
   const [open, setOpen] = useState(true)
-  const available = (k: keyof Layers) => (k === 'stations' ? p.hasStations : k === 'photos' ? p.hasPhotos : k === 'places' || k === 'heat' ? p.hasPlaces : true)
+  const available = (k: keyof Layers) => (k === 'stations' ? p.hasStations : k === 'photos' ? p.hasPhotos : k === 'places' || k === 'heat' ? p.hasPlaces : k === 'unmatched' ? p.hasUnmatched : true)
   return (
     <div className={`map-panel ${open ? 'open' : ''}`}>
       <button className="map-panel-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>

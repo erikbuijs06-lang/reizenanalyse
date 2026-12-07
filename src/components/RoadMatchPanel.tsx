@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { hasConsent, onRoadProgress, pendingRoadTrips, roadProgress, setConsent, startRoadMatching, stopRoadMatching, type RoadProgress } from '../lib/roads'
+import { hasConsent, onRoadProgress, pendingRoadTrips, roadProgress, setConsent, startRoadMatching, stopRoadMatching, ROAD_VERSION, type RoadProgress } from '../lib/roads'
+import { db } from '../db'
 import { fmt0 } from '../lib/format'
 
 const HIDE_KEY = 'mijn-reizen:wegen-verbergen'
@@ -7,18 +8,28 @@ const HIDE_KEY = 'mijn-reizen:wegen-verbergen'
 /** Kaartje boven de kaart: auto-, fiets- en wandelritten uit Google Tijdlijn over echte wegen leggen. */
 export function RoadMatchPanel({ dataVersion, onBatch }: { dataVersion: number; onBatch: () => void }) {
   const [pending, setPending] = useState<number | null>(null)
+  /** Hoeveel van de te doen ritten eerder al eens mislukten (worden nu met de verbeterde methode opnieuw geprobeerd) */
+  const [retry, setRetry] = useState(0)
   const [progress, setProgress] = useState<RoadProgress>(roadProgress)
   const [consent, setConsentState] = useState(hasConsent)
   const [hidden, setHidden] = useState(() => localStorage.getItem(HIDE_KEY) === String(dataVersion))
 
   useEffect(() => onRoadProgress(setProgress), [])
-  useEffect(() => { if (!progress.running) pendingRoadTrips().then((t) => setPending(t.length)) }, [dataVersion, progress.running])
+  useEffect(() => {
+    if (progress.running) return
+    Promise.all([pendingRoadTrips(), db.roads.toArray()]).then(([t, earlier]) => {
+      const old = new Set(earlier.filter((r) => (r.v ?? 1) < ROAD_VERSION).map((r) => r.tripId))
+      setPending(t.length)
+      setRetry(t.filter((x) => old.has(x.id)).length)
+    })
+  }, [dataVersion, progress.running])
 
   if (pending === null || (pending === 0 && !progress.running)) return null
   if (hidden && !progress.running) return null
 
   const left = progress.running ? progress.total - progress.done : pending
-  const minutes = Math.ceil((left * 1.2) / 60)
+  // Gemiddeld ±1,5 verzoek per rit (soms is een tweede of derde poging nodig), één per seconde
+  const minutes = Math.ceil((left * 1.6) / 60)
   const eta = minutes >= 90 ? `ca. ${fmt0(minutes / 60)} uur` : `ca. ${fmt0(minutes)} min`
 
   return (
@@ -37,8 +48,10 @@ export function RoadMatchPanel({ dataVersion, onBatch }: { dataVersion: number; 
       ) : (
         <>
           <p className="small">
-            {fmt0(pending)} auto-, fiets- en wandelritten uit Google Tijdlijn staan nu als rechte of hoekige lijnen op de kaart.
-            De app kan ze over de echte wegen leggen met de gratis routeserver van OpenStreetMap ({eta}, één rit per seconde).
+            {retry > 0 && retry === pending
+              ? <>{fmt0(retry)} ritten konden eerder niet (goed) op de weg gelegd worden: geen route gevonden of een omweg. Met de verbeterde methode (meer pogingen, ook met alleen begin en eind of een ander vervoersprofiel) lukt dat waarschijnlijk alsnog ({eta}).</>
+              : <>{fmt0(pending)} ritten uit Google Tijdlijn (auto, fiets, lopen, bus/tram){retry ? `, waarvan ${fmt0(retry)} eerder mislukt,` : ''} staan nu als rechte of hoekige lijnen op de kaart.
+                De app kan ze over de echte wegen leggen met de gratis routeserver van OpenStreetMap ({eta}, één verzoek per seconde).</>}
           </p>
           <p className="small muted">
             🔒 Hiervoor worden het begin, het eind en een aantal tussenpunten van elke rit naar die server gestuurd (routing.openstreetmap.de, beheerd door

@@ -114,4 +114,8 @@ export interface RoadRoute {
   profile?: string
   distanceM?: number
   at: number
+  /** Versie van de zoekmethode; mislukte ritten van een oudere versie worden opnieuw geprobeerd. */
+  v?: number
+  /** Welke poging lukte: 'tussenpunten', 'begin-eind' of 'ander profiel'. */
+  method?: string
 }

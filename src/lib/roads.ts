@@ -10,23 +10,41 @@ import { flatten, haversineM, simplify, unflatten } from './geo'
  */
 
 const SERVER = 'https://routing.openstreetmap.de'
-export const PROFILES: Partial<Record<Mode, string>> = { car: 'routed-car', cycling: 'routed-bike', walking: 'routed-foot', running: 'routed-foot' }
-const MIN_DISTANCE_M = 400
+const CAR = 'routed-car', BIKE = 'routed-bike', FOOT = 'routed-foot'
+export const PROFILES: Partial<Record<Mode, string>> = { car: CAR, cycling: BIKE, walking: FOOT, running: FOOT, transit: CAR, other: CAR }
+const MIN_DISTANCE_M = 150
 const MAX_WAYPOINTS = 20
 const PAUSE_MS = 1100
+/** Verhoog dit als de zoekmethode beter wordt: dan worden eerder mislukte ritten opnieuw geprobeerd. */
+export const ROAD_VERSION = 2
 
 const CONSENT_KEY = 'mijn-reizen:wegen-toestemming'
 export const hasConsent = () => localStorage.getItem(CONSENT_KEY) === 'ja'
 export const setConsent = (on: boolean) => (on ? localStorage.setItem(CONSENT_KEY, 'ja') : localStorage.removeItem(CONSENT_KEY))
 
-/** Ritten die een weg nodig hebben: auto/fiets/lopen uit Google Tijdlijn (die heeft geen nauwkeurige GPS-lijn). */
+/**
+ * Ritten die een weg nodig hebben: alles uit Google Tijdlijn over land (auto, fiets, lopen, bus/tram, onbekend).
+ * Trein, vliegtuig en boot niet: die hebben hun eigen weergave.
+ */
 export function needsRoad(t: Trip): boolean {
   return t.source === 'google' && !!PROFILES[t.mode] && t.startLat != null && t.endLat != null && t.distanceM >= MIN_DISTANCE_M
 }
 
+const straightM = (t: Trip) => haversineM(t.startLat!, t.startLng!, t.endLat!, t.endLng!)
+
+/** Gemiddelde snelheid in km/u, op basis van de afstand die Google mat (of hemelsbreed). */
+const speedKmh = (t: Trip) => (t.durationS > 0 ? ((t.distanceM || straightM(t)) / t.durationS) * 3.6 : undefined)
+
+/** Welk routeprofiel past het best bij de snelheid? (Google vergist zich soms in het vervoermiddel.) */
+export function profileBySpeed(t: Trip): string {
+  const v = speedKmh(t)
+  if (v === undefined) return PROFILES[t.mode] ?? CAR
+  return v < 7 ? FOOT : v < 25 ? BIKE : CAR
+}
+
 /**
  * Punten om langs te routeren: begin, de tussenpunten van Google (uitgedund) en het eind.
- * Punten die vlak bij elkaar liggen (< 150 m) of terugspringen worden overgeslagen.
+ * Punten die vlak bij elkaar liggen (< 150 m) worden overgeslagen.
  */
 export function waypoints(t: Trip, routeFlat?: number[]): [number, number][] {
   const raw: [number, number][] = routeFlat ? unflatten(routeFlat) : []
@@ -39,7 +57,6 @@ export function waypoints(t: Trip, routeFlat?: number[]): [number, number][] {
   const end: [number, number] = [t.endLng!, t.endLat!]
   if (out.length === 1 || haversineM(out[out.length - 1][1], out[out.length - 1][0], end[1], end[0]) > 1) out.push(end)
   if (out.length <= MAX_WAYPOINTS) return out
-  // Gelijkmatig uitdunnen, begin en eind blijven
   const step = (out.length - 1) / (MAX_WAYPOINTS - 1)
   return Array.from({ length: MAX_WAYPOINTS }, (_, i) => out[Math.round(i * step)])
 }
@@ -49,28 +66,78 @@ export function routeUrl(profile: string, pts: [number, number][]): string {
   return `${SERVER}/${profile}/route/v1/driving/${coords}?overview=full&geometries=geojson&continue_straight=false`
 }
 
-/** Is de gevonden weg geloofwaardig? Vergelijkt met de afstand die Google mat. */
+/** Strenge controle: de weg lijkt op de afstand die Google mat. */
 export function plausible(routedM: number, tripM: number): boolean {
   if (!tripM) return true
   const r = routedM / tripM
-  return r > 0.6 && r < 1.8
+  return r > 0.7 && r < 1.4
 }
 
-interface OsrmResponse { code: string; routes?: { distance: number; geometry: { coordinates: [number, number][] } }[] }
+/** Tussenpunten die verder dan dit van een weg liggen, trekken de route scheef (bijv. een punt in een meer). */
+const MAX_SNAP_M = 250
 
-/** Vraagt de weg op voor één rit. */
-export async function roadFor(t: Trip, routeFlat: number[] | undefined, fetcher: typeof fetch = fetch, signal?: AbortSignal): Promise<RoadRoute> {
-  const profile = PROFILES[t.mode]!
-  const res = await fetcher(routeUrl(profile, waypoints(t, routeFlat)), { signal })
-  if (res.status === 429) throw new RateLimited()
-  if (!res.ok) return { tripId: t.id, status: 'failed', profile, at: Date.now() }
-  const data = (await res.json()) as OsrmResponse
-  const r = data.routes?.[0]
-  if (data.code !== 'Ok' || !r || !plausible(r.distance, t.distanceM)) return { tripId: t.id, status: 'failed', profile, at: Date.now() }
-  return { tripId: t.id, status: 'ok', profile, distanceM: Math.round(r.distance), coords: flatten(simplify(r.geometry.coordinates, 0.00004)), at: Date.now() }
+/**
+ * Ruimere controle voor latere pogingen: Google's afstand is soms flink mis (bijv. bij een gemiste
+ * tussenstop), dus mag de weg meer afwijken, zolang hij niet absurd lang is t.o.v. hemelsbreed.
+ */
+export function plausibleRelaxed(routedM: number, t: Trip): boolean {
+  const direct = straightM(t)
+  if (routedM > Math.max(direct * 3, direct + 3000)) return false
+  if (!t.distanceM) return true
+  const r = routedM / t.distanceM
+  return r > 0.4 && r < 2.5
+}
+
+interface OsrmResponse {
+  code: string
+  routes?: { distance: number; geometry: { coordinates: [number, number][] } }[]
+  /** Per opgegeven punt: hoe ver de server het moest verschuiven om op een weg te komen */
+  waypoints?: { distance?: number }[]
 }
 
 export class RateLimited extends Error {}
+
+async function ask(profile: string, pts: [number, number][], fetcher: typeof fetch, signal?: AbortSignal) {
+  const res = await fetcher(routeUrl(profile, pts), { signal })
+  if (res.status === 429) throw new RateLimited()
+  if (!res.ok) return undefined
+  const data = (await res.json()) as OsrmResponse
+  const route = data.code === 'Ok' ? data.routes?.[0] : undefined
+  if (!route) return undefined
+  // Hoogste verschuiving van een tússenpunt (begin en eind mogen wat verder van de weg liggen, bijv. een parkeerplaats)
+  const maxSnap = Math.max(0, ...(data.waypoints ?? []).slice(1, -1).map((w) => w.distance ?? 0))
+  return { ...route, maxSnap }
+}
+
+/**
+ * Vraagt de weg op voor één rit, in maximaal drie pogingen:
+ *  1. langs de tussenpunten van Google, met het profiel van het vervoermiddel (strenge controle);
+ *  2. alleen begin en eind (tussenpunten van Google liggen soms ernaast en veroorzaken omwegen);
+ *  3. alleen begin en eind met het profiel dat bij de snelheid past (als Google zich vergiste in het vervoer).
+ * `pause` wordt tussen pogingen aangeroepen (één verzoek per seconde).
+ */
+export async function roadFor(
+  t: Trip, routeFlat: number[] | undefined, fetcher: typeof fetch = fetch, signal?: AbortSignal,
+  pause: () => Promise<void> = async () => {},
+): Promise<RoadRoute> {
+  const own = PROFILES[t.mode] ?? CAR
+  const ends: [number, number][] = [[t.startLng!, t.startLat!], [t.endLng!, t.endLat!]]
+  const pts = waypoints(t, routeFlat)
+  const attempts: { profile: string; pts: [number, number][]; ok: (m: number, snap: number) => boolean; method: string }[] = []
+  if (pts.length > 2) attempts.push({ profile: own, pts, ok: (m, snap) => snap <= MAX_SNAP_M && plausible(m, t.distanceM), method: 'tussenpunten' })
+  attempts.push({ profile: own, pts: ends, ok: (m) => plausibleRelaxed(m, t), method: 'begin-eind' })
+  const bySpeed = profileBySpeed(t)
+  if (bySpeed !== own) attempts.push({ profile: bySpeed, pts: ends, ok: (m) => plausibleRelaxed(m, t), method: 'ander profiel' })
+
+  for (const [i, a] of attempts.entries()) {
+    if (i > 0) await pause()
+    const r = await ask(a.profile, a.pts, fetcher, signal)
+    if (r && a.ok(r.distance, r.maxSnap)) {
+      return { tripId: t.id, status: 'ok', profile: a.profile, method: a.method, distanceM: Math.round(r.distance), coords: flatten(simplify(r.geometry.coordinates, 0.00004)), at: Date.now(), v: ROAD_VERSION }
+    }
+  }
+  return { tripId: t.id, status: 'failed', profile: own, at: Date.now(), v: ROAD_VERSION }
+}
 
 // ---------- achtergrondtaak (blijft lopen als je van tabblad wisselt) ----------
 
@@ -84,11 +151,23 @@ const emit = (p: Partial<RoadProgress>) => { state = { ...state, ...p }; listene
 export const roadProgress = () => state
 export function onRoadProgress(l: Listener) { listeners.add(l); return () => { listeners.delete(l) } }
 
-/** Hoeveel ritten nog op de weg gelegd kunnen worden. */
+/** Ritten die nog op de weg gelegd kunnen worden (nieuw, of eerder mislukt met een oudere methode). */
 export async function pendingRoadTrips(): Promise<Trip[]> {
-  const [trips, done] = await Promise.all([db.trips.where('source').equals('google').toArray(), db.roads.toCollection().primaryKeys()])
-  const doneSet = new Set(done)
-  return trips.filter((t) => needsRoad(t) && !doneSet.has(t.id)).sort((a, b) => b.start - a.start) // nieuwste eerst
+  const [trips, roads] = await Promise.all([db.trips.where('source').equals('google').toArray(), db.roads.toArray()])
+  const byId = new Map(trips.map((t) => [t.id, t]))
+  const finished = new Set(roads.filter((r) => {
+    if ((r.v ?? 1) >= ROAD_VERSION) return true
+    if (r.status !== 'ok') return false // eerder mislukt: opnieuw proberen
+    // Eerder gelukt met de oude, ruimere controle: alleen opnieuw als het een flinke omweg lijkt
+    const t = byId.get(r.tripId)
+    return !t?.distanceM || !r.distanceM || r.distanceM / t.distanceM <= 1.4
+  }).map((r) => r.tripId))
+  return trips.filter((t) => needsRoad(t) && !finished.has(t.id)).sort((a, b) => b.start - a.start) // nieuwste eerst
+}
+
+/** Hoeveel ritten na alle pogingen niet op de weg lukten. */
+export async function failedRoadCount(): Promise<number> {
+  return db.roads.where('status').equals('failed').filter((r) => (r.v ?? 1) >= ROAD_VERSION).count()
 }
 
 export async function startRoadMatching(onBatch?: () => void) {
@@ -103,7 +182,7 @@ export async function startRoadMatching(onBatch?: () => void) {
     const started = Date.now()
     try {
       const route = await db.routes.get(t.id)
-      const road = await roadFor(t, route?.coords, fetch, signal)
+      const road = await roadFor(t, route?.coords, fetch, signal, () => sleep(PAUSE_MS, signal))
       await db.roads.put(road)
       emit({ done: state.done + 1, ok: state.ok + (road.status === 'ok' ? 1 : 0), failed: state.failed + (road.status === 'failed' ? 1 : 0) })
       if (++batch % 20 === 0) onBatch?.()
