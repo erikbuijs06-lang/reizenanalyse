@@ -21,6 +21,7 @@ const AchievementsView = lazy(() => import('./components/AchievementsView'))
 const OvView = lazy(() => import('./components/OvView'))
 const MapsHistoryView = lazy(() => import('./components/MapsHistoryView'))
 const JourneysView = lazy(() => import('./components/JourneysView'))
+const Wrapped = lazy(() => import('./components/Wrapped').then((m) => ({ default: m.Wrapped })))
 
 export default function App() {
   const [trips, setTrips] = useState<Trip[] | null>(null)
@@ -28,6 +29,7 @@ export default function App() {
   const dark = useDarkMode()
   const [view, setView] = useState<'stats' | 'map' | 'journeys' | 'ov' | 'maps' | 'achievements'>('stats')
   // Een reis op de kaart tonen: alleen ritten in die periode
+  const [wrappedYear, setWrappedYear] = useState<number | null>(null)
   const [mapRange, setMapRange] = useState<{ from: number; to: number; label: string } | null>(null)
   /** Telt op bij elke import, zodat de kaart weet dat hij routes opnieuw moet laden. */
   const [dataVersion, setDataVersion] = useState(0)
@@ -192,6 +194,14 @@ export default function App() {
             <p className="card muted">Geen activiteiten met deze filters.</p>
           ) : (
             <>
+              {years.length > 0 && (
+                <div className="wrapped-row">
+                  <button className="wrapped-open" onClick={() => setWrappedYear(filters.year ?? years[0])}>🎁 Jouw {filters.year ?? years[0]} in beeld</button>
+                </div>
+              )}
+              {wrappedYear !== null && (
+                <Suspense fallback={null}><Wrapped allTrips={all} dataVersion={dataVersion} year={wrappedYear} onClose={() => setWrappedYear(null)} /></Suspense>
+              )}
               <section className="tiles">
                 <Tile label="Afstand" value={km(tot.distanceKm)} />
                 <Tile label="Tijd onderweg" value={`${fmt0(tot.hours)} uur`} sub={`${fmt1(tot.hours / 24)} dagen`} />
