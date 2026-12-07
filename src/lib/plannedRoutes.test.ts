@@ -18,7 +18,7 @@ describe('begin- en eindpunt van een opgevraagde route', () => {
     let asked = 0
     const fetcher = (async () => { asked++; return new Response('[]') }) as unknown as typeof fetch
     const r = await endpoints(route({ exact: true, lat: 52.36, lng: 4.8852 }), { kind: 'label', label: home }, fetcher)
-    expect(r).toEqual({ from: [5.12, 52.09], to: [4.8852, 52.36] })
+    expect(r).toEqual({ from: [5.12, 52.09], via: [], to: [4.8852, 52.36] })
     expect(asked).toBe(0)
   })
   it('bestemming opzoeken via het adres, met voorkeur voor de buurt van het kaartbeeld; daarna uit de cache', async () => {
@@ -45,4 +45,21 @@ describe('begin- en eindpunt van een opgevraagde route', () => {
     const fetcher = (async () => new Response('[]')) as unknown as typeof fetch
     await expect(endpoints(route({ text: 'Nergenshuizen 99' }), { kind: 'label', label: home }, fetcher)).rejects.toThrow(/niet gevonden/)
   }, 10000)
+})
+
+describe('tussenstops en vertrek als adres', () => {
+  it('route vanaf een ingetypt adres, via een tussenstop', async () => {
+    const { endpoints } = await import('./plannedRoutes')
+    const where: Record<string, [string, string]> = { 'Keizerstraat 1, Rhenen': ['51.96', '5.57'], 'Garage X, Ravels': ['51.37', '4.99'], 'Dorpsstraat 13, Tilburg': ['51.56', '5.08'] }
+    const fetcher = (async (u: string) => {
+      const q = new URL(u).searchParams.get('q')!
+      return new Response(JSON.stringify(where[q] ? [{ lat: where[q][0], lon: where[q][1] }] : []))
+    }) as unknown as typeof fetch
+    const item: MapsItem = { id: 'r9', kind: 'route', time: 1, text: 'Dorpsstraat 13, Tilburg', from: '', lat: 51.5, lng: 5.0, exact: false,
+      address: 'Huidige locatie\nGarage X, Ravels\nDorpsstraat 13, Tilburg' }
+    const r = await endpoints(item, { kind: 'address', text: 'Keizerstraat 1, Rhenen' }, fetcher)
+    expect(r.from).toEqual([5.57, 51.96])
+    expect(r.via).toEqual([[4.99, 51.37]])
+    expect(r.to).toEqual([5.08, 51.56])
+  }, 15000)
 })

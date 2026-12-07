@@ -74,6 +74,7 @@ export function parseMapsActivity(data: unknown): MapsItem[] {
       item.from = from ? (fromCoord ? 'een gekozen punt' : decode(from)) : ''
       if (fromCoord) { item.fromLat = fromCoord.lat; item.fromLng = fromCoord.lng }
       if (r.description?.trim()) item.address = r.description.trim()
+      Object.assign(item, withRouteDetails(item))
       item.mode = routeMode(url)
       if (toCoord) Object.assign(item, toCoord, { exact: true })
       else if (vp) Object.assign(item, vp, { exact: false })
@@ -86,6 +87,42 @@ export function parseMapsActivity(data: unknown): MapsItem[] {
     out.push(item)
   }
   return out
+}
+
+const CURRENT_LOCATION = /^(huidige locatie|je locatie|mijn locatie|your location|current location)$/i
+
+/** "Thuis (Straat 1, Plaats)" → { name: "Thuis", address: "Straat 1, Plaats" }; anders alles als adres. */
+export function splitNamedAddress(line: string): { name: string; address: string } {
+  const m = line.match(/^(.+?)\s*\((.+)\)$/)
+  return m ? { name: m[1].trim(), address: m[2].trim() } : { name: line.trim(), address: line.trim() }
+}
+
+/**
+ * De beschrijving bij een opgevraagde route: één regel per punt (vertrek, tussenstops, bestemming).
+ * "Huidige locatie" betekent: vertrek vanaf waar je toen was (adres onbekend).
+ */
+export function parseRouteDescription(desc: string): { from?: { name: string; address: string }; via: string[]; to?: { name: string; address: string } } {
+  const lines = desc.split('\n').map((l) => l.trim()).filter(Boolean)
+  if (lines.length === 0) return { via: [] }
+  if (lines.length === 1) return { to: splitNamedAddress(lines[0]), via: [] }
+  const first = lines[0]
+  return {
+    from: CURRENT_LOCATION.test(first) ? undefined : splitNamedAddress(first),
+    via: lines.slice(1, -1).map((l) => splitNamedAddress(l).address),
+    to: splitNamedAddress(lines[lines.length - 1]),
+  }
+}
+
+/** Vult vertrek, tussenstops en bestemmingsadres in uit de beschrijving (ook voor eerder opgeslagen routes). */
+export function withRouteDetails(item: MapsItem): MapsItem {
+  if (item.kind !== 'route' || !item.address || !item.address.includes('\n')) return item
+  const d = parseRouteDescription(item.address)
+  return {
+    ...item,
+    address: d.to?.address ?? item.address,
+    via: d.via.length ? d.via : undefined,
+    ...(d.from && !item.fromLat ? { from: d.from.name, fromAddress: d.from.address } : {}),
+  }
 }
 
 /** Gelabelde plaatsen (GeoJSON): thuis, werk en eigen labels. */

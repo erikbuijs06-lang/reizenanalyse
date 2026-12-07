@@ -69,3 +69,26 @@ describe('Google Maps-geschiedenis', () => {
     expect(plannedVsDone(kind('route'), [{ ...trip, start: Date.parse('2024-06-20T09:00:00Z') }], []).done).toBe(0) // pas na een week
   })
 })
+
+import { parseRouteDescription, withRouteDetails } from './mapsActivity'
+
+describe('beschrijving van een route (één regel per punt)', () => {
+  it('huidige locatie → tussenstop → bestemming', () => {
+    const d = parseRouteDescription('Huidige locatie\nGarage X, Steenweg 1, 2382 Ravels, België\nDorpsstraat 13, Tilburg')
+    expect(d.from).toBeUndefined()
+    expect(d.via).toEqual(['Garage X, Steenweg 1, 2382 Ravels, België'])
+    expect(d.to?.address).toBe('Dorpsstraat 13, Tilburg')
+  })
+  it('vertrek vanaf Thuis met adres', () => {
+    const d = parseRouteDescription('Thuis (Straat 1, 1234 AB Plaats, Nederland)\nStationsplein, Utrecht')
+    expect(d.from).toEqual({ name: 'Thuis', address: 'Straat 1, 1234 AB Plaats, Nederland' })
+    expect(d.to?.address).toBe('Stationsplein, Utrecht')
+  })
+  it('naar Thuis', () => {
+    expect(parseRouteDescription('Huidige locatie\nThuis (Straat 1, Plaats, Nederland)').to).toEqual({ name: 'Thuis', address: 'Straat 1, Plaats, Nederland' })
+  })
+  it('werkt ook op eerder opgeslagen routes (beschrijving in het adresveld)', () => {
+    const r = withRouteDetails({ id: 'x', kind: 'route', time: 1, text: 'Tilburg', from: '', address: 'Thuis (Straat 1, Plaats)\nWinkel, Breda\nDorpsstraat 13, Tilburg' })
+    expect(r).toMatchObject({ from: 'Thuis', fromAddress: 'Straat 1, Plaats', via: ['Winkel, Breda'], address: 'Dorpsstraat 13, Tilburg' })
+  })
+})

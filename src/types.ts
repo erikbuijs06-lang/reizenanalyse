@@ -137,6 +137,10 @@ export interface MapsItem {
   /** Bij routes: coördinaten van het vertrekpunt, als die in de link stonden */
   fromLat?: number
   fromLng?: number
+  /** Bij routes: adres van het vertrekpunt (bijv. uit "Thuis (Straat 1, Plaats)") */
+  fromAddress?: string
+  /** Bij routes: tussenstops (adressen), in volgorde */
+  via?: string[]
   /** Bij routes: gekozen vervoer, als dat bekend is */
   mode?: 'car' | 'cycling' | 'walking' | 'transit'
   lat?: number

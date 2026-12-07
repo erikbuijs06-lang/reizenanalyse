@@ -3,6 +3,7 @@ import type { MapsItem, Mode, RoadRoute, Trip } from '../types'
 import { geocode } from './geocode'
 import { flatten, simplify } from './geo'
 import { ROAD_VERSION } from './roads'
+import { withRouteDetails } from '../importers/mapsActivity'
 
 /**
  * Opgevraagde routes uit je Google Maps-geschiedenis die je zelf aanvinkt als "gereden" omzetten naar ritten.
@@ -15,7 +16,11 @@ export const hasPlannedConsent = () => localStorage.getItem(CONSENT_KEY) === 'ja
 export const setPlannedConsent = (on: boolean) => (on ? localStorage.setItem(CONSENT_KEY, 'ja') : localStorage.removeItem(CONSENT_KEY))
 
 export type RouteMode = 'car' | 'cycling' | 'walking' | 'transit'
-export type Origin = { kind: 'label'; label: MapsItem } | { kind: 'from' }
+/** Vertrekpunt: een gelabelde plaats, een adres (bijv. je thuisadres of zelf ingetypt), of het vertrekpunt van de route zelf. */
+export type Origin = { kind: 'label'; label: MapsItem } | { kind: 'address'; text: string; name?: string } | { kind: 'from' }
+
+/** Heeft deze route zelf een bekend vertrekpunt (niet "je locatie op dat moment")? */
+export const hasOwnOrigin = (item: MapsItem) => { const r = withRouteDetails(item); return !!(r.from || r.fromAddress || r.fromLat != null) }
 export const tripIdFor = (item: MapsItem, back = false) => `maps:${item.id}${back ? ':terug' : ''}`
 
 const PROFILE: Record<Exclude<RouteMode, 'transit'>, string> = { car: 'routed-car', cycling: 'routed-bike', walking: 'routed-foot' }
@@ -24,15 +29,15 @@ const MODE_OF: Record<RouteMode, Mode> = { car: 'car', cycling: 'cycling', walki
 let lastRoute = 0
 const routeCache = new Map<string, Promise<{ coords: [number, number][]; meters: number; seconds: number } | undefined>>()
 
-async function roadRoute(profile: string, a: [number, number], b: [number, number], fetcher: typeof fetch) {
-  const key = `${profile}|${a.map((v) => v.toFixed(4))}|${b.map((v) => v.toFixed(4))}`
+async function roadRoute(profile: string, pts: [number, number][], fetcher: typeof fetch) {
+  const key = `${profile}|${pts.map((p) => p.map((v) => v.toFixed(4)).join(',')).join('|')}`
   let p = routeCache.get(key)
   if (!p) {
     p = (async () => {
       const d = lastRoute + 1100 - Date.now()
       if (d > 0) await new Promise((r) => setTimeout(r, d))
       lastRoute = Date.now()
-      const url = `https://routing.openstreetmap.de/${profile}/route/v1/driving/${a[0].toFixed(5)},${a[1].toFixed(5)};${b[0].toFixed(5)},${b[1].toFixed(5)}?overview=full&geometries=geojson`
+      const url = `https://routing.openstreetmap.de/${profile}/route/v1/driving/${pts.map((p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`).join(';')}?overview=full&geometries=geojson`
       const res = await fetcher(url)
       if (!res.ok) throw new Error('Routeserver niet bereikbaar')
       const data = (await res.json()) as { code: string; routes?: { distance: number; duration: number; geometry: { coordinates: [number, number][] } }[] }
@@ -55,8 +60,9 @@ async function railRoute(a: [number, number], b: [number, number]) {
   return r ? { coords: r.coords, meters: r.meters, seconds: (r.meters / 1000 / 80) * 3600 } : undefined
 }
 
-/** Begin- en eindpunt bepalen. Gooit een fout met uitleg als dat niet lukt. */
-export async function endpoints(item: MapsItem, origin: Origin, fetcher: typeof fetch = fetch): Promise<{ from: [number, number]; to: [number, number] }> {
+/** Begin-, tussen- en eindpunten bepalen. Gooit een fout met uitleg als dat niet lukt. */
+export async function endpoints(raw: MapsItem, origin: Origin, fetcher: typeof fetch = fetch): Promise<{ from: [number, number]; via: [number, number][]; to: [number, number] }> {
+  const item = withRouteDetails(raw)
   const near: [number, number] | undefined = item.lat != null ? [item.lng!, item.lat] : undefined
   let to: [number, number] | undefined = item.exact && item.lat != null ? [item.lng!, item.lat] : undefined
   if (!to && item.address) to = await geocode(item.address, near, fetcher)
@@ -64,20 +70,28 @@ export async function endpoints(item: MapsItem, origin: Origin, fetcher: typeof 
   if (!to) throw new Error(`Bestemming "${item.text}" niet gevonden`)
   let from: [number, number] | undefined
   if (origin.kind === 'label') from = [origin.label.lng!, origin.label.lat!]
-  else if (item.fromLat != null) from = [item.fromLng!, item.fromLat]
+  else if (origin.kind === 'address') {
+    from = await geocode(origin.text, near ?? to, fetcher)
+    if (!from) throw new Error(`Vertrekadres "${origin.text}" niet gevonden`)
+  } else if (item.fromLat != null) from = [item.fromLng!, item.fromLat]
+  else if (item.fromAddress) from = await geocode(item.fromAddress, near ?? to, fetcher) ?? (item.from ? await geocode(item.from, near ?? to, fetcher) : undefined)
   else if (item.from) from = await geocode(item.from, near ?? to, fetcher)
   if (!from) throw new Error(item.from ? `Vertrekpunt "${item.from}" niet gevonden` : 'Kies een vertrekpunt')
-  return { from, to }
+  // Tussenstops: opzoeken; wat niet te vinden is, slaan we over
+  const via: [number, number][] = []
+  for (const v of item.via ?? []) { const p = await geocode(v, to, fetcher); if (p) via.push(p) }
+  return { from, via, to }
 }
 
 /** Maakt de rit (en eventueel de terugrit) aan en slaat ze op. */
 export async function addDrivenRoute(item: MapsItem, origin: Origin, mode: RouteMode, returnTrip: boolean, fetcher: typeof fetch = fetch): Promise<Trip[]> {
-  const { from, to } = await endpoints(item, origin, fetcher)
-  const go = async (a: [number, number], b: [number, number]) =>
-    (mode === 'transit' ? await railRoute(a, b) : undefined) ?? await roadRoute(PROFILE[mode === 'transit' ? 'car' : mode], a, b, fetcher)
-  const there = await go(from, to)
+  const { from, via, to } = await endpoints(item, origin, fetcher)
+  const go = async (pts: [number, number][]) =>
+    (mode === 'transit' && pts.length === 2 ? await railRoute(pts[0], pts[1]) : undefined) ?? await roadRoute(PROFILE[mode === 'transit' ? 'car' : mode], pts, fetcher)
+  const there = await go([from, ...via, to])
   if (!there) throw new Error('Geen route gevonden')
-  const fromName = origin.kind === 'label' ? origin.label.text : item.from || 'Vertrek'
+  const own = withRouteDetails(item)
+  const fromName = origin.kind === 'label' ? origin.label.text : origin.kind === 'address' ? (origin.name ?? origin.text) : own.from || 'Vertrek'
   const make = (r: NonNullable<typeof there>, back: boolean, start: number): { trip: Trip; road: RoadRoute } => {
     const id = tripIdFor(item, back)
     const [a, b] = back ? [to, from] : [from, to]
@@ -93,7 +107,7 @@ export async function addDrivenRoute(item: MapsItem, origin: Origin, mode: Route
   }
   const out = [make(there, false, item.time)]
   if (returnTrip) {
-    const back = await go(to, from)
+    const back = await go([to, from]) // terug: rechtstreeks, zonder de tussenstops
     // Terugrit: tijdstip onbekend, dus na de heenrit plus een geschat verblijf van 3 uur
     if (back) out.push(make(back, true, item.time + Math.round(there.seconds) * 1000 + 3 * 3600000))
   }

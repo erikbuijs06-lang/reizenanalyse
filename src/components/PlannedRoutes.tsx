@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { MapsItem, Trip } from '../types'
-import { addDrivenRoute, hasPlannedConsent, removeDrivenRoute, setPlannedConsent, type Origin, type RouteMode } from '../lib/plannedRoutes'
+import { addDrivenRoute, hasOwnOrigin, hasPlannedConsent, removeDrivenRoute, setPlannedConsent, type Origin, type RouteMode } from '../lib/plannedRoutes'
+import { withRouteDetails } from '../importers/mapsActivity'
 import { date, fmt0, km } from '../lib/format'
 
 const MODE_LABEL: Record<RouteMode, string> = { car: '🚗 Auto', cycling: '🚲 Fiets', walking: '🥾 Lopen', transit: '🚆 OV' }
@@ -14,7 +15,9 @@ interface Props {
 }
 
 /** Lijst met opgevraagde routes; per route aanvinken als "gereden" (dan wordt het een rit over de weg). */
-export function PlannedRoutes({ routes, labels, trips, onChanged }: Props) {
+export function PlannedRoutes({ routes: rawRoutes, labels, trips, onChanged }: Props) {
+  // Vertrek, tussenstops en bestemming uit de beschrijving halen (ook voor eerder opgeslagen routes)
+  const routes = useMemo(() => rawRoutes.map(withRouteDetails), [rawRoutes])
   // Waar begint je echte locatiegeschiedenis (Google Tijdlijn)? Standaard alleen routes van daarvóór tonen.
   const timelineStart = useMemo(() => {
     const g = trips.filter((t) => t.source === 'google')
@@ -42,6 +45,14 @@ export function PlannedRoutes({ routes, labels, trips, onChanged }: Props) {
   }, [routes, onlyBefore, timelineStart, query])
 
   const home = labels.find((l) => /^(thuis|home|huis)$/i.test(l.text.trim()))
+  // Thuisadres uit je routes ("Thuis (Straat 1, Plaats)"), voor als je geen gelabelde plaatsen hebt
+  const homeAddress = useMemo(() => {
+    const isHome = (s?: string) => !!s && /^(thuis|home)$/i.test(s.trim())
+    return routes.find((r) => isHome(r.from) && r.fromAddress && r.fromAddress !== r.from)?.fromAddress
+      ?? routes.find((r) => isHome(r.text) && r.address && r.address !== r.text)?.address
+  }, [routes])
+  /** Vertrekpunt voor routes "vanaf je locatie" als je in bulk toevoegt: Thuis (label of adres). */
+  const fallbackOrigin: Origin | undefined = home ? { kind: 'label', label: home } : homeAddress ? { kind: 'address', text: homeAddress, name: 'Thuis' } : undefined
   const addedCount = shown.filter((r) => added.has(r.id)).length
 
   return (
@@ -74,7 +85,7 @@ export function PlannedRoutes({ routes, labels, trips, onChanged }: Props) {
               const trip = added.get(r.id)
               return (
                 <RouteRow key={r.id} r={r} trip={trip} open={open === r.id} status={busy[r.id]} consent={consent}
-                  labels={labels} home={home} allShown={shown}
+                  labels={labels} home={home} homeAddress={homeAddress} allShown={shown}
                   onOpen={() => setOpen(open === r.id ? null : r.id)}
                   onRemove={async () => { await removeDrivenRoute(r); await onChanged() }}
                   onAdd={async (origin, mode, back, sameDestination) => {
@@ -84,7 +95,12 @@ export function PlannedRoutes({ routes, labels, trips, onChanged }: Props) {
                     let ok = 0, failed = 0
                     for (const [i, t] of targets.entries()) {
                       setBusy((b) => ({ ...b, [r.id]: targets.length > 1 ? `Bezig… ${i + 1} van ${targets.length}` : 'Bezig…' }))
-                      try { await addDrivenRoute(t, origin.kind === 'from' && !t.from && t.fromLat == null && home ? { kind: 'label', label: home } : origin, mode, back); ok++ }
+                      // Bij "alle naar deze bestemming": routes zonder eigen vertrekpunt krijgen het gekozen of je thuisadres
+                      const o: Origin | undefined = origin.kind === 'from' && !hasOwnOrigin(t) ? fallbackOrigin : origin
+                      try {
+                        if (!o) throw new Error('Kies een vertrekpunt')
+                        await addDrivenRoute(t, o, mode, back); ok++
+                      }
                       catch (e) { failed++; if (targets.length === 1) { setBusy((b) => ({ ...b, [r.id]: `⚠️ ${e instanceof Error ? e.message : e}` })); return } }
                     }
                     setBusy((b) => ({ ...b, [r.id]: failed ? `${ok} toegevoegd, ${failed} niet gelukt` : '' }))
@@ -101,24 +117,33 @@ export function PlannedRoutes({ routes, labels, trips, onChanged }: Props) {
   )
 }
 
-function RouteRow({ r, trip, open, status, consent, labels, home, allShown, onOpen, onAdd, onRemove }: {
-  r: MapsItem; trip?: Trip; open: boolean; status?: string; consent: boolean; labels: MapsItem[]; home?: MapsItem; allShown: MapsItem[]
+function RouteRow({ r, trip, open, status, consent, labels, home, homeAddress, allShown, onOpen, onAdd, onRemove }: {
+  r: MapsItem; trip?: Trip; open: boolean; status?: string; consent: boolean; labels: MapsItem[]; home?: MapsItem; homeAddress?: string; allShown: MapsItem[]
   onOpen: () => void; onAdd: (o: Origin, m: RouteMode, back: boolean, same: boolean) => void; onRemove: () => void
 }) {
-  const hasOwnFrom = !!r.from || r.fromLat != null
-  const [originKey, setOriginKey] = useState(hasOwnFrom ? 'from' : home ? `label:${home.id}` : labels[0] ? `label:${labels[0].id}` : 'from')
+  const hasOwnFrom = hasOwnOrigin(r)
+  const [originKey, setOriginKey] = useState(hasOwnFrom ? 'from' : home ? `label:${home.id}` : homeAddress ? 'home' : labels[0] ? `label:${labels[0].id}` : 'custom')
+  const [custom, setCustom] = useState('')
   const [mode, setMode] = useState<RouteMode>(r.mode ?? 'car')
   const [back, setBack] = useState(true)
   const [same, setSame] = useState(false)
   const sameCount = allShown.filter((x) => x.text.trim().toLowerCase() === r.text.trim().toLowerCase()).length
-  const origin: Origin = originKey.startsWith('label:') ? { kind: 'label', label: labels.find((l) => `label:${l.id}` === originKey)! } : { kind: 'from' }
+  const origin: Origin = originKey.startsWith('label:') ? { kind: 'label', label: labels.find((l) => `label:${l.id}` === originKey)! }
+    : originKey === 'home' ? { kind: 'address', text: homeAddress!, name: 'Thuis' }
+    : originKey === 'custom' ? { kind: 'address', text: custom }
+    : { kind: 'from' }
+  const canAdd = consent && (originKey !== 'custom' || custom.trim().length > 2)
   return (
     <>
       <tr className={trip ? 'route-done' : ''}>
         <td className="small nowrap">{date(r.time)}</td>
         <td>
           {r.text}
-          <div className="muted small">{r.address && r.address !== r.text ? `${r.address} · ` : ''}{r.from ? `vanaf ${r.from}` : 'vanaf je locatie toen'}{r.mode ? ` · ${MODE_LABEL[r.mode]}` : ''}</div>
+          <div className="muted small">
+            {r.address && r.address !== r.text ? `${r.address} · ` : ''}
+            {r.from ? `vanaf ${r.from}${r.fromAddress && r.fromAddress !== r.from ? ` (${r.fromAddress})` : ''}` : 'vanaf je locatie toen'}
+            {r.via?.length ? ` · via ${r.via.join(', ')}` : ''}{r.mode ? ` · ${MODE_LABEL[r.mode]}` : ''}
+          </div>
           {status && <div className="small">{status}</div>}
         </td>
         <td className="num nowrap">
@@ -136,8 +161,11 @@ function RouteRow({ r, trip, open, status, consent, labels, home, allShown, onOp
                 <select value={originKey} onChange={(e) => setOriginKey(e.target.value)}>
                   {hasOwnFrom && <option value="from">{r.from || 'gekozen punt'}</option>}
                   {labels.map((l) => <option key={l.id} value={`label:${l.id}`}>{l.text}</option>)}
+                  {!home && homeAddress && <option value="home">Thuis ({homeAddress})</option>}
+                  <option value="custom">Ander adres…</option>
                 </select>
               </label>
+              {originKey === 'custom' && <input className="search" style={{ minWidth: 220, flex: 'none' }} placeholder="Bijv. Stationsplein 1, Utrecht" value={custom} onChange={(e) => setCustom(e.target.value)} />}
               <label>Vervoer{' '}
                 <select value={mode} onChange={(e) => setMode(e.target.value as RouteMode)}>
                   {(Object.keys(MODE_LABEL) as RouteMode[]).map((m) => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}
@@ -145,10 +173,10 @@ function RouteRow({ r, trip, open, status, consent, labels, home, allShown, onOp
               </label>
               <label><input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} /> ook terug</label>
               {sameCount > 1 && <label><input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} /> alle {sameCount}× naar deze bestemming</label>}
-              <button disabled={!consent || (!hasOwnFrom && !labels.length)} onClick={() => onAdd(origin, mode, back, same)}>Toevoegen</button>
+              <button disabled={!canAdd} onClick={() => onAdd(origin, mode, back, same)}>Toevoegen</button>
             </div>
             {!consent && <div className="muted small">Vink eerst hierboven aan dat het goed is om adressen op te zoeken.</div>}
-            {!hasOwnFrom && !labels.length && <div className="muted small">Deze route vertrok vanaf "je locatie". Importeer je gelabelde plaatsen (Thuis/Werk) om een vertrekpunt te kunnen kiezen.</div>}
+            {!hasOwnFrom && <div className="muted small">Deze route vertrok vanaf "je locatie" op dat moment; dat adres staat niet in je Google-gegevens. Kies waar je vandaan kwam.{same ? ' Bij "alle naar deze bestemming" krijgen routes zonder eigen vertrekpunt dit vertrekpunt of je thuisadres.' : ''}</div>}
           </td>
         </tr>
       )}
