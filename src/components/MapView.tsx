@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
 import { db } from '../db'
-import type { Mode, Photo, Trip, Visit } from '../types'
+import type { MapsItem, Mode, Photo, Trip, Visit } from '../types'
 import { fillThumbs } from '../lib/thumbs'
 import { aggregatePlaces } from '../lib/places'
 import { useAchievementData } from '../achievements/useAchievementData'
@@ -45,7 +45,7 @@ const SETTINGS_KEY = 'mijn-reizen:kaart'
 interface Settings { basemap: Basemap; globe: boolean; terrain: boolean; color: ColorMode; layers: Layers }
 const DEFAULT_SETTINGS: Settings = {
   basemap: 'auto', globe: false, terrain: false, color: 'mode',
-  layers: { routes: true, places: true, photos: true, stations: true, heat: false, regions: false, tiles: false, fog: false, unmatched: false },
+  layers: { routes: true, places: true, photos: true, stations: true, heat: false, regions: false, tiles: false, fog: false, unmatched: false, maps: false },
 }
 function loadSettings(): Settings {
   try {
@@ -74,6 +74,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   const [noRoad, setNoRoad] = useState<Set<string>>(new Set())
   const [visits, setVisits] = useState<Visit[]>([])
   const [photos, setPhotos] = useState<Photo[]>([])
+  const [mapsItems, setMapsItems] = useState<MapsItem[]>([])
   const [styleReady, setStyleReady] = useState(0)
   const fitted = useRef(false)
   /** Na een stijlwissel moeten alle gegevens opnieuw in de (nieuwe) bronnen. */
@@ -84,8 +85,9 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   // ---------- gegevens laden ----------
   useEffect(() => {
     let cancelled = false
-    Promise.all([db.routes.toArray(), db.visits.toArray(), db.photos.orderBy('takenAt').toArray()]).then(([r, v, ph]) => {
+    Promise.all([db.routes.toArray(), db.visits.toArray(), db.photos.orderBy('takenAt').toArray(), db.maps.toArray()]).then(([r, v, ph, mi]) => {
       if (cancelled) return
+      setMapsItems(mi.filter((i) => i.lat != null && i.kind !== 'use' && i.kind !== 'explore'))
       // Google-punten opschonen (uitschieters), ook voor eerder geïmporteerde gegevens
       setRoutes(new Map(r.map((x) => [x.tripId, x.source === 'google' ? cleanFlat(x.coords) : x.coords])))
       setVisits(v)
@@ -212,6 +214,18 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     features: shownPhotos.map((p, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lng, p.lat] }, properties: { i } })),
   }), [shownPhotos])
 
+  // Google Maps-geschiedenis: stippen (zoeken, routes, plekken, labels) en een hittekaart van bekeken gebieden
+  const mapsShown = useMemo(() => mapsItems.filter((i) => i.kind === 'label' || year === null || new Date(i.time).getFullYear() === year), [mapsItems, year])
+  const mapsPoints = useMemo<FeatureCollection<Point>>(() => ({
+    type: 'FeatureCollection',
+    features: mapsShown.filter((i) => i.kind !== 'area').map((i, k) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [i.lng!, i.lat!] }, properties: { k, kind: i.kind, exact: !!i.exact } })),
+  }), [mapsShown])
+  const mapsAreas = useMemo<FeatureCollection<Point>>(() => ({
+    type: 'FeatureCollection',
+    features: mapsShown.filter((i) => i.kind === 'area' || !i.exact).map((i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [i.lng!, i.lat!] }, properties: {} })),
+  }), [mapsShown])
+  const mapsPointItems = useMemo(() => mapsShown.filter((i) => i.kind !== 'area'), [mapsShown])
+
   const stationList = useMemo(() => stationStats(trips).filter((s) => s.code && s.lat != null), [trips])
   const stationPoints = useMemo<FeatureCollection<Point>>(() => ({
     type: 'FeatureCollection',
@@ -273,10 +287,11 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   const photosRef = useRef(shownPhotos)
   const allPhotosRef = useRef(photos)
   const stationsRef = useRef(stationList)
+  const mapsRef = useRef(mapsPointItems)
   useEffect(() => {
     tripByIdRef.current = tripById; placeByKeyRef.current = placeByKey
-    photosRef.current = shownPhotos; allPhotosRef.current = photos; stationsRef.current = stationList
-  }, [tripById, placeByKey, shownPhotos, photos, stationList])
+    photosRef.current = shownPhotos; allPhotosRef.current = photos; stationsRef.current = stationList; mapsRef.current = mapsPointItems
+  }, [tripById, placeByKey, shownPhotos, photos, stationList, mapsPointItems])
 
   // ---------- kaart aanmaken / stijl wisselen ----------
   useEffect(() => {
@@ -326,7 +341,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     const ink = darkBase ? '#efefef' : '#191919'
     const add = (id: string, opts: Partial<maplibregl.GeoJSONSourceSpecification> = {}) =>
       m.addSource(id, { type: 'geojson', data: empty, ...opts })
-    for (const id of ['region-countries', 'region-admin1', 'region-gem', 'tiles', 'fog', 'places', 'stations']) add(id)
+    for (const id of ['region-countries', 'region-admin1', 'region-gem', 'tiles', 'fog', 'places', 'stations', 'maps-points', 'maps-areas']) add(id)
     add('routes', { promoteId: 'id' })
     add('photos', { cluster: true, clusterRadius: 48, clusterMaxZoom: 16, clusterProperties: { newest: ['max', ['get', 'i']] } })
 
@@ -371,6 +386,25 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       'circle-color': MODES.train.color[darkBase ? 'dark' : 'light'], 'circle-stroke-color': darkBase ? '#191919' : '#ffffff', 'circle-stroke-width': 2,
     } })
     m.addLayer({ id: 'photos-hit', type: 'circle', source: 'photos', paint: { 'circle-radius': 1, 'circle-opacity': 0 } })
+    // Google Maps-geschiedenis
+    m.addLayer({
+      id: 'maps-heat', type: 'heatmap', source: 'maps-areas',
+      paint: {
+        'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 3, 6, 12, 24], 'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 3, 0.4, 12, 1.2],
+        'heatmap-opacity': 0.6,
+        'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(242,166,0,0)', 0.3, '#f9d58a', 0.6, '#f2a600', 1, '#b97800'],
+      },
+    })
+    const kindColor = (k: string, light: string, darkC: string) => [k, darkBase ? darkC : light]
+    m.addLayer({
+      id: 'maps-points', type: 'circle', source: 'maps-points',
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, ['case', ['==', ['get', 'kind'], 'label'], 7, 2.5], 12, ['case', ['==', ['get', 'kind'], 'label'], 9, 5]],
+        'circle-color': ['match', ['get', 'kind'], ...kindColor('search', '#257de0', '#338ced'), ...kindColor('route', '#f47230', '#e76624'), ...kindColor('place', '#00b894', '#00a888'), ...kindColor('label', '#191919', '#efefef'), '#8a8a8a'] as unknown as ExpressionSpecification,
+        'circle-opacity': ['case', ['get', 'exact'], 0.9, 0.45],
+        'circle-stroke-color': darkBase ? '#191919' : '#ffffff', 'circle-stroke-width': ['case', ['==', ['get', 'kind'], 'label'], 2.5, 1],
+      },
+    })
 
     // ----- interactie -----
     const popup = (at: maplibregl.LngLatLike, html: string, width = '280px') => {
@@ -420,6 +454,19 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       const st = stationsRef.current[e.features?.[0]?.properties?.i as number]
       if (st) popup([st.lng!, st.lat!], `<strong>🚉 ${esc(st.name)}</strong><br/>${fmt0(st.count)}× in- of uitgecheckt<br/>Eerste keer: ${date(st.first)}`)
     })
+    m.on('click', 'maps-points', (e) => {
+      const it = mapsRef.current[e.features?.[0]?.properties?.k as number]
+      if (!it) return
+      const what = { search: '🔎 Gezocht', route: '🧭 Route opgevraagd', place: '📍 Plek bekeken', label: '🏷️ Gelabelde plaats' }[it.kind as 'search'] ?? it.kind
+      const extra = it.kind === 'route'
+        ? `<br/><span class="muted small">${it.from ? `Van ${esc(it.from)}` : 'Vanaf je locatie op dat moment'}${it.mode ? ` · ${{ car: 'auto', cycling: 'fiets', walking: 'lopen', transit: 'OV' }[it.mode]}` : ''}</span>`
+        : ''
+      popup(e.lngLat, `<strong>${what}</strong><br/>${esc(it.text)}${it.address && it.address !== it.text ? `<br/><span class="muted small">${esc(it.address)}</span>` : ''}${extra}
+        ${it.time ? `<br/><span class="muted small">${date(it.time)}</span>` : ''}${it.exact ? '' : '<br/><span class="muted small">(plek = waar de kaart op dat moment stond)</span>'}`)
+    })
+    m.on('mouseenter', 'maps-points', () => (m.getCanvas().style.cursor = 'pointer'))
+    m.on('mouseleave', 'maps-points', () => (m.getCanvas().style.cursor = ''))
+
     const regionPopup = (e: maplibregl.MapLayerMouseEvent, kind: string) => {
       if (onTopOf(e, ['routes-solid', 'routes-dashed', 'places', 'stations', 'region-gem'].filter((l) => l !== kind))) return
       const p = e.features?.[0]?.properties as { name: string; visited?: boolean; first: number; group?: string } | undefined
@@ -509,6 +556,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     set('routes', lines)
     set('places', placePoints)
     set('stations', stationPoints)
+    set('maps-points', mapsPoints)
+    set('maps-areas', mapsAreas)
     set('region-gem', regionShapes.gem)
     set('region-countries', regionShapes.countries)
     set('region-admin1', regionShapes.admin1)
@@ -530,6 +579,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     vis('places', layers.places)
     vis('stations', layers.stations)
     vis('heat', layers.heat)
+    vis('maps-points', layers.maps); vis('maps-heat', layers.maps)
     for (const l of ['region-countries', 'region-admin1', 'region-admin1-line', 'region-gem', 'region-gem-line']) vis(l, layers.regions)
     vis('tiles', layers.tiles); vis('tiles-max', layers.tiles)
     vis('fog', layers.fog)
@@ -565,7 +615,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         fitted.current = true
       }
     }
-  }, [lines, placePoints, photoPoints, stationPoints, regionShapes, tileShapes, fog, layers, color, years, timeEnd, styleReady, darkBase])
+  }, [lines, placePoints, photoPoints, stationPoints, mapsPoints, mapsAreas, regionShapes, tileShapes, fog, layers, color, years, timeEnd, styleReady, darkBase])
 
   // ---------- legenda ----------
   const modesShown = MODE_ORDER.filter((mode: Mode) => lines.features.some((f) => f.properties?.mode === mode))
@@ -582,7 +632,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
           terrain={terrain} onTerrain={(t) => update({ terrain: t })}
           color={color} onColor={(c) => update({ color: c })}
           layers={layers} onLayers={(l) => update({ layers: l as Layers })}
-          hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched > 0 || layers.unmatched}
+          hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched > 0 || layers.unmatched} hasMaps={mapsItems.length > 0}
         />
         {timeline && timeline.max > timeline.min && (
           <div className="timeline">
@@ -618,6 +668,14 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
             {ach.data.regions.gemeenten.size} gemeenten, {ach.data.regions.admin1.size} regio's in het buitenland, {ach.data.regions.countries.size} landen</span>
         )}
         {layers.tiles && ach.data && <span><span className="swatch round" style={{ borderRadius: 2, background: darkBase ? '#efefef' : '#191919', opacity: 0.3 }} />{fmt0(ach.data.tiles.tiles.size)} tegels · grootste vierkant {ach.data.tiles.maxSquare.size}×{ach.data.tiles.maxSquare.size}</span>}
+        {layers.maps && mapsItems.length > 0 && (
+          <span>
+            <span className="swatch round" style={{ background: darkBase ? '#338ced' : '#257de0' }} />gezocht
+            <span className="swatch round" style={{ background: darkBase ? '#e76624' : '#f47230', marginLeft: 8 }} />route opgevraagd
+            <span className="swatch round" style={{ background: darkBase ? '#00a888' : '#00b894', marginLeft: 8 }} />plek bekeken
+            <span className="swatch round" style={{ background: '#f2a600', opacity: 0.5, marginLeft: 8 }} />waar je rondkeek
+          </span>
+        )}
         {layers.fog && ach.data && <span>🌫️ Kraskaart: alles wat nog donker is, moet je nog ontdekken</span>}
       </div>
       {routes && layers.routes && withoutLine > 0 && (

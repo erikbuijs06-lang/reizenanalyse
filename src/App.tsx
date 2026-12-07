@@ -17,21 +17,24 @@ import { RecordsTable, TripsTable } from './components/Tables'
 const MapView = lazy(() => import('./components/MapView'))
 const AchievementsView = lazy(() => import('./components/AchievementsView'))
 const OvView = lazy(() => import('./components/OvView'))
+const MapsHistoryView = lazy(() => import('./components/MapsHistoryView'))
 
 export default function App() {
   const [trips, setTrips] = useState<Trip[] | null>(null)
   const [filters, setFilters] = useState<Filters>({ year: null, modes: new Set(MODE_ORDER), includeVirtual: true })
   const dark = useDarkMode()
-  const [view, setView] = useState<'stats' | 'map' | 'ov' | 'achievements'>('stats')
+  const [view, setView] = useState<'stats' | 'map' | 'ov' | 'maps' | 'achievements'>('stats')
   /** Telt op bij elke import, zodat de kaart weet dat hij routes opnieuw moet laden. */
   const [dataVersion, setDataVersion] = useState(0)
   /** Telt op als er nieuwe wegen zijn gevonden, zodat de kaart ze laat zien. */
   const [roadsVersion, setRoadsVersion] = useState(0)
 
   const [photoCount, setPhotoCount] = useState(0)
+  const [mapsCount, setMapsCount] = useState(0)
   useEffect(() => {
     db.trips.toArray().then(setTrips)
     db.photos.count().then(setPhotoCount)
+    db.maps.count().then(setMapsCount)
     // Oudere NS-imports: afstanden eenmalig over het echte spoor herberekenen.
     import('./lib/ovUpgrade').then(({ upgradeNsDistances }) => upgradeNsDistances()).then(async (n) => {
       if (n) { setTrips(await db.trips.toArray()); setDataVersion((v) => v + 1) }
@@ -65,13 +68,15 @@ export default function App() {
   async function handleChanged() {
     setTrips(await db.trips.toArray())
     setPhotoCount(await db.photos.count())
+    setMapsCount(await db.maps.count())
     setDataVersion((v) => v + 1)
   }
 
   async function handleClear() {
-    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads], async () => {
-      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear()])
+    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps], async () => {
+      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear()])
     })
+    setMapsCount(0)
     setTrips([])
     setPhotoCount(0)
     setDataVersion((v) => v + 1)
@@ -110,15 +115,16 @@ export default function App() {
         )}
       </header>
 
-      <ImportPanel hasData={all.length > 0 || photoCount > 0} onImport={handleImport} onChanged={handleChanged} onClear={handleClear} />
-      <BackupReminder hasData={all.length > 0 || photoCount > 0} dataVersion={dataVersion} />
+      <ImportPanel hasData={all.length > 0 || photoCount > 0 || mapsCount > 0} onImport={handleImport} onChanged={handleChanged} onClear={handleClear} />
+      <BackupReminder hasData={all.length > 0 || photoCount > 0 || mapsCount > 0} dataVersion={dataVersion} />
 
-      {(all.length > 0 || photoCount > 0) && (
+      {(all.length > 0 || photoCount > 0 || mapsCount > 0) && (
         <>
           <nav className="tabs" role="tablist">
             <button role="tab" aria-selected={view === 'stats'} onClick={() => setView('stats')}>📊 Statistieken</button>
             <button role="tab" aria-selected={view === 'map'} onClick={() => setView('map')}>🗺️ Kaart</button>
             {hasOv && <button role="tab" aria-selected={view === 'ov'} onClick={() => setView('ov')}>🚆 OV</button>}
+            {mapsCount > 0 && <button role="tab" aria-selected={view === 'maps'} onClick={() => setView('maps')}>🔎 Maps</button>}
             <button role="tab" aria-selected={view === 'achievements'} onClick={() => setView('achievements')}>🏆 Achievements</button>
           </nav>
 
@@ -127,13 +133,13 @@ export default function App() {
               <option value="">Alle jaren</option>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
-            {view !== 'ov' && presentModes.map((m) => (
+            {view !== 'ov' && view !== 'maps' && presentModes.map((m) => (
               <button key={m} className="chip" aria-pressed={filters.modes.has(m)} onClick={() => toggleMode(m)}>
                 <span className="dot" style={{ background: MODES[m].color[dark ? 'dark' : 'light'] }} />
                 {MODES[m].label}
               </button>
             ))}
-            {hasVirtual && view !== 'ov' && (
+            {hasVirtual && view !== 'ov' && view !== 'maps' && (
               <label className="chip">
                 <input type="checkbox" checked={filters.includeVirtual} onChange={(e) => setFilters({ ...filters, includeVirtual: e.target.checked })} />
                 Virtuele ritten
@@ -141,7 +147,11 @@ export default function App() {
             )}
           </div>}
 
-          {view === 'ov' ? (
+          {view === 'maps' ? (
+            <Suspense fallback={<p className="card muted">Laden…</p>}>
+              <MapsHistoryView year={filters.year} allTrips={all} dark={dark} dataVersion={dataVersion} />
+            </Suspense>
+          ) : view === 'ov' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
               <OvView trips={filters.year === null ? all : all.filter((t) => new Date(t.start).getFullYear() === filters.year)} dark={dark} />
             </Suspense>

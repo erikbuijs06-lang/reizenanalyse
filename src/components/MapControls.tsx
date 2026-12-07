@@ -7,6 +7,8 @@ export interface Layers {
   heat: boolean; regions: boolean; tiles: boolean; fog: boolean
   /** Ritten waarvoor geen weg gevonden is (rechte lijnen) */
   unmatched: boolean
+  /** Google Maps-geschiedenis: zoekopdrachten, opgevraagde routes, bekeken plekken */
+  maps: boolean
 }
 
 interface Props {
@@ -15,7 +17,7 @@ interface Props {
   terrain: boolean; onTerrain: (t: boolean) => void
   color: ColorMode; onColor: (c: ColorMode) => void
   layers: Layers; onLayers: (l: Partial<Layers>) => void
-  hasStations: boolean; hasPhotos: boolean; hasPlaces: boolean; hasUnmatched: boolean
+  hasStations: boolean; hasPhotos: boolean; hasPlaces: boolean; hasUnmatched: boolean; hasMaps: boolean
 }
 
 const LAYER_INFO: [keyof Layers, string, string][] = [
@@ -25,6 +27,7 @@ const LAYER_INFO: [keyof Layers, string, string][] = [
   ['places', 'Plekken', 'Waar je verbleef'],
   ['stations', 'Stations', 'Waar je in- en uitcheckte'],
   ['heat', 'Hittekaart', 'Waar je de meeste tijd doorbracht'],
+  ['maps', 'Maps-geschiedenis', 'Waar je zocht, routes opvroeg en op de kaart rondkeek (Google Maps)'],
   ['regions', 'Gebieden', 'Bezochte gemeenten, regio’s en landen'],
   ['tiles', 'Tegels', 'Ontdekte vakjes op eigen kracht'],
   ['fog', 'Kraskaart', 'De wereld is donker waar je nog niet was'],
@@ -33,7 +36,7 @@ const LAYER_INFO: [keyof Layers, string, string][] = [
 /** Bedieningspaneel dat over de kaart zweeft. */
 export function MapControls(p: Props) {
   const [open, setOpen] = useState(true)
-  const available = (k: keyof Layers) => (k === 'stations' ? p.hasStations : k === 'photos' ? p.hasPhotos : k === 'places' || k === 'heat' ? p.hasPlaces : k === 'unmatched' ? p.hasUnmatched : true)
+  const available = (k: keyof Layers) => (k === 'stations' ? p.hasStations : k === 'photos' ? p.hasPhotos : k === 'places' || k === 'heat' ? p.hasPlaces : k === 'unmatched' ? p.hasUnmatched : k === 'maps' ? p.hasMaps : true)
   return (
     <div className={`map-panel ${open ? 'open' : ''}`}>
       <button className="map-panel-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>

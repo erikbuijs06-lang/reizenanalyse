@@ -164,7 +164,7 @@ export function YearComparison({ trips, dark }: { trips: Trip[]; dark: boolean }
   )
 }
 
-export function WeekHeatmap({ trips, dark }: { trips: Trip[]; dark: boolean }) {
+export function WeekHeatmap({ trips, dark, title = 'Wanneer ben je onderweg?', subtitle = 'starttijden per weekdag en uur' }: { trips: Trip[]; dark: boolean; title?: string; subtitle?: string }) {
   const option = useMemo<EChartsOption>(() => {
     const { c, common, tooltip, axis } = base(dark)
     const grid = weekdayHour(trips)
@@ -196,7 +196,7 @@ export function WeekHeatmap({ trips, dark }: { trips: Trip[]; dark: boolean }) {
   }, [trips, dark])
   return (
     <section className="card">
-      <div className="card-head"><h2>Wanneer ben je onderweg? <span className="muted small">starttijden per weekdag en uur</span></h2></div>
+      <div className="card-head"><h2>{title} <span className="muted small">{subtitle}</span></h2></div>
       <EChart option={option} height={300} label="Heatmap van starttijden per weekdag en uur" />
     </section>
   )

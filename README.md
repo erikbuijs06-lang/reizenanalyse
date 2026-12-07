@@ -12,6 +12,10 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
 - **Komoot en andere routebestanden** (GPX, TCX, FIT; los of in een zip): elk gelopen of gefietst bestand wordt een
   tocht met afstand, duur en hoogtemeters; geplande routes (zonder tijden) worden overgeslagen; tochten die ook in
   Strava staan, tellen één keer
+- **Google Maps-geschiedenis** (Takeout „Mijn activiteit” → Maps, JSON) en **gelabelde plaatsen**:
+  - tabblad **🔎 Maps**: zoekopdrachten, opgevraagde routes (met vervoer), bekeken plekken, gebruik per maand en per uur
+  - "gepland en gedaan": ging je naar de bestemmingen waarvoor je een route opvroeg?
+  - kaartlaag "Maps-geschiedenis"; je gelabelde "Thuis" telt als thuis (bijv. voor Verst van huis)
 - **NS / OV-chipkaart** (reishistorie als CSV, van Mijn NS of ov-chipkaart.nl):
   - treinreizen met exacte stations, getekend over het echte spoor, met kilometers over het spoor; bus/tram/metro apart
   - pagina **🚆 OV**: reiskosten per maand, prijs per km, vaste trajecten, stations, spits/dal, 1e klas,
@@ -95,6 +99,13 @@ Zet het JSON-bestand op je computer en sleep het in de app. Een nieuwe export ve
 
 Je kunt meerdere bestanden (bijv. per jaar) tegelijk in de app slepen. Dubbele reizen worden overgeslagen.
 
+## Je Google Maps-geschiedenis exporteren
+
+1. takeout.google.com → *Deselecteer alles* → vink **Mijn activiteit** aan.
+2. *Alle activiteitsgegevens inbegrepen* → alleen **Maps**. *Meerdere indelingen* → Activiteitsrecords: **JSON**.
+3. Optioneel ook **Maps** (voor je gelabelde plaatsen, zoals thuis en werk).
+4. Sleep de zip(s) in de app.
+
 ## Je Google Foto's exporteren
 
 1. Ga naar https://takeout.google.com en klik op *Deselecteer alles*.
@@ -116,6 +127,8 @@ src/
   importers/photos.ts   Google Foto's (Takeout) en EXIF uit losse foto's
   importers/ns.ts       NS- en OV-chipkaartexport (CSV), stations herkennen
   importers/tracks.ts   Komoot en andere routebestanden (GPX/TCX/FIT)
+  importers/mapsActivity.ts  Google Maps-geschiedenis en gelabelde plaatsen
+  mapsHistory.ts        Berekeningen voor het tabblad 🔎 Maps
   ov.ts                 Berekeningen voor de OV-pagina
   importers/files.ts    Bestanden uit (grote) zips en mappen lezen
   lib/backup.ts         Back-up maken en terugzetten

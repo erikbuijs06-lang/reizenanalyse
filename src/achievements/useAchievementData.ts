@@ -39,7 +39,7 @@ function compute(trips: Trip[], key: string): Promise<AchievementData> {
       regionsData,
       regions: summarizeRegions(points, regionsData),
       tiles: computeTiles(trips, routes),
-      extremes: extremes(points, visits),
+      extremes: extremes(points, visits, await db.maps.where('kind').equals('label').toArray()),
       points,
     }
   })()

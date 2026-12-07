@@ -121,3 +121,22 @@ export interface RoadRoute {
   /** Welke poging lukte: 'tussenpunten', 'begin-eind' of 'ander profiel'. */
   method?: string
 }
+
+/** Eén actie uit je Google Maps-geschiedenis ("Mijn activiteit"), of een gelabelde plaats. */
+export interface MapsItem {
+  id: string
+  kind: 'search' | 'route' | 'place' | 'area' | 'use' | 'explore' | 'mymaps' | 'report' | 'label' | 'other'
+  /** Tijdstip (ms); 0 voor gelabelde plaatsen */
+  time: number
+  /** Zoekterm, bestemming, plaatsnaam of label */
+  text: string
+  /** Bij routes: vertrekpunt (leeg = je locatie op dat moment) */
+  from?: string
+  /** Bij routes: gekozen vervoer, als dat bekend is */
+  mode?: 'car' | 'cycling' | 'walking' | 'transit'
+  lat?: number
+  lng?: number
+  /** Ligt lat/lng precies op de plek (true) of is het het midden van het kaartbeeld (false)? */
+  exact?: boolean
+  address?: string
+}

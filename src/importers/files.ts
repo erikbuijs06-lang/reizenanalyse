@@ -66,11 +66,13 @@ export async function filesFromDrop(items: DataTransferItemList): Promise<File[]
   return out
 }
 
-export type ZipKind = 'strava' | 'takeout' | 'tracks' | 'unknown'
+export type ZipKind = 'strava' | 'takeout' | 'tracks' | 'maps' | 'unknown'
 
 /** Kijkt in de inhoudsopgave van een zip wat voor export het is. */
 export function zipKind(files: SourceFile[]): ZipKind {
   if (files.some((f) => /(^|\/)activities\.csv$/i.test(f.path))) return 'strava'
+  // Alleen Google Maps-gegevens (Mijn activiteit → Maps, gelabelde plaatsen), geen foto's
+  if (files.some((f) => isMapsFile(f.path)) && !files.some((f) => /\.(jpe?g|png|heic|mp4|mov)$/i.test(f.path))) return 'maps'
   if (files.some((f) => /\.json$/i.test(f.path) && /^Takeout\//i.test(f.path)) || files.some((f) => /supplemental-metadata/i.test(f.path))) return 'takeout'
   // Zip met routebestanden (bijv. een Komoot-export, of tochten van Garmin/Wahoo)
   if (files.some((f) => isTrackFile(f.path))) return 'tracks'
@@ -79,3 +81,8 @@ export function zipKind(files: SourceFile[]): ZipKind {
 
 /** GPX-, TCX- of FIT-bestand (eventueel gezipt). */
 export const isTrackFile = (path: string) => /\.(gpx|tcx|fit)(\.gz)?$/i.test(path)
+
+/** Google Maps-geschiedenis ("Mijn activiteit" → Maps) of gelabelde plaatsen in een Takeout-export. */
+export const isMapsActivityFile = (path: string) => /(Mijn activiteit|My Activity)\/Maps\/[^/]*\.json$/i.test(path)
+export const isLabeledPlacesFile = (path: string) => /(gelabelde plaatsen|labell?ed places)[^/]*\.json$/i.test(path)
+export const isMapsFile = (path: string) => isMapsActivityFile(path) || isLabeledPlacesFile(path)

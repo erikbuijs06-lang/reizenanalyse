@@ -90,7 +90,7 @@ export interface Extremes {
   farthest?: SeenPoint & { km: number }
 }
 
-export function extremes(points: SeenPoint[], visits: Visit[]): Extremes {
+export function extremes(points: SeenPoint[], visits: Visit[], labels: { text: string; lat?: number; lng?: number }[] = []): Extremes {
   const e: Extremes = {}
   for (const p of points) {
     if (!e.north || p.lat > e.north.lat) e.north = p
@@ -98,9 +98,10 @@ export function extremes(points: SeenPoint[], visits: Visit[]): Extremes {
     if (!e.east || p.lng > e.east.lng) e.east = p
     if (!e.west || p.lng < e.west.lng) e.west = p
   }
-  // Thuis: de plek die Google als thuis herkent, anders waar je de meeste tijd was.
+  // Thuis: je gelabelde plaats "Thuis" (Google Maps), anders wat Google als thuis herkent, anders waar je de meeste tijd was.
   const places = aggregatePlaces(visits).sort((a, b) => b.hours - a.hours)
-  const home = places.find((p) => p.type && /HOME/.test(p.type)) ?? places[0]
+  const label = labels.find((l) => /^(thuis|home|huis)$/i.test(l.text.trim()) && l.lat != null)
+  const home = label ? { lat: label.lat!, lng: label.lng! } : places.find((p) => p.type && /HOME/.test(p.type)) ?? places[0]
   if (home) {
     e.home = { lat: home.lat, lng: home.lng }
     for (const p of points) {

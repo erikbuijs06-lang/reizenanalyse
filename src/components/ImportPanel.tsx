@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { importStravaFile, importStravaSources } from '../importers/strava'
 import { importGoogleFile } from '../importers/google'
-import { filesFromDrop, fromFile, isTrackFile, listZip, zipKind, type SourceFile } from '../importers/files'
+import { filesFromDrop, fromFile, isLabeledPlacesFile, isMapsActivityFile, isTrackFile, listZip, zipKind, type SourceFile } from '../importers/files'
 import { demoData } from '../demo'
 import { db } from '../db'
 import type { Route, Trip, Visit } from '../types'
@@ -53,6 +53,10 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
           setStatus({ kind: 'busy', text: `${file.name} openen…` })
           const entries = await listZip(file)
           const kind = zipKind(entries)
+          // Google Maps-gegevens kunnen in elke Takeout-zip zitten (ook samen met foto's)
+          const mapsFiles = entries.filter((e) => isMapsActivityFile(e.path) || isLabeledPlacesFile(e.path))
+          for (const mf of mapsFiles) messages.push(await importMapsJson(JSON.parse(await mf.text()), mf.path))
+          if (kind === 'maps') continue
           if (kind === 'strava') {
             const { trips, routes, skipped } = await importStravaSources(entries, (d, t) => setStatus({ kind: 'busy', text: `Strava-routes inlezen… ${d} van ${t}` }))
             await onImport({ trips, routes })
@@ -94,6 +98,11 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
           }
         } else if (name.endsWith('.json') && !(file as File & { webkitRelativePath?: string }).webkitRelativePath) {
           setStatus({ kind: 'busy', text: `${file.name} inlezen…` })
+          // Google Maps-geschiedenis of gelabelde plaatsen? Anders: Google Tijdlijn
+          const { looksLikeMapsActivity, looksLikeLabeledPlaces } = await import('../importers/mapsActivity')
+          let data: unknown
+          try { data = JSON.parse(await file.text()) } catch { throw new Error(`${file.name} is geen geldig JSON-bestand.`) }
+          if (looksLikeMapsActivity(data) || looksLikeLabeledPlaces(data)) { messages.push(await importMapsJson(data, file.name)); continue }
           const { trips, visits, routes, skipped, format } = await importGoogleFile(file)
           await onImport({ trips, visits, routes }, 'google')
           messages.push(`Google Tijdlijn (${format === 'android' ? 'Android' : 'iPhone'}): ${fmt0(trips.length)} verplaatsingen en ${fmt0(visits.length)} bezoeken${skipped ? ` (${skipped} overgeslagen)` : ''}.`)
@@ -134,6 +143,24 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
       } else setStatus(null)
     } catch (e) {
       setStatus({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
+    }
+
+    /** Google Maps-geschiedenis ("Mijn activiteit") of gelabelde plaatsen opslaan. */
+    async function importMapsJson(data: unknown, label: string): Promise<string> {
+      const { looksLikeLabeledPlaces, parseLabeledPlaces, parseMapsActivity } = await import('../importers/mapsActivity')
+      if (looksLikeLabeledPlaces(data)) {
+        const items = parseLabeledPlaces(data)
+        await db.maps.where('kind').equals('label').delete()
+        await db.maps.bulkPut(items)
+        await onChanged()
+        return `${fmt0(items.length)} gelabelde plaatsen geïmporteerd (bijv. thuis en werk).`
+      }
+      setStatus({ kind: 'busy', text: `${label}: Google Maps-geschiedenis inlezen…` })
+      const items = parseMapsActivity(data)
+      await db.maps.bulkPut(items)
+      await onChanged()
+      const count = (k: string) => items.filter((i) => i.kind === k).length
+      return `Google Maps-geschiedenis: ${fmt0(count('search'))} zoekopdrachten, ${fmt0(count('route'))} opgevraagde routes en ${fmt0(count('place'))} bekeken plekken geïmporteerd (zie het tabblad 🔎 Maps).`
     }
 
     async function importPhotos(sources: SourceFile[]): Promise<string> {
@@ -177,7 +204,7 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
       >
         <p><strong>Sleep je bestanden of mappen hierheen</strong></p>
         <p className="muted small">
-          Strava-export (<code>.zip</code>) · Komoot of andere routebestanden (<code>.gpx</code>, <code>.fit</code>, <code>.tcx</code>, los of in een zip) · NS / OV-chipkaart (<code>.csv</code>) · Google Tijdlijn (<code>.json</code>) · Google Foto's (Takeout-<code>.zip</code>'s, alle delen tegelijk) · een map met foto's · een back-up (<code>.json.gz</code>)
+          Strava-export (<code>.zip</code>) · Komoot of andere routebestanden (<code>.gpx</code>, <code>.fit</code>, <code>.tcx</code>, los of in een zip) · NS / OV-chipkaart (<code>.csv</code>) · Google Tijdlijn (<code>.json</code>) · Google Maps-geschiedenis (Takeout „Mijn activiteit” → Maps) · Google Foto's (Takeout-<code>.zip</code>'s, alle delen tegelijk) · een map met foto's · een back-up (<code>.json.gz</code>)
         </p>
         <div className="import-actions center">
           <label className={`button ${busy ? 'disabled' : ''}`}>
