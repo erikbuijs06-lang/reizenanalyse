@@ -24,6 +24,7 @@ import { MapControls, type ColorMode, type Layers } from './MapControls'
 import { DrawPanel, type DrawState } from './DrawPanel'
 import { TripEditor } from './TripEditor'
 import { createRoot } from 'react-dom/client'
+import { flightArcs } from '../map/arcs'
 import { clearReplay, startReplay, type ReplayLeg, type ReplayStats } from '../map/replay'
 import { deleteManualTrip, lineLengthM, saveManualTrip, segment } from '../lib/manualRoutes'
 import { ROAD_VERSION, hasConsent, longestSegmentM, PROFILES, setConsent } from '../lib/roads'
@@ -49,9 +50,9 @@ const empty: FeatureCollection = { type: 'FeatureCollection', features: [] }
 
 /** Instellingen van de kaart onthouden tussen bezoeken. */
 const SETTINGS_KEY = 'mijn-reizen:kaart'
-interface Settings { basemap: Basemap; globe: boolean; terrain: boolean; color: ColorMode; layers: Layers }
+interface Settings { basemap: Basemap; globe: boolean; terrain: boolean; arcs: boolean; color: ColorMode; layers: Layers }
 const DEFAULT_SETTINGS: Settings = {
-  basemap: 'auto', globe: false, terrain: false, color: 'mode',
+  basemap: 'auto', globe: false, terrain: false, arcs: true, color: 'mode',
   layers: { routes: true, places: true, photos: true, stations: true, heat: false, regions: false, tiles: false, fog: false, unmatched: false, maps: false },
 }
 function loadSettings(): Settings {
@@ -69,7 +70,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [settings, setSettings] = useState<Settings>(loadSettings)
-  const { layers, color, globe, terrain } = settings
+  const { layers, color, globe, terrain, arcs } = settings
   const update = (s: Partial<Settings>) => setSettings((cur) => {
     const next = { ...cur, ...s, layers: { ...cur.layers, ...s.layers } }
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(next))
@@ -357,6 +358,9 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     return { type: 'FeatureCollection', features }
   }, [ach.data])
 
+  const flights = useMemo(() => lines.features.filter((f) => f.properties?.mode === 'flight'), [lines])
+  const arcShapes = useMemo<FeatureCollection>(() => (arcs && flights.length ? flightArcs(flights) : empty), [arcs, flights])
+
   const fog = useMemo<FeatureCollection>(() => (ach.data ? { type: 'FeatureCollection', features: [fogPolygon(ach.data.points)] } : empty), [ach.data])
 
   // ---------- refs voor event-handlers (die worden maar één keer per stijl gezet) ----------
@@ -460,7 +464,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       m.addSource(id, { type: 'geojson', data: empty, ...opts })
     // Grenzen mogen op lage zoom wat grover (minder punten = sneller tekenen); ingezoomd blijven ze precies
     for (const id of ['region-countries', 'region-admin1', 'region-gem']) add(id, { tolerance: 0.8 })
-    for (const id of ['tiles', 'fog', 'places', 'stations', 'maps-points', 'maps-areas']) add(id)
+    for (const id of ['arcs', 'tiles', 'fog', 'places', 'stations', 'maps-points', 'maps-areas']) add(id)
     add('routes', { promoteId: 'id', tolerance: 0.5 })
     add('photos', { cluster: true, clusterRadius: 48, clusterMaxZoom: 16, clusterProperties: { newest: ['max', ['get', 'i']] } })
 
@@ -493,6 +497,10 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       paint: { 'line-color': darkBase ? '#ffb347' : '#e8590c', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 3, 12, 8], 'line-blur': 4, 'line-opacity': 0.08 } })
     m.addLayer({ id: 'routes-solid', type: 'line', source: 'routes', filter: ['!', ['get', 'dashed']], layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': ['get', 'color'], 'line-width': width, 'line-opacity': 0.8 } })
+    // Vluchten als 3D-bogen
+    m.addLayer({ id: 'arcs', type: 'fill-extrusion', source: 'arcs', paint: {
+      'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-opacity': 0.85,
+    } })
     m.addLayer({ id: 'routes-dashed', type: 'line', source: 'routes', filter: ['get', 'dashed'], layout: { 'line-cap': 'round' },
       paint: { 'line-color': ['get', 'color'], 'line-width': width, 'line-dasharray': [2, 2], 'line-opacity': 0.65 } })
     // Plekken en stations
@@ -571,7 +579,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         p.on('close', () => setTimeout(() => root.unmount()))
       })
     }
-    for (const l of ['routes-solid', 'routes-dashed']) m.on('click', l, (e) => { if (!onTopOf(e, ['places', 'stations'])) showTrip(e) })
+    for (const l of ['routes-solid', 'routes-dashed', 'arcs']) m.on('click', l, (e) => { if (!onTopOf(e, ['places', 'stations'])) showTrip(e) })
 
     // Route oplichten onder de muis
     let hovered: string | number | undefined
@@ -698,6 +706,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       ;(m.getSource(id) as GeoJSONSource).setData(data)
     }
     set('routes', lines)
+    set('arcs', arcShapes)
     set('places', placePoints)
     set('stations', stationPoints)
     set('maps-points', mapsPoints)
@@ -720,6 +729,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     vis('routes-glow', layers.routes && glow)
     vis('routes-solid', layers.routes)
     vis('routes-dashed', layers.routes)
+    vis('arcs', layers.routes && arcs)
     vis('places', layers.places)
     vis('stations', layers.stations)
     vis('heat', layers.heat)
@@ -740,8 +750,12 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     const combine = (base: ExpressionSpecification | null) => (timeFilter && base ? ['all', base, timeFilter] : timeFilter ?? base) as ExpressionSpecification | null
     const filter = (l: string, f: ExpressionSpecification | null) => m.getLayer(l) && m.setFilter(l, f)
     filter('routes-glow', combine(null))
-    filter('routes-solid', combine(['!', ['get', 'dashed']]))
-    filter('routes-dashed', combine(['get', 'dashed']))
+    // Met 3D-bogen aan de platte vluchtlijn niet ook nog tekenen
+    const noFlat = arcs && flights.length ? ['!=', ['get', 'mode'], 'flight'] as ExpressionSpecification : null
+    const both = (x: ExpressionSpecification) => (noFlat ? ['all', x, noFlat] : x) as ExpressionSpecification
+    filter('routes-solid', combine(both(['!', ['get', 'dashed']])))
+    filter('routes-dashed', combine(both(['get', 'dashed'])))
+    filter('arcs', combine(null))
 
     // De eerste keer inzoomen op waar je meestal bent (zonder vluchten, die trekken het beeld te ver).
     if (!fitted.current && (lines.features.length || placePoints.features.length || photoPoints.features.length)) {
@@ -759,7 +773,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         fitted.current = true
       }
     }
-  }, [lines, placePoints, photoPoints, stationPoints, mapsPoints, mapsAreas, regionShapes, tileShapes, fog, layers, color, years, timeEnd, styleReady, darkBase])
+  }, [lines, arcShapes, arcs, flights, placePoints, photoPoints, stationPoints, mapsPoints, mapsAreas, regionShapes, tileShapes, fog, layers, color, years, timeEnd, styleReady, darkBase])
 
   // Voorbeeld van de rit die je intekent
   useEffect(() => {
@@ -783,6 +797,11 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
           basemap={settings.basemap} onBasemap={(b) => update({ basemap: b })}
           globe={globe} onGlobe={(g) => update({ globe: g })}
           terrain={terrain} onTerrain={(t) => update({ terrain: t })}
+          arcs={arcs} hasFlights={flights.length > 0} onArcs={(a) => {
+            update({ arcs: a })
+            // Bogen zie je pas goed als de kaart gekanteld is
+            if (a && map.current && map.current.getPitch() < 20) map.current.easeTo({ pitch: 50, duration: 800 })
+          }}
           color={color} onColor={(c) => update({ color: c })}
           layers={layers} onLayers={(l) => update({ layers: l as Layers })}
           hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched > 0 || layers.unmatched} hasMaps={mapsItems.length > 0}

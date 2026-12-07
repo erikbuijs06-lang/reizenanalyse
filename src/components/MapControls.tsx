@@ -15,6 +15,7 @@ interface Props {
   basemap: Basemap; onBasemap: (b: Basemap) => void
   globe: boolean; onGlobe: (g: boolean) => void
   terrain: boolean; onTerrain: (t: boolean) => void
+  arcs: boolean; onArcs: (a: boolean) => void; hasFlights: boolean
   color: ColorMode; onColor: (c: ColorMode) => void
   layers: Layers; onLayers: (l: Partial<Layers>) => void
   hasStations: boolean; hasPhotos: boolean; hasPlaces: boolean; hasUnmatched: boolean; hasMaps: boolean
@@ -57,6 +58,7 @@ export function MapControls(p: Props) {
             <div className="map-chips">
               <button aria-pressed={p.globe} onClick={() => p.onGlobe(!p.globe)} title="Toon de aarde als bol (mooi voor vluchten)">🌍 Globe</button>
               <button aria-pressed={p.terrain} onClick={() => p.onTerrain(!p.terrain)} title="Bergen en dalen in 3D (sleep met rechtermuisknop om te kantelen)">⛰️ 3D-terrein</button>
+              {p.hasFlights && <button aria-pressed={p.arcs} onClick={() => p.onArcs(!p.arcs)} title="Vluchten als bogen door de lucht (kantel de kaart om ze goed te zien)">✈️ 3D-bogen</button>}
             </div>
           </div>
           <div className="map-panel-group">
