@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { importStravaFile, importStravaSources } from '../importers/strava'
 import { importGoogleFile } from '../importers/google'
-import { filesFromDrop, fromFile, listZip, zipKind, type SourceFile } from '../importers/files'
+import { filesFromDrop, fromFile, isTrackFile, listZip, zipKind, type SourceFile } from '../importers/files'
 import { demoData } from '../demo'
 import { db } from '../db'
 import type { Route, Trip, Visit } from '../types'
@@ -38,6 +38,8 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
     if (!files.length) return
     const messages: string[] = []
     const photoSources: SourceFile[] = []
+    const trackSources: SourceFile[] = []
+    const unknownZips: { name: string; entries: SourceFile[] }[] = []
     try {
       for (const file of files) {
         const name = file.name.toLowerCase()
@@ -55,8 +57,12 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
             const { trips, routes, skipped } = await importStravaSources(entries, (d, t) => setStatus({ kind: 'busy', text: `Strava-routes inlezen… ${d} van ${t}` }))
             await onImport({ trips, routes })
             messages.push(`${fmt0(trips.length)} Strava-activiteiten en ${fmt0(routes.length)} routes geïmporteerd${skipped ? ` (${skipped} overgeslagen)` : ''}.`)
+          } else if (kind === 'tracks') {
+            // Zip met routebestanden (Komoot-export, Garmin, …)
+            trackSources.push(...entries)
           } else {
             // Google Takeout (of een zip met foto's): verzamelen, want foto en JSON kunnen in verschillende zips zitten.
+            if (kind === 'unknown') unknownZips.push({ name: file.name, entries })
             photoSources.push(...entries)
           }
         } else if (name.endsWith('.csv')) {
@@ -91,12 +97,36 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
           const { trips, visits, routes, skipped, format } = await importGoogleFile(file)
           await onImport({ trips, visits, routes }, 'google')
           messages.push(`Google Tijdlijn (${format === 'android' ? 'Android' : 'iPhone'}): ${fmt0(trips.length)} verplaatsingen en ${fmt0(visits.length)} bezoeken${skipped ? ` (${skipped} overgeslagen)` : ''}.`)
+        } else if (isTrackFile(name)) {
+          trackSources.push(fromFile(file))
         } else {
           photoSources.push(fromFile(file))
         }
       }
 
-      if (photoSources.length) messages.push(await importPhotos(photoSources))
+      if (trackSources.length) {
+        const { importTrackFiles } = await import('../importers/tracks')
+        setStatus({ kind: 'busy', text: 'Routebestanden inlezen…' })
+        const r = await importTrackFiles(trackSources, (d, t) => setStatus({ kind: 'busy', text: `Routebestanden inlezen… ${d} van ${t}` }))
+        if (r.trips.length) await onImport({ trips: r.trips, routes: r.routes })
+        const label = r.komoot === r.trips.length && r.komoot ? 'Komoot-tochten' : 'tochten uit routebestanden'
+        messages.push(`${fmt0(r.trips.length)} ${label} geïmporteerd` +
+          `${r.planned ? `, ${fmt0(r.planned)} geplande routes overgeslagen (zonder tijden, dus niet echt gelopen of gefietst)` : ''}` +
+          `${r.failed ? `, ${fmt0(r.failed)} bestanden niet leesbaar` : ''}. Tochten die ook in Strava staan, worden maar één keer geteld.`)
+      }
+
+      if (photoSources.length) {
+        const photoMsg = await importPhotos(photoSources)
+        // Niets gevonden in een onbekende zip: laten zien wat erin zit, zodat de import kan worden aangepast
+        if (/^Geen foto's/.test(photoMsg) && unknownZips.length) {
+          for (const z of unknownZips) {
+            const ext = new Map<string, number>()
+            for (const e of z.entries) { const x = (e.path.match(/\.([a-z0-9]+)$/i)?.[1] ?? '(geen)').toLowerCase(); ext.set(x, (ext.get(x) ?? 0) + 1) }
+            const kinds = [...ext].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([x, n]) => `.${x} (${n})`).join(', ')
+            messages.push(`Ik herken "${z.name}" (nog) niet. Er zitten ${z.entries.length} bestanden in: ${kinds}. Voorbeeld: ${z.entries.slice(0, 3).map((e) => e.path).join(' · ')}. Stuur deze melding naar Claude, dan pas ik de import aan.`)
+          }
+        } else messages.push(photoMsg)
+      }
       if (messages.length) {
         markImported()
         await requestPersistentStorage()
@@ -147,12 +177,12 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
       >
         <p><strong>Sleep je bestanden of mappen hierheen</strong></p>
         <p className="muted small">
-          Strava-export (<code>.zip</code>) · NS / OV-chipkaart (<code>.csv</code>) · Google Tijdlijn (<code>.json</code>) · Google Foto's (Takeout-<code>.zip</code>'s, alle delen tegelijk) · een map met foto's · een back-up (<code>.json.gz</code>)
+          Strava-export (<code>.zip</code>) · Komoot of andere routebestanden (<code>.gpx</code>, <code>.fit</code>, <code>.tcx</code>, los of in een zip) · NS / OV-chipkaart (<code>.csv</code>) · Google Tijdlijn (<code>.json</code>) · Google Foto's (Takeout-<code>.zip</code>'s, alle delen tegelijk) · een map met foto's · een back-up (<code>.json.gz</code>)
         </p>
         <div className="import-actions center">
           <label className={`button ${busy ? 'disabled' : ''}`}>
             Bestanden kiezen
-            <input type="file" multiple hidden disabled={busy} accept=".zip,.csv,.json,.gz,image/*,video/*"
+            <input type="file" multiple hidden disabled={busy} accept=".zip,.csv,.json,.gz,.gpx,.tcx,.fit,image/*,video/*"
               onChange={(e) => { handleFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
           </label>
           <label className={`button ${busy ? 'disabled' : ''}`}>

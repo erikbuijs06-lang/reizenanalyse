@@ -66,11 +66,16 @@ export async function filesFromDrop(items: DataTransferItemList): Promise<File[]
   return out
 }
 
-export type ZipKind = 'strava' | 'takeout' | 'unknown'
+export type ZipKind = 'strava' | 'takeout' | 'tracks' | 'unknown'
 
 /** Kijkt in de inhoudsopgave van een zip wat voor export het is. */
 export function zipKind(files: SourceFile[]): ZipKind {
   if (files.some((f) => /(^|\/)activities\.csv$/i.test(f.path))) return 'strava'
   if (files.some((f) => /\.json$/i.test(f.path) && /^Takeout\//i.test(f.path)) || files.some((f) => /supplemental-metadata/i.test(f.path))) return 'takeout'
+  // Zip met routebestanden (bijv. een Komoot-export, of tochten van Garmin/Wahoo)
+  if (files.some((f) => isTrackFile(f.path))) return 'tracks'
   return 'unknown'
 }
+
+/** GPX-, TCX- of FIT-bestand (eventueel gezipt). */
+export const isTrackFile = (path: string) => /\.(gpx|tcx|fit)(\.gz)?$/i.test(path)

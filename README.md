@@ -9,6 +9,9 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
 - Strava-export importeren (de hele `.zip` of alleen `activities.csv`, Engels of Nederlands)
 - Google Tijdlijn-export importeren (Android `Timeline.json` en iPhone `location-history.json`): verplaatsingen met vervoersmiddel en bezochte plekken
 - Ontdubbelen: staat een rit in Strava én in Google Tijdlijn, dan telt alleen de Strava-versie
+- **Komoot en andere routebestanden** (GPX, TCX, FIT; los of in een zip): elk gelopen of gefietst bestand wordt een
+  tocht met afstand, duur en hoogtemeters; geplande routes (zonder tijden) worden overgeslagen; tochten die ook in
+  Strava staan, tellen één keer
 - **NS / OV-chipkaart** (reishistorie als CSV, van Mijn NS of ov-chipkaart.nl):
   - treinreizen met exacte stations, getekend over het echte spoor, met kilometers over het spoor; bus/tram/metro apart
   - pagina **🚆 OV**: reiskosten per maand, prijs per km, vaste trajecten, stations, spits/dal, 1e klas,
@@ -112,6 +115,7 @@ src/
   importers/routes.ts   GPX-, TCX- en FIT-bestanden lezen
   importers/photos.ts   Google Foto's (Takeout) en EXIF uit losse foto's
   importers/ns.ts       NS- en OV-chipkaartexport (CSV), stations herkennen
+  importers/tracks.ts   Komoot en andere routebestanden (GPX/TCX/FIT)
   ov.ts                 Berekeningen voor de OV-pagina
   importers/files.ts    Bestanden uit (grote) zips en mappen lezen
   lib/backup.ts         Back-up maken en terugzetten

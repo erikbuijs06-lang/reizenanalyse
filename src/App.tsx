@@ -104,8 +104,8 @@ export default function App() {
         <p className="muted">Waar je allemaal bent geweest, en hoe.</p>
         {all.length > 0 && (
           <p className="muted small">
-            Bronnen: {sources.map((s) => ({ strava: 'Strava', google: 'Google Tijdlijn', komoot: 'Komoot', ns: 'NS / OV-chipkaart', demo: 'Demodata' })[s]).join(', ')}
-            {deduped.removed > 0 && ` · ${fmt0(deduped.removed)} dubbele Google-segmenten weggelaten (staan al in Strava of NS)`}
+            Bronnen: {sources.map((s) => ({ strava: 'Strava', google: 'Google Tijdlijn', komoot: 'Komoot', gpx: 'GPX-bestanden', ns: 'NS / OV-chipkaart', demo: 'Demodata' })[s]).join(', ')}
+            {deduped.removed > 0 && ` · ${fmt0(deduped.removed)} dubbele activiteiten weggelaten (bijv. Google- of Komoot-ritten die ook in Strava of NS staan)`}
           </p>
         )}
       </header>
