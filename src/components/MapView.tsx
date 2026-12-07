@@ -44,6 +44,8 @@ interface Props {
   roadsVersion?: number
   /** Na het intekenen of verwijderen van een rit: alles opnieuw laden. */
   onChanged?: () => Promise<void>
+  /** Verandert als er op een andere selectie (bijv. één reis) moet worden ingezoomd. */
+  fitKey?: string
 }
 
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -65,7 +67,7 @@ function loadSettings(): Settings {
 // Omgerekende lijnen per routebestand bewaren: bij een ander filter hoeft niet alles opnieuw.
 const geomCache = new WeakMap<number[], { coords: [number, number][]; longest: number }>()
 
-export default function MapView({ trips, allTrips, year, dark, dataVersion, roadsVersion = 0, onChanged }: Props) {
+export default function MapView({ trips, allTrips, year, dark, dataVersion, roadsVersion = 0, onChanged, fitKey }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
@@ -88,6 +90,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   const [mapsItems, setMapsItems] = useState<MapsItem[]>([])
   const [styleReady, setStyleReady] = useState(0)
   const fitted = useRef(false)
+  const lastFitKey = useRef(fitKey)
   // ---------- ritten intekenen ----------
   const [draw, setDraw] = useState<DrawState | null>(null)
   const [drawConsent, setDrawConsent] = useState(hasConsent)
@@ -757,6 +760,16 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     filter('routes-dashed', combine(both(['get', 'dashed'])))
     filter('arcs', combine(null))
 
+    // Andere selectie (een reis): inzoomen op precies die ritten, vluchten inbegrepen
+    if (fitKey !== lastFitKey.current) {
+      lastFitKey.current = fitKey
+      if (fitKey && fitKey !== 'all' && lines.features.length) {
+        const all = lines.features.flatMap((f) => f.geometry.coordinates as [number, number][])
+        const b = all.reduce((acc, c) => acc.extend(c), new maplibregl.LngLatBounds(all[0], all[0]))
+        m.fitBounds(b, { padding: 60, duration: 1200, maxZoom: 13 })
+        fitted.current = true
+      } else fitted.current = false
+    }
     // De eerste keer inzoomen op waar je meestal bent (zonder vluchten, die trekken het beeld te ver).
     if (!fitted.current && (lines.features.length || placePoints.features.length || photoPoints.features.length)) {
       const lngs: number[] = [], lats: number[] = []
@@ -773,7 +786,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         fitted.current = true
       }
     }
-  }, [lines, arcShapes, arcs, flights, placePoints, photoPoints, stationPoints, mapsPoints, mapsAreas, regionShapes, tileShapes, fog, layers, color, years, timeEnd, styleReady, darkBase])
+  }, [fitKey, lines, arcShapes, arcs, flights, placePoints, photoPoints, stationPoints, mapsPoints, mapsAreas, regionShapes, tileShapes, fog, layers, color, years, timeEnd, styleReady, darkBase])
 
   // Voorbeeld van de rit die je intekent
   useEffect(() => {

@@ -65,6 +65,8 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
   - tegels: kaarttegels (zoom 14) op eigen kracht en je grootste aaneengesloten vierkant
   - gemeenten per provincie, landen in volgorde van je eerste bezoek, uiterste punten, verst van huis
 - Kaartlagen **Gebieden** (bezochte gemeenten en landen) en **Tegels**
+- **Reizen** (tab 🧳): je vakanties en uitstapjes worden automatisch herkend (minstens twee dagen ver van huis), met
+  per reis een pagina: landen, kilometers per vervoermiddel, dag voor dag je ritten en foto's, en "Toon op de kaart"
 - **3D-bogen** voor vluchten (✈️ bij Weergave): vluchten zweven als bogen door de lucht, op de platte kaart én de globe
 - **Afspelen** (▶ in de pop-up van een rit): de rit of je hele dag als filmpje, met een gloeiend spoor en een camera
   die schuin meevliegt

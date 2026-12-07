@@ -1,0 +1,159 @@
+import { useEffect, useMemo, useState } from 'react'
+import { db } from '../db'
+import type { Photo, Trip, Visit } from '../types'
+import { useAchievementData } from '../achievements/useAchievementData'
+import type { Regions } from '../achievements/regions'
+import { detectJourneys, guessHome, type Journey } from '../journeys'
+import { MODES, MODE_ORDER } from '../modes'
+import { date, fmt0, km } from '../lib/format'
+import { thumbUrl } from '../lib/thumbs'
+
+const flag = (code: string) =>
+  /^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : '🏳️'
+
+function placeName(p: { lat: number; lng: number }, r: Regions) {
+  const g = r.gemeenten.lookupNear(p.lng, p.lat, 0.02)
+  if (g) return g.properties.name
+  const a = r.admin1.lookupNear(p.lng, p.lat, 0.05)
+  const c = r.countries.lookupNear(p.lng, p.lat)
+  if (a && c) return `${a.properties.name}, ${c.properties.name}`
+  return c?.properties.name ?? 'onbekend'
+}
+
+function countriesOf(j: Journey, r: Regions) {
+  const seen = new Map<string, string>()
+  for (const p of j.points) {
+    const c = r.countries.lookupNear(p.lng, p.lat)
+    if (c && !seen.has(c.properties.code)) seen.set(c.properties.code, c.properties.name)
+  }
+  return [...seen.entries()]
+}
+
+function Thumb({ photo }: { photo: Photo }) {
+  const [src, setSrc] = useState<string>()
+  useEffect(() => { thumbUrl(photo.id).then(setSrc) }, [photo.id])
+  return (
+    <a className={`thumb ${src ? '' : 'no-thumb'}`} href={photo.url} target="_blank" rel="noreferrer" title={photo.name}>
+      {src && <img src={src} alt="" />}
+    </a>
+  )
+}
+
+function ModeBar({ modes }: { modes: Map<string, number> }) {
+  const total = [...modes.values()].reduce((a, b) => a + b, 0) || 1
+  return (
+    <div className="mode-bar" aria-hidden>
+      {MODE_ORDER.filter((m) => modes.get(m)).map((m) => (
+        <span key={m} style={{ width: `${(modes.get(m)! / total) * 100}%`, background: MODES[m].color.light }} title={`${MODES[m].label}: ${km(modes.get(m)!)}`} />
+      ))}
+    </div>
+  )
+}
+
+/** Tab "Reizen": automatisch herkende reizen (meerdere dagen ver van huis), met een pagina per reis. */
+export default function JourneysView({ allTrips, dataVersion, onShowOnMap }: {
+  allTrips: Trip[]; dataVersion: number; onShowOnMap: (range: { from: number; to: number; label: string }) => void
+}) {
+  const { data, loading, error } = useAchievementData(allTrips, dataVersion)
+  const [visits, setVisits] = useState<Visit[]>([])
+  const [photos, setPhotos] = useState<Photo[]>([])
+  const [open, setOpen] = useState<string | null>(null)
+  useEffect(() => {
+    db.visits.toArray().then((v) => setVisits(v as Visit[]))
+    db.photos.orderBy('takenAt').toArray().then(setPhotos)
+  }, [dataVersion])
+
+  const home = useMemo(() => data?.extremes.home ?? guessHome(allTrips, data?.points), [data, allTrips])
+  const journeys = useMemo(() => detectJourneys(allTrips, visits, home, photos, data?.points), [allTrips, visits, home, photos, data])
+
+  if (error) return <p className="card status error">{error}</p>
+  if (loading || !data) return <p className="card muted">Reizen zoeken…</p>
+  if (!home) return <p className="card muted">Ik weet nog niet waar je woont. Importeer je Google Tijdlijn of label "Thuis" in Google Maps, dan herken ik je reizen.</p>
+  if (!journeys.length) return <p className="card muted">Nog geen reizen gevonden: dat zijn minstens twee dagen achter elkaar meer dan 75 km van huis.</p>
+
+  const r = data.regionsData
+  const sel = journeys.find((j) => j.id === open)
+  if (sel) {
+    const title = placeName(sel.farthest, r)
+    const pics = photos.filter((p) => p.takenAt >= sel.from && p.takenAt <= sel.to)
+    return (
+      <>
+        <section className="card journey-detail">
+          <button className="link small" onClick={() => setOpen(null)}>← Alle reizen</button>
+          <h2>🧳 {title}</h2>
+          <p className="muted">{date(sel.from)} – {date(sel.to)} · {sel.days.length} dagen · {countriesOf(sel, r).map(([c, n]) => `${flag(c)} ${n}`).join(', ')}</p>
+          <div className="tiles">
+            <div className="card tile"><div className="muted small">Afgelegd</div><div className="tile-value">{km(sel.km)}</div></div>
+            <div className="card tile"><div className="muted small">Verst van huis</div><div className="tile-value">{km(sel.farthest.km)}</div></div>
+            <div className="card tile"><div className="muted small">Ritten</div><div className="tile-value">{fmt0(sel.trips.length)}</div></div>
+            <div className="card tile"><div className="muted small">Foto's</div><div className="tile-value">{fmt0(pics.length)}</div></div>
+          </div>
+          <ModeBar modes={sel.modes} />
+          <div className="mode-legend small">
+            {MODE_ORDER.filter((m) => sel.modes.get(m)).map((m) => <span key={m}>{MODES[m].emoji} {MODES[m].label} {km(sel.modes.get(m)!)}</span>)}
+          </div>
+          <div className="import-actions">
+            <button onClick={() => onShowOnMap({ from: sel.from, to: sel.to, label: title })}>🗺️ Toon op de kaart</button>
+          </div>
+        </section>
+        <section className="card">
+          <h2>Dag voor dag</h2>
+          <ol className="journey-days">
+            {sel.days.map((d, i) => {
+              const dayPics = pics.filter((p) => p.takenAt >= d.start && p.takenAt < d.start + 86400000)
+              return (
+                <li key={d.key}>
+                  <div className="journey-day-head">
+                    <strong>Dag {i + 1}</strong> <span className="muted">{date(d.start)} · {d.maxKm === 0 ? (i === 0 ? "heenreis" : "terugreis") : placeName(d.far, r)}</span>
+                  </div>
+                  {d.trips.length ? (
+                    <ul className="small">
+                      {d.trips.map((t) => (
+                        <li key={t.id}>{MODES[t.mode].emoji} {t.name || t.subtype} · {km(t.distanceM / 1000)} <span className="muted">{new Date(t.start).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</span></li>
+                      ))}
+                    </ul>
+                  ) : <div className="muted small">Geen ritten (rustdag?)</div>}
+                  {dayPics.length > 0 && <div className="thumb-row">{dayPics.slice(0, 8).map((p) => <Thumb key={p.id} photo={p} />)}{dayPics.length > 8 && <span className="muted small">+{dayPics.length - 8}</span>}</div>}
+                </li>
+              )
+            })}
+          </ol>
+        </section>
+      </>
+    )
+  }
+
+  const byYear = new Map<number, Journey[]>()
+  for (const j of journeys) { const y = new Date(j.from).getFullYear(); byYear.set(y, [...(byYear.get(y) ?? []), j]) }
+  return (
+    <>
+      <section className="card hero">
+        <div>
+          <div className="muted small">Reizen</div>
+          <div className="hero-value">{journeys.length}</div>
+          <div className="muted small">{fmt0(journeys.reduce((s, j) => s + j.days.length, 0))} dagen op pad · {km(journeys.reduce((s, j) => s + j.km, 0))}</div>
+        </div>
+        <p className="muted small" style={{ maxWidth: 420 }}>Automatisch herkend: minstens twee dagen achter elkaar meer dan 75 km van huis.</p>
+      </section>
+      {[...byYear.entries()].map(([y, js]) => (
+        <section key={y} className="card">
+          <h2>{y}</h2>
+          <div className="journey-grid">
+            {js.map((j) => {
+              const countries = countriesOf(j, r)
+              return (
+                <button key={j.id} className="journey-card" onClick={() => { setOpen(j.id); window.scrollTo({ top: 0 }) }}>
+                  <div className="journey-flags">{countries.map(([c]) => flag(c)).join(' ')}</div>
+                  <strong>{placeName(j.farthest, r)}</strong>
+                  <span className="muted small">{date(j.from)} · {j.days.length} dagen</span>
+                  <ModeBar modes={j.modes} />
+                  <span className="small">{km(j.km)}{j.photos ? ` · 📷 ${fmt0(j.photos)}` : ''}</span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      ))}
+    </>
+  )
+}

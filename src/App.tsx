@@ -6,6 +6,7 @@ import { MODES, MODE_ORDER } from './modes'
 import { applyFilters, comparisons, dedupe, highlights, totals, yearsIn, type Filters } from './stats'
 import { useDarkMode } from './lib/theme'
 import { fmt0, fmt1, fmt2, km } from './lib/format'
+import { date } from './lib/format'
 import { ImportPanel } from './components/ImportPanel'
 import { BackupReminder } from './components/BackupReminder'
 import { OnThisDay } from './components/OnThisDay'
@@ -19,12 +20,15 @@ const MapView = lazy(() => import('./components/MapView'))
 const AchievementsView = lazy(() => import('./components/AchievementsView'))
 const OvView = lazy(() => import('./components/OvView'))
 const MapsHistoryView = lazy(() => import('./components/MapsHistoryView'))
+const JourneysView = lazy(() => import('./components/JourneysView'))
 
 export default function App() {
   const [trips, setTrips] = useState<Trip[] | null>(null)
   const [filters, setFilters] = useState<Filters>({ year: null, modes: new Set(MODE_ORDER), includeVirtual: true })
   const dark = useDarkMode()
-  const [view, setView] = useState<'stats' | 'map' | 'ov' | 'maps' | 'achievements'>('stats')
+  const [view, setView] = useState<'stats' | 'map' | 'journeys' | 'ov' | 'maps' | 'achievements'>('stats')
+  // Een reis op de kaart tonen: alleen ritten in die periode
+  const [mapRange, setMapRange] = useState<{ from: number; to: number; label: string } | null>(null)
   /** Telt op bij elke import, zodat de kaart weet dat hij routes opnieuw moet laden. */
   const [dataVersion, setDataVersion] = useState(0)
   /** Telt op als er nieuwe wegen zijn gevonden, zodat de kaart ze laat zien. */
@@ -129,12 +133,13 @@ export default function App() {
           <nav className="tabs" role="tablist">
             <button role="tab" aria-selected={view === 'stats'} onClick={() => setView('stats')}>📊 Statistieken</button>
             <button role="tab" aria-selected={view === 'map'} onClick={() => setView('map')}>🗺️ Kaart</button>
+            <button role="tab" aria-selected={view === 'journeys'} onClick={() => setView('journeys')}>🧳 Reizen</button>
             {hasOv && <button role="tab" aria-selected={view === 'ov'} onClick={() => setView('ov')}>🚆 OV</button>}
             {mapsCount > 0 && <button role="tab" aria-selected={view === 'maps'} onClick={() => setView('maps')}>🔎 Maps</button>}
             <button role="tab" aria-selected={view === 'achievements'} onClick={() => setView('achievements')}>🏆 Achievements</button>
           </nav>
 
-          {view !== 'achievements' && <div className="filters" role="toolbar" aria-label="Filters">
+          {view !== 'achievements' && view !== 'journeys' && !(view === 'map' && mapRange) && <div className="filters" role="toolbar" aria-label="Filters">
             <select value={filters.year ?? ''} onChange={(e) => setFilters({ ...filters, year: e.target.value ? +e.target.value : null })} aria-label="Jaar">
               <option value="">Alle jaren</option>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -161,6 +166,10 @@ export default function App() {
             <Suspense fallback={<p className="card muted">Laden…</p>}>
               <OvView trips={filters.year === null ? all : all.filter((t) => new Date(t.start).getFullYear() === filters.year)} dark={dark} />
             </Suspense>
+          ) : view === 'journeys' ? (
+            <Suspense fallback={<p className="card muted">Laden…</p>}>
+              <JourneysView allTrips={all} dataVersion={dataVersion} onShowOnMap={(r) => { setMapRange(r); setView('map') }} />
+            </Suspense>
           ) : view === 'achievements' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
               <AchievementsView allTrips={all} dataVersion={dataVersion} />
@@ -168,7 +177,16 @@ export default function App() {
           ) : view === 'map' ? (
             <Suspense fallback={<p className="card muted">Kaart laden…</p>}>
               <RoadMatchPanel dataVersion={dataVersion} onBatch={() => setRoadsVersion((v) => v + 1)} />
-              <MapView roadsVersion={roadsVersion} trips={filtered} allTrips={all} year={filters.year} dark={dark} dataVersion={dataVersion} onChanged={handleChanged} />
+              {mapRange && (
+                <div className="card range-banner">
+                  <span>🧳 Reis naar <strong>{mapRange.label}</strong> · {date(mapRange.from)} – {date(mapRange.to)}</span>
+                  <span>
+                    <button className="link small" onClick={() => setView('journeys')}>← Terug naar de reis</button>{' · '}
+                    <button className="link small" onClick={() => setMapRange(null)}>Alles tonen</button>
+                  </span>
+                </div>
+              )}
+              <MapView fitKey={mapRange ? `${mapRange.from}` : 'all'} roadsVersion={roadsVersion} trips={mapRange ? all.filter((t) => t.start >= mapRange.from && t.start <= mapRange.to) : filtered} allTrips={all} year={filters.year} dark={dark} dataVersion={dataVersion} onChanged={handleChanged} />
             </Suspense>
           ) : filtered.length === 0 ? (
             <p className="card muted">Geen activiteiten met deze filters.</p>
