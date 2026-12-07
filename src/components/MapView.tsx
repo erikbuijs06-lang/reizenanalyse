@@ -22,6 +22,8 @@ import { loadDetailShapes, type DetailShapes } from '../map/regionDetail'
 import { esc, fogPolygon, PLACE_TYPES, photoStrip, photosDuring, yearColorExpression, YEAR_RAMP_CSS } from '../map/helpers'
 import { MapControls, type ColorMode, type Layers } from './MapControls'
 import { DrawPanel, type DrawState } from './DrawPanel'
+import { TripEditor } from './TripEditor'
+import { createRoot } from 'react-dom/client'
 import { deleteManualTrip, lineLengthM, saveManualTrip, segment } from '../lib/manualRoutes'
 import { ROAD_VERSION, hasConsent, longestSegmentM, PROFILES, setConsent } from '../lib/roads'
 
@@ -86,7 +88,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   const [drawConsent, setDrawConsent] = useState(hasConsent)
   const drawRef = useRef<DrawState | null>(null)
   const onChangedRef = useRef(onChanged)
-  useEffect(() => { drawRef.current = draw; onChangedRef.current = onChanged }, [draw, onChanged])
+  const allTripsRef = useRef(allTrips)
+  useEffect(() => { drawRef.current = draw; onChangedRef.current = onChanged; allTripsRef.current = allTrips }, [draw, onChanged, allTrips])
   const drawLine = useMemo<[number, number][]>(() => {
     if (!draw || !draw.points.length) return []
     const out: [number, number][] = [draw.points[0]]
@@ -499,12 +502,20 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         ${km(t.distanceM / 1000)}${t.durationS ? ` · ${duration(t.durationS)}` : ''}${t.ov?.costEur ? ` · € ${t.ov.costEur.toFixed(2).replace('.', ',')}` : ''}
         ${f?.properties?.dashed && t.mode !== 'flight' ? '<br/><span class="muted small">Alleen begin- en eindpunt bekend</span>' : ''}
         ${photoStrip(photosDuring(allPhotosRef.current, t.start, end))}
-        ${t.source === 'manual' ? `<br/><button class="link small" data-del="${esc(t.id)}">🗑️ Verwijderen</button>` : ''}`, '300px')
+        <div class="popup-actions"><button class="link small" data-edit>✏️ Bewerken</button>
+        ${t.source === 'manual' ? `<button class="link small" data-del="${esc(t.id)}">🗑️ Verwijderen</button>` : ''}</div>`, '320px')
       p?.getElement().querySelector('[data-del]')?.addEventListener('click', async () => {
         if (!confirm(`"${t.name ?? 'Deze rit'}" verwijderen?`)) return
         p.remove()
         await deleteManualTrip(t.id)
         await onChangedRef.current?.()
+      })
+      // Bewerken: dezelfde editor als in de tabel, in de pop-up
+      p?.getElement().querySelector('[data-edit]')?.addEventListener('click', (ev) => {
+        const holder = (ev.currentTarget as HTMLElement).parentElement!
+        const root = createRoot(holder)
+        root.render(<TripEditor trip={t} all={allTripsRef.current} onDone={async () => { root.unmount(); p.remove(); await onChangedRef.current?.() }} />)
+        p.on('close', () => setTimeout(() => root.unmount()))
       })
     }
     for (const l of ['routes-solid', 'routes-dashed']) m.on('click', l, (e) => { if (!onTopOf(e, ['places', 'stations'])) showTrip(e) })

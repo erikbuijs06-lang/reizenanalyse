@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { db } from './db'
-import type { Mode, Route, Trip, Visit } from './types'
+import type { Mode, Route, Trip, TripEdit, Visit } from './types'
+import { applyEdits } from './lib/edits'
 import { MODES, MODE_ORDER } from './modes'
 import { applyFilters, comparisons, dedupe, highlights, totals, yearsIn, type Filters } from './stats'
 import { useDarkMode } from './lib/theme'
@@ -30,9 +31,12 @@ export default function App() {
   const [roadsVersion, setRoadsVersion] = useState(0)
 
   const [photoCount, setPhotoCount] = useState(0)
+  /** Je eigen aanpassingen aan ritten (vervoer, naam, verbergen, samenvoegen) */
+  const [edits, setEdits] = useState<TripEdit[]>([])
   const [mapsCount, setMapsCount] = useState(0)
   useEffect(() => {
     db.trips.toArray().then(setTrips)
+    db.edits.toArray().then(setEdits)
     db.photos.count().then(setPhotoCount)
     db.maps.count().then(setMapsCount)
     // Oudere NS-imports: afstanden eenmalig over het echte spoor herberekenen.
@@ -67,22 +71,24 @@ export default function App() {
 
   async function handleChanged() {
     setTrips(await db.trips.toArray())
+    setEdits(await db.edits.toArray())
     setPhotoCount(await db.photos.count())
     setMapsCount(await db.maps.count())
     setDataVersion((v) => v + 1)
   }
 
   async function handleClear() {
-    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps], async () => {
-      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear()])
+    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits], async () => {
+      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear()])
     })
+    setEdits([])
     setMapsCount(0)
     setTrips([])
     setPhotoCount(0)
     setDataVersion((v) => v + 1)
   }
 
-  const deduped = useMemo(() => dedupe(trips ?? []), [trips])
+  const deduped = useMemo(() => dedupe(applyEdits(trips ?? [], edits)), [trips, edits])
   const all = deduped.trips
   const sources = useMemo(() => [...new Set(all.map((t) => t.source))], [all])
   const years = useMemo(() => yearsIn(all), [all])
@@ -115,7 +121,7 @@ export default function App() {
         )}
       </header>
 
-      <ImportPanel hasData={all.length > 0 || photoCount > 0 || mapsCount > 0} onImport={handleImport} onChanged={handleChanged} onClear={handleClear} />
+      <ImportPanel hasData={all.length > 0 || photoCount > 0 || mapsCount > 0} onImport={handleImport} onChanged={handleChanged} onClear={handleClear} hiddenCount={edits.filter((e) => e.hidden).length} />
       <BackupReminder hasData={all.length > 0 || photoCount > 0 || mapsCount > 0} dataVersion={dataVersion} />
 
       {(all.length > 0 || photoCount > 0 || mapsCount > 0) && (
@@ -194,7 +200,7 @@ export default function App() {
               </div>
               {filters.year === null && years.length > 1 && <YearComparison trips={filtered} dark={dark} />}
               <RecordsTable trips={filtered} />
-              <TripsTable trips={filtered} />
+              <TripsTable trips={filtered} all={all} onChanged={handleChanged} />
             </>
           )}
         </>

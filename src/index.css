@@ -184,3 +184,7 @@ tr.route-form td { border-top: none; padding-top: 0; }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 .map-wrap.drawing .maplibregl-canvas { cursor: crosshair !important; }
 @media (max-width: 640px) { .draw-panel { left: 10px; right: 10px; width: auto; top: auto; bottom: 90px; } }
+.trip-editor { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; }
+.trip-editor input, .trip-editor select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.popup-actions { margin-top: 6px; display: flex; gap: 10px; flex-wrap: wrap; }
+.maplibregl-popup-content .trip-editor { flex-direction: column; align-items: stretch; }

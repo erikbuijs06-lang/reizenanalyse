@@ -46,6 +46,8 @@ export interface Trip {
   confidence?: number
   /** OV-reizen (NS / OV-chipkaart) */
   ov?: OvDetails
+  /** Je hebt deze rit zelf aangepast (vervoer, naam of samengevoegd) */
+  edited?: boolean
   /** Rit die je zelf hebt aangevinkt uit je Google Maps-routegeschiedenis */
   fromMaps?: { itemId: string; returnTrip?: boolean }
 }
@@ -148,4 +150,16 @@ export interface MapsItem {
   /** Ligt lat/lng precies op de plek (true) of is het het midden van het kaartbeeld (false)? */
   exact?: boolean
   address?: string
+}
+
+/** Een aanpassing die je zelf aan een rit deed. Apart bewaard, zodat een nieuwe import hem niet overschrijft. */
+export interface TripEdit {
+  tripId: string
+  mode?: Mode
+  name?: string
+  /** Rit verbergen (bijv. een foute Google-rit); blijft bewaard, dus terug te halen */
+  hidden?: boolean
+  /** Deze rit is samengevoegd met de rit ervoor (id van die rit) */
+  mergedInto?: string
+  at: number
 }

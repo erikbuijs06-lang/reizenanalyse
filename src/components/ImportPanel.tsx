@@ -20,11 +20,13 @@ interface Props {
   /** Na het importeren van foto's of het terugzetten van een back-up: alles opnieuw laden. */
   onChanged: () => Promise<void>
   onClear: () => Promise<void>
+  /** Aantal ritten dat je zelf hebt verborgen. */
+  hiddenCount?: number
 }
 
 type Status = { kind: 'ok' | 'error' | 'busy'; text: string } | null
 
-export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
+export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount = 0 }: Props) {
   const [status, setStatusRaw] = useState<Status>(null)
   const [dragging, setDragging] = useState(false)
   const [thumbs, setThumbs] = useState(true)
@@ -224,7 +226,7 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
         <p className="muted small">Alles blijft in je eigen browser. Er wordt niets geüpload.</p>
       </div>
       {status && <p className={`status ${status.kind}`} role="status">{status.kind === 'busy' && <span className="spinner" aria-hidden />}{status.text}</p>}
-      <DataManager hasData={hasData} busy={busy} setStatus={setStatus} onClear={onClear} onDemo={async () => { await onImport(demoData(), 'demo'); setStatus({ kind: 'ok', text: 'Demodata geladen.' }) }} />
+      <DataManager hasData={hasData} hiddenCount={hiddenCount} onChanged={onChanged} busy={busy} setStatus={setStatus} onClear={onClear} onDemo={async () => { await onImport(demoData(), 'demo'); setStatus({ kind: 'ok', text: 'Demodata geladen.' }) }} />
     </>
   )
 
@@ -237,8 +239,8 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear }: Props) {
   )
 }
 
-function DataManager({ hasData, busy, setStatus, onClear, onDemo }: {
-  hasData: boolean; busy: boolean; setStatus: (s: Status) => void; onClear: () => Promise<void>; onDemo: () => Promise<void>
+function DataManager({ hasData, hiddenCount, onChanged, busy, setStatus, onClear, onDemo }: {
+  hasData: boolean; hiddenCount: number; onChanged: () => Promise<void>; busy: boolean; setStatus: (s: Status) => void; onClear: () => Promise<void>; onDemo: () => Promise<void>
 }) {
   const [info, setInfo] = useState<Awaited<ReturnType<typeof storageInfo>> | null>(null)
   const [withThumbs, setWithThumbs] = useState(true)
@@ -284,6 +286,13 @@ function DataManager({ hasData, busy, setStatus, onClear, onDemo }: {
             } catch (err) { setStatus({ kind: 'error', text: err instanceof Error ? err.message : String(err) }) }
           }} />
         </label>
+        {hiddenCount > 0 && (
+          <button disabled={busy} onClick={async () => {
+            const hidden = await db.edits.filter((e) => !!e.hidden).toArray()
+            await db.edits.bulkPut(hidden.map((e) => ({ ...e, hidden: undefined })))
+            await onChanged()
+          }}>🙈 {hiddenCount} verborgen ritten terugzetten</button>
+        )}
         <button disabled={busy} onClick={onDemo}>Demodata laden</button>
         {hasData && (
           <button className="danger" disabled={busy} onClick={async () => {

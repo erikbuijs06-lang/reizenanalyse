@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
+import { TripEditor } from './TripEditor'
 import type { Trip } from '../types'
 import { MODES } from '../modes'
 import { records } from '../stats'
@@ -36,8 +37,9 @@ export function RecordsTable({ trips }: { trips: Trip[] }) {
 
 type SortKey = 'start' | 'distanceM' | 'durationS' | 'elevationGainM'
 
-export function TripsTable({ trips }: { trips: Trip[] }) {
+export function TripsTable({ trips, all = trips, onChanged }: { trips: Trip[]; all?: Trip[]; onChanged?: () => Promise<void> }) {
   const [sort, setSort] = useState<SortKey>('start')
+  const [editing, setEditing] = useState<string | null>(null)
   const [limit, setLimit] = useState(25)
   const sorted = useMemo(() => [...trips].sort((a, b) => (b[sort] ?? 0) - (a[sort] ?? 0)), [trips, sort])
   const th = (k: SortKey, label: string) => (
@@ -50,18 +52,24 @@ export function TripsTable({ trips }: { trips: Trip[] }) {
       <div className="card-head"><h2>Alle verplaatsingen <span className="muted small">{fmt0(trips.length)}</span></h2></div>
       <div className="table-wrap">
         <table>
-          <thead><tr>{th('start', 'Datum')}<th>Naam</th><th>Type</th>{th('distanceM', 'Afstand')}{th('durationS', 'Tijd')}<th>Gem.</th>{th('elevationGainM', 'Hoogtemeters')}</tr></thead>
+          <thead><tr>{th('start', 'Datum')}<th>Naam</th><th>Type</th>{th('distanceM', 'Afstand')}{th('durationS', 'Tijd')}<th>Gem.</th>{th('elevationGainM', 'Hoogtemeters')}{onChanged && <th />}</tr></thead>
           <tbody>
             {sorted.slice(0, limit).map((t) => (
-              <tr key={t.id}>
+              <Fragment key={t.id}>
+              <tr>
                 <td>{date(t.start)}</td>
                 <td>{t.name}</td>
-                <td><span className="dot" style={{ background: MODES[t.mode].color.light }} /> {t.subtype}</td>
+                <td><span className="dot" style={{ background: MODES[t.mode].color.light }} /> {t.edited ? MODES[t.mode].label : t.subtype}</td>
                 <td className="num">{km(t.distanceM / 1000)}</td>
                 <td className="num">{duration(t.durationS)}</td>
                 <td className="num">{t.durationS ? kmh(t.distanceM / t.durationS) : '–'}</td>
                 <td className="num">{t.elevationGainM ? `${t.elevationEstimated ? '≈ ' : ''}${fmt0(t.elevationGainM)} m` : '–'}</td>
+                {onChanged && <td><button className="link" title="Bewerken" onClick={() => setEditing(editing === t.id ? null : t.id)}>{t.edited ? '✏️*' : '✏️'}</button></td>}
               </tr>
+              {editing === t.id && onChanged && (
+                <tr><td colSpan={8}><TripEditor trip={t} all={all} onDone={async () => { setEditing(null); await onChanged() }} /></td></tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>
