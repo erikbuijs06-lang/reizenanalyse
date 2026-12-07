@@ -60,6 +60,9 @@ function loadSettings(): Settings {
   } catch { return DEFAULT_SETTINGS }
 }
 
+// Omgerekende lijnen per routebestand bewaren: bij een ander filter hoeft niet alles opnieuw.
+const geomCache = new WeakMap<number[], { coords: [number, number][]; longest: number }>()
+
 export default function MapView({ trips, allTrips, year, dark, dataVersion, roadsVersion = 0, onChanged }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
@@ -202,7 +205,13 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       // Volgorde: over de weg gelegd → over het spoor (treinen) → eigen GPS-punten
       const road = roads.get(t.id)
       const flat = road ?? (t.mode === 'train' ? railRoutes.get(t.id) : undefined) ?? routes.get(t.id) ?? railRoutes.get(t.id)
-      let coords: [number, number][] | undefined = flat ? unflatten(flat) : undefined
+      let cached = flat ? geomCache.get(flat) : undefined
+      if (flat && !cached) {
+        const c = unflatten(flat)
+        cached = { coords: c, longest: longestSegmentM(c) }
+        geomCache.set(flat, cached)
+      }
+      let coords: [number, number][] | undefined = cached?.coords
       let estimated = false
       if (!coords && t.startLat != null && t.endLat != null) {
         coords = [[t.startLng!, t.startLat], [t.endLng!, t.endLat!]]
@@ -212,7 +221,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       // Geen weg gevonden, of (vangnet) een rit over land zonder weg en zonder eigen GPS met een recht stuk
       // van kilometers: rommelige lijn. Verbergen (als je wegen laat zoeken), tenzij "Ritten zonder weg" aan staat.
       const overLand = !!PROFILES[t.mode] && t.source !== 'strava' && t.source !== 'komoot' && t.source !== 'demo'
-      const unmatched = noRoad.has(t.id) || (roadsWanted && overLand && !road && longestSegmentM(coords) > 3000)
+      const unmatched = noRoad.has(t.id) || (roadsWanted && overLand && !road && (cached?.longest ?? longestSegmentM(coords)) > 3000)
       if (unmatched && !layers.unmatched) { hiddenIds.push(t.id); continue }
       if (t.mode === 'flight') {
         const [a, b] = [coords[0], coords[coords.length - 1]]
@@ -409,8 +418,10 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     const ink = darkBase ? '#efefef' : '#191919'
     const add = (id: string, opts: Partial<maplibregl.GeoJSONSourceSpecification> = {}) =>
       m.addSource(id, { type: 'geojson', data: empty, ...opts })
-    for (const id of ['region-countries', 'region-admin1', 'region-gem', 'tiles', 'fog', 'places', 'stations', 'maps-points', 'maps-areas']) add(id)
-    add('routes', { promoteId: 'id' })
+    // Grenzen mogen op lage zoom wat grover (minder punten = sneller tekenen); ingezoomd blijven ze precies
+    for (const id of ['region-countries', 'region-admin1', 'region-gem']) add(id, { tolerance: 0.8 })
+    for (const id of ['tiles', 'fog', 'places', 'stations', 'maps-points', 'maps-areas']) add(id)
+    add('routes', { promoteId: 'id', tolerance: 0.5 })
     add('photos', { cluster: true, clusterRadius: 48, clusterMaxZoom: 16, clusterProperties: { newest: ['max', ['get', 'i']] } })
 
     // Gebieden

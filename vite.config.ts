@@ -4,6 +4,8 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  // De rekenworker gebruikt dynamische imports (spoornet), daarvoor is het ES-formaat nodig
+  worker: { format: 'es' },
   server: {
     // Altijd dezelfde poort: je browser bewaart je gegevens per adres (localhost:5173).
     // Zou de app op een andere poort starten, dan lijkt je data "weg" (hij staat dan onder het oude adres).

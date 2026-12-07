@@ -1,48 +1,52 @@
 import { useEffect, useState } from 'react'
-import { db } from '../db'
-import { cleanFlat } from '../lib/pathclean'
-import type { Trip, Visit } from '../types'
+import type { Trip } from '../types'
 import { loadRegions, type Regions } from './regions'
-import { collectPoints, computeTiles, type SeenPoint, type TileStats } from './points'
-import { extremes, summarizeRegions, type Extremes, type RegionSummary } from './compute'
+import type { AchievementSummary } from './computeData'
 
-export interface AchievementData {
+export interface AchievementData extends AchievementSummary {
+  /** De grenzen zelf, om de gebiedenlaag te tekenen en plaatsnamen te tonen. */
   regionsData: Regions
-  regions: RegionSummary
-  tiles: TileStats
-  extremes: Extremes
-  points: SeenPoint[]
 }
 
 // Eén keer berekenen per dataset; kaart en achievements gebruiken hetzelfde resultaat.
 let cache: { key: string; promise: Promise<AchievementData> } | null = null
+let worker: Worker | null = null
+let nextId = 1
+const waiting = new Map<number, { resolve: (r: AchievementSummary) => void; reject: (e: Error) => void }>()
+
+function inWorker(trips: Trip[]): Promise<AchievementSummary> {
+  if (typeof Worker === 'undefined') return import('./computeData').then((m) => m.computeSummary(trips))
+  if (!worker) {
+    worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+    worker.onmessage = (e: MessageEvent<{ id: number; ok: boolean; result?: AchievementSummary; error?: string }>) => {
+      const w = waiting.get(e.data.id)
+      waiting.delete(e.data.id)
+      if (e.data.ok) w?.resolve(e.data.result!)
+      else w?.reject(new Error(e.data.error))
+    }
+    worker.onerror = (e) => {
+      // Worker kapot (bijv. oude browser): de rest alsnog hier uitrekenen
+      e.preventDefault()
+      worker = null
+      const pending = [...waiting.values()]
+      waiting.clear()
+      for (const w of pending) w.reject(new Error('worker'))
+    }
+  }
+  const id = nextId++
+  const w = worker
+  return new Promise<AchievementSummary>((resolve, reject) => {
+    waiting.set(id, { resolve, reject })
+    w.postMessage({ id, trips })
+  }).catch((e: Error) => {
+    if (e.message !== 'worker') throw e
+    return import('./computeData').then((m) => m.computeSummary(trips))
+  })
+}
 
 function compute(trips: Trip[], key: string): Promise<AchievementData> {
   if (cache?.key === key) return cache.promise
-  const promise = (async () => {
-    const [regionsData, routeRows, visits, photos] = await Promise.all([loadRegions(), db.routes.toArray(), db.visits.toArray() as Promise<Visit[]>, db.photos.toArray()])
-    // Even de browser laten ademen zodat "Berekenen…" zichtbaar wordt.
-    await new Promise((r) => setTimeout(r, 0))
-    const routes = new Map(routeRows.map((r) => [r.tripId, r.source === 'google' ? cleanFlat(r.coords) : r.coords]))
-    // Ritten die over echte wegen zijn gelegd: die lijn is nauwkeuriger dan de Google-tussenpunten
-    for (const r of await db.roads.where('status').equals('ok').toArray()) routes.set(r.tripId, r.coords!)
-    // Treinreizen over het spoor: zo tellen ook de gemeenten waar je doorheen reed.
-    const { loadRailNetwork, loadEuropeRailNetwork, needsEuropeRail, railRoutesFor, wantsRail } = await import('../lib/rail')
-    if (trips.some(wantsRail)) {
-      const net = await loadRailNetwork().catch(() => undefined)
-      const europe = trips.some(needsEuropeRail) ? await loadEuropeRailNetwork().catch(() => undefined) : undefined
-      // Spoorroute is nauwkeuriger dan de losse Google-punten van een treinreis
-      if (net) for (const [id, coords] of railRoutesFor(trips, net, europe)) routes.set(id, coords)
-    }
-    const points = collectPoints(trips, routes, visits, photos)
-    return {
-      regionsData,
-      regions: summarizeRegions(points, regionsData),
-      tiles: computeTiles(trips, routes),
-      extremes: extremes(points, visits, await db.maps.where('kind').equals('label').toArray()),
-      points,
-    }
-  })()
+  const promise = Promise.all([loadRegions(), inWorker(trips)]).then(([regionsData, s]) => ({ ...s, regionsData }))
   cache = { key, promise }
   promise.catch(() => { if (cache?.promise === promise) cache = null })
   return promise
