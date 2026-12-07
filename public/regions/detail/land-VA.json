@@ -1,1 +1,1 @@
-{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"code":"VA","name":"Vaticaanstad"},"geometry":{"type":"Polygon","coordinates":[[[12.4531,41.9028],[12.453,41.9039],[12.454,41.9039],[12.454,41.9028],[12.4531,41.9028]]]}}]}
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"code":"VA","name":"Vaticaanstad"},"geometry":{"type":"Polygon","coordinates":[[[12.44598,41.90281],[12.45346,41.90695],[12.45948,41.90447],[12.45465,41.90043],[12.44598,41.90281]]]}}]}

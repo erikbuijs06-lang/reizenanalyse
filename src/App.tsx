@@ -9,6 +9,7 @@ import { ImportPanel } from './components/ImportPanel'
 import { BackupReminder } from './components/BackupReminder'
 import { OnThisDay } from './components/OnThisDay'
 import { RoadMatchPanel } from './components/RoadMatchPanel'
+import { ElevationPanel } from './components/ElevationPanel'
 import { DistanceOverTime, ModeSplit, WeekHeatmap, YearComparison } from './components/Charts'
 import { RecordsTable, TripsTable } from './components/Tables'
 
@@ -161,7 +162,7 @@ export default function App() {
                 <Tile label="Afstand" value={km(tot.distanceKm)} />
                 <Tile label="Tijd onderweg" value={`${fmt0(tot.hours)} uur`} sub={`${fmt1(tot.hours / 24)} dagen`} />
                 <Tile label="Verplaatsingen" value={fmt0(tot.count)} sub={`op ${fmt0(tot.activeDays)} dagen`} />
-                {tot.elevationM > 0 && <Tile label="Hoogtemeters" value={`${fmt0(tot.elevationM)} m`} sub={`${fmt1(tot.elevationM / 8849)}× de Mount Everest`} />}
+                {tot.elevationM > 0 && <Tile label="Hoogtemeters" value={`${fmt0(tot.elevationM)} m`} sub={`${tot.elevationM / 8849 < 1 ? fmt2(tot.elevationM / 8849) : fmt1(tot.elevationM / 8849)}× de Mount Everest${filtered.some((t) => t.elevationEstimated) ? ' · deels geschat' : ''}`} />}
                 <Tile label="CO₂ bespaard" value={`${fmt0(tot.co2SavedKg)} kg`} sub="door te fietsen/lopen i.p.v. de auto" />
                 {tot.co2EmittedKg > 0 && <Tile label="CO₂-uitstoot" value={`${fmt0(tot.co2EmittedKg)} kg`} sub="auto, OV, vliegen en boot (schatting)" />}
               </section>
@@ -174,6 +175,7 @@ export default function App() {
                 ))}
               </section>
 
+              <ElevationPanel dataVersion={dataVersion} onBatch={handleChanged} />
               <OnThisDay trips={all} dataVersion={dataVersion} />
               <DistanceOverTime trips={filtered} dark={dark} />
               <div className="two-col">

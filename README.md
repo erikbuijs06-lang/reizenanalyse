@@ -41,6 +41,8 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
     die server; één rit per seconde, elk resultaat wordt bewaard
   - gebieden: gemeenten, buitenlandse regio's en landen; klik voor details; routes lichten op onder de muis
   - instellingen worden onthouden
+- **Hoogtemeters schatten** (optioneel) voor fiets-, wandel- en hardlooptochten zonder hoogtedata (bijv. uit Google
+  Tijdlijn), met de openbare hoogtekaart van Mapzen/AWS; gemarkeerd als geschat
 - **Achievements** (63 badges, met de datum waarop je ze behaalde):
   - gebieden: provincies, alle 342 gemeenten, landen, continenten, Waddeneilanden, alle provincies per fiets
   - regio's in het buitenland: Duitse deelstaten, Belgische provincies, Zwitserse kantons, Franse departementen en regio's, …
@@ -136,7 +138,9 @@ scripts/build-stations.py Maakt public/stations/ opnieuw
 
 - Gemeente- en provinciegrenzen: CBS/PDOK, vereenvoudigd via [cartomap/nl](https://github.com/cartomap/nl) (opzoeken);
   gedetailleerde weergave uit OpenStreetMap (© OpenStreetMap-bijdragers, ODbL), gekoppeld via de CBS-gemeentecode
-- Landsgrenzen en regio's: [Natural Earth](https://www.naturalearthdata.com) (publiek domein), weergave op 1:10m
+- Landsgrenzen en regio's: [Natural Earth](https://www.naturalearthdata.com) (publiek domein) om op te zoeken;
+  weergave met [Eurostat GISCO](https://ec.europa.eu/eurostat/web/gisco) 1:1 miljoen (© EuroGeographics), waar de
+  NUTS-indeling overeenkomt (o.a. DE, BE, FR, CH, AT, IT, ES, PL, CZ), anders Natural Earth 1:10m
 - Spoornet: © OpenStreetMap-bijdragers (ODbL)
 - Stations en tariefafstanden: [Rijden de Treinen](https://www.rijdendetreinen.nl/open-data) (CC BY 4.0)
 - Kaart: © OpenStreetMap-bijdragers, © CARTO; luchtfoto's © Esri; terreinkaart © OpenTopoMap; hoogtedata Mapzen/AWS

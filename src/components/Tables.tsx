@@ -23,7 +23,7 @@ export function RecordsTable({ trips }: { trips: Trip[] }) {
                 <td><span className="dot" style={{ background: MODES[r.mode].color.light }} /> {MODES[r.mode].label}</td>
                 <TripCell t={r.longest} value={r.longest ? km(r.longest.distanceM / 1000) : ''} />
                 <TripCell t={r.longestTime} value={r.longestTime ? duration(r.longestTime.durationS) : ''} />
-                <TripCell t={r.mostClimbing} value={r.mostClimbing ? `${fmt0(r.mostClimbing.elevationGainM ?? 0)} m` : ''} />
+                <TripCell t={r.mostClimbing} value={r.mostClimbing ? `${r.mostClimbing.elevationEstimated ? '≈ ' : ''}${fmt0(r.mostClimbing.elevationGainM ?? 0)} m` : ''} />
                 <TripCell t={r.fastestAvg} value={r.fastestAvg ? kmh(r.fastestAvg.distanceM / r.fastestAvg.durationS) : ''} />
               </tr>
             ))}
@@ -60,7 +60,7 @@ export function TripsTable({ trips }: { trips: Trip[] }) {
                 <td className="num">{km(t.distanceM / 1000)}</td>
                 <td className="num">{duration(t.durationS)}</td>
                 <td className="num">{t.durationS ? kmh(t.distanceM / t.durationS) : '–'}</td>
-                <td className="num">{t.elevationGainM ? `${fmt0(t.elevationGainM)} m` : '–'}</td>
+                <td className="num">{t.elevationGainM ? `${t.elevationEstimated ? '≈ ' : ''}${fmt0(t.elevationGainM)} m` : '–'}</td>
               </tr>
             ))}
           </tbody>

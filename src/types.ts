@@ -30,6 +30,8 @@ export interface Trip {
   elapsedS: number
   distanceM: number
   elevationGainM?: number
+  /** Hoogtemeters zijn door de app geschat uit een hoogtekaart (niet gemeten door een GPS-apparaat). */
+  elevationEstimated?: boolean
   /** Hoogste snelheid in meter per seconde. */
   maxSpeedMs?: number
   /** Virtuele rit (bijv. Zwift): telt mee in sportstatistieken, niet op de kaart. */
