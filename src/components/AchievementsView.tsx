@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Trip } from '../types'
 import { useAchievementData } from '../achievements/useAchievementData'
 import { CATEGORIES, computeAchievements, type Achievement, type Category } from '../achievements/compute'
 import type { SeenPoint } from '../achievements/points'
 import { GROUP_NAMES, admin1Label, type Regions } from '../achievements/regions'
 import { MODES } from '../modes'
+import { Medal } from './Medal'
+import { TIER_LABEL, takeNewlyAchieved, tiers, type Tier } from '../achievements/tiers'
+import { confetti } from '../lib/confetti'
 import { date, fmt0, fmt1 } from '../lib/format'
 
 const flag = (code: string) =>
@@ -19,11 +22,11 @@ function Progress({ value, max, label }: { value: number; max: number; label?: s
   )
 }
 
-function Badge({ a }: { a: Achievement }) {
+function Badge({ a, tier, isNew }: { a: Achievement; tier: Tier; isNew?: boolean }) {
   const { current, target, unit } = a.progress
   return (
-    <div className={`badge ${a.achieved ? 'done' : 'locked'}`}>
-      <div className="badge-icon" aria-hidden>{a.icon}</div>
+    <div className={`badge ${a.achieved ? 'done' : 'locked'} tier-${tier} ${isNew ? 'new' : ''}`} title={`${TIER_LABEL[tier]}`}>
+      <div className="badge-icon"><Medal icon={a.icon} tier={tier} locked={!a.achieved} /></div>
       <div className="badge-body">
         <div className="badge-title">{a.title}{a.achieved && <span className="sr-only"> (behaald)</span>}</div>
         <div className="muted small">{a.description}</div>
@@ -56,6 +59,20 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
     [allTrips, data],
   )
 
+  const tierOf = useMemo(() => tiers(achievements), [achievements])
+  // Nieuwe badges sinds je vorige bezoek: confetti en een melding
+  const [fresh, setFresh] = useState<Achievement[]>([])
+  useEffect(() => {
+    if (!data) return
+    const n = takeNewlyAchieved(achievements)
+    if (!n.length) return
+    // Heel even wachten, zodat de pagina eerst staat en de confetti erover valt
+    const show = setTimeout(() => { setFresh(n); confetti(n.length > 3 ? 220 : 140) }, 250)
+    const hide = setTimeout(() => setFresh([]), 9000)
+    return () => { clearTimeout(show); clearTimeout(hide) }
+  }, [achievements, data])
+  const freshIds = useMemo(() => new Set(fresh.map((a) => a.id)), [fresh])
+
   if (error) return <p className="card status error">Kon de achievements niet berekenen: {error}</p>
   if (loading || !data) return <p className="card muted">Gebieden en tegels berekenen…</p>
 
@@ -79,6 +96,18 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
 
   return (
     <>
+      {fresh.length > 0 && (
+        <div className="unlock-toast" role="status">
+          <div className="unlock-medals">
+            {fresh.slice(0, 3).map((a) => <Medal key={a.id} icon={a.icon} tier={tierOf.get(a.id) ?? 'silver'} size={48} />)}
+          </div>
+          <div>
+            <strong>{fresh.length === 1 ? 'Nieuwe badge!' : `${fresh.length} nieuwe badges!`}</strong>
+            <div className="small">{fresh.slice(0, 3).map((a) => a.title).join(' · ')}{fresh.length > 3 ? ` en nog ${fresh.length - 3}` : ''}</div>
+          </div>
+          <button className="link small" onClick={() => setFresh([])} aria-label="Sluiten">✕</button>
+        </div>
+      )}
       <section className="card hero">
         <div>
           <div className="muted small">Achievements</div>
@@ -91,7 +120,7 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
             <div className="recent-list">
               {recent.map((a) => (
                 <span key={a.id} className="recent-item" title={a.description}>
-                  <span aria-hidden>{a.icon}</span> {a.title} <span className="muted small">{date(a.achievedAt!)}</span>
+                  <Medal icon={a.icon} tier={tierOf.get(a.id) ?? 'silver'} size={22} /> {a.title} <span className="muted small">{date(a.achievedAt!)}</span>
                 </span>
               ))}
             </div>
@@ -137,7 +166,7 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
             ))}
           </div>
         </div>
-        <div className="badge-grid">{shown.map((a) => <Badge key={a.id} a={a} />)}</div>
+        <div className="badge-grid">{shown.map((a) => <Badge key={a.id} a={a} tier={tierOf.get(a.id) ?? 'silver'} isNew={freshIds.has(a.id)} />)}</div>
       </section>
 
       <div className="two-col">

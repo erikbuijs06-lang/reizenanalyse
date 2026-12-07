@@ -55,7 +55,8 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
   - instellingen worden onthouden
 - **Hoogtemeters schatten** (optioneel) voor fiets-, wandel- en hardlooptochten zonder hoogtedata (bijv. uit Google
   Tijdlijn), met de openbare hoogtekaart van Mapzen/AWS; gemarkeerd als geschat
-- **Achievements** (63 badges, met de datum waarop je ze behaalde):
+- **Achievements** als medailles (brons, zilver, goud, platina), met confetti en een melding als je een nieuwe haalt
+  (63+ badges, met de datum waarop je ze behaalde):
   - gebieden: provincies, alle 342 gemeenten, landen, continenten, Waddeneilanden, alle provincies per fiets
   - regio's in het buitenland: Duitse deelstaten, Belgische provincies, Zwitserse kantons, Franse departementen en regio's, …
   - afstand per vervoersmiddel, rond de aarde, naar de maan
