@@ -167,3 +167,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .road-head { display: flex; justify-content: space-between; align-items: center; }
 .road-panel.compact { flex-direction: row; justify-content: space-between; align-items: center; padding: 8px 16px; }
 .road-stats { display: flex; gap: 16px; flex-wrap: wrap; }
+.search { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); min-width: 260px; flex: 1; }
+.nowrap { white-space: nowrap; }
+tr.route-done td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+tr.route-form td { border-top: none; padding-top: 0; }

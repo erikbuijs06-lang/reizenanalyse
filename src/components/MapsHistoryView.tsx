@@ -7,6 +7,7 @@ import { chartTheme } from '../lib/theme'
 import { date, fmt0 } from '../lib/format'
 import { EChart } from './EChart'
 import { WeekHeatmap } from './Charts'
+import { PlannedRoutes } from './PlannedRoutes'
 
 const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec']
 /** Vaste kleuren per soort (categorisch palet, vaste volgorde). */
@@ -39,7 +40,7 @@ function TopList({ title, rows, empty, showAddress }: { title: string; rows: Ret
   )
 }
 
-export default function MapsHistoryView({ year, allTrips, dark, dataVersion }: { year: number | null; allTrips: Trip[]; dark: boolean; dataVersion: number }) {
+export default function MapsHistoryView({ year, allTrips, dark, dataVersion, onChanged }: { year: number | null; allTrips: Trip[]; dark: boolean; dataVersion: number; onChanged: () => Promise<void> }) {
   const [items, setItems] = useState<MapsItem[] | null>(null)
   const [visits, setVisits] = useState<Visit[]>([])
   useEffect(() => {
@@ -57,7 +58,7 @@ export default function MapsHistoryView({ year, allTrips, dark, dataVersion }: {
   const modes = new Map<NonNullable<MapsItem['mode']>, number>()
   for (const r of routes) if (r.mode) modes.set(r.mode, (modes.get(r.mode) ?? 0) + 1)
   const fromHere = routes.filter((r) => !r.from).length
-  const pvd = useMemo(() => plannedVsDone(routes, allTrips, visits), [routes, allTrips, visits])
+  const pvd = useMemo(() => plannedVsDone(routes, allTrips.filter((t) => t.source !== 'maps'), visits), [routes, allTrips, visits])
 
   const chart = useMemo<EChartsOption>(() => {
     const c = chartTheme(dark)
@@ -119,6 +120,8 @@ export default function MapsHistoryView({ year, allTrips, dark, dataVersion }: {
           )}
         </section>
       </div>
+
+      <PlannedRoutes routes={(items ?? []).filter((i) => i.kind === 'route')} labels={labels} trips={allTrips} onChanged={onChanged} />
 
       <WeekHeatmap trips={shown.map((i) => ({ start: i.time }) as Trip)} dark={dark} title="Wanneer gebruik je Google Maps?" subtitle="per weekdag en uur" />
 

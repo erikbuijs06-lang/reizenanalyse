@@ -10,7 +10,7 @@ export type Mode =
   | 'water'
   | 'other'
 
-export type Source = 'strava' | 'google' | 'komoot' | 'gpx' | 'ns' | 'demo'
+export type Source = 'strava' | 'google' | 'komoot' | 'gpx' | 'ns' | 'maps' | 'demo'
 
 /** Eén verplaatsing of activiteit, ongeacht de bron. */
 export interface Trip {
@@ -46,6 +46,8 @@ export interface Trip {
   confidence?: number
   /** OV-reizen (NS / OV-chipkaart) */
   ov?: OvDetails
+  /** Rit die je zelf hebt aangevinkt uit je Google Maps-routegeschiedenis */
+  fromMaps?: { itemId: string; returnTrip?: boolean }
 }
 
 export interface OvDetails {
@@ -132,6 +134,9 @@ export interface MapsItem {
   text: string
   /** Bij routes: vertrekpunt (leeg = je locatie op dat moment) */
   from?: string
+  /** Bij routes: coördinaten van het vertrekpunt, als die in de link stonden */
+  fromLat?: number
+  fromLng?: number
   /** Bij routes: gekozen vervoer, als dat bekend is */
   mode?: 'car' | 'cycling' | 'walking' | 'transit'
   lat?: number

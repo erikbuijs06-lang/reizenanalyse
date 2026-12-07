@@ -70,7 +70,9 @@ export function parseMapsActivity(data: unknown): MapsItem[] {
       const [from, to] = [parts[0] ?? '', parts[parts.length - 1] ?? '']
       const toCoord = coord(to)
       // Vertrekpunt staat in de link (leeg = je locatie op dat moment); de beschrijving is het adres van de bestemming
-      item.from = from ? (coord(from) ? 'een gekozen punt' : decode(from)) : ''
+      const fromCoord = coord(from)
+      item.from = from ? (fromCoord ? 'een gekozen punt' : decode(from)) : ''
+      if (fromCoord) { item.fromLat = fromCoord.lat; item.fromLng = fromCoord.lng }
       if (r.description?.trim()) item.address = r.description.trim()
       item.mode = routeMode(url)
       if (toCoord) Object.assign(item, toCoord, { exact: true })

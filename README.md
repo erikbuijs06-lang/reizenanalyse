@@ -15,6 +15,9 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
 - **Google Maps-geschiedenis** (Takeout „Mijn activiteit” → Maps, JSON) en **gelabelde plaatsen**:
   - tabblad **🔎 Maps**: zoekopdrachten, opgevraagde routes (met vervoer), bekeken plekken, gebruik per maand en per uur
   - "gepland en gedaan": ging je naar de bestemmingen waarvoor je een route opvroeg?
+  - **opgevraagde routes aanvinken als gereden** (handig vóór je Tijdlijn begon): de app maakt er een rit over de
+    echte weg van, met vertrekpunt naar keuze (bijv. Thuis), vervoer, eventueel een terugrit, en desgewenst voor alle
+    routes naar dezelfde bestemming tegelijk. Adressen worden opgezocht via Nominatim (OpenStreetMap), met toestemming
   - kaartlaag "Maps-geschiedenis"; je gelabelde "Thuis" telt als thuis (bijv. voor Verst van huis)
 - **NS / OV-chipkaart** (reishistorie als CSV, van Mijn NS of ov-chipkaart.nl):
   - treinreizen met exacte stations, getekend over het echte spoor, met kilometers over het spoor; bus/tram/metro apart
@@ -129,6 +132,8 @@ src/
   importers/tracks.ts   Komoot en andere routebestanden (GPX/TCX/FIT)
   importers/mapsActivity.ts  Google Maps-geschiedenis en gelabelde plaatsen
   mapsHistory.ts        Berekeningen voor het tabblad 🔎 Maps
+  lib/plannedRoutes.ts  Aangevinkte Maps-routes omzetten naar ritten
+  lib/geocode.ts        Adressen opzoeken (Nominatim)
   ov.ts                 Berekeningen voor de OV-pagina
   importers/files.ts    Bestanden uit (grote) zips en mappen lezen
   lib/backup.ts         Back-up maken en terugzetten
