@@ -27,11 +27,12 @@ function compute(trips: Trip[], key: string): Promise<AchievementData> {
     // Ritten die over echte wegen zijn gelegd: die lijn is nauwkeuriger dan de Google-tussenpunten
     for (const r of await db.roads.where('status').equals('ok').toArray()) routes.set(r.tripId, r.coords!)
     // Treinreizen over het spoor: zo tellen ook de gemeenten waar je doorheen reed.
-    const { loadRailNetwork, railRoutesFor, wantsRail } = await import('../lib/rail')
+    const { loadRailNetwork, loadEuropeRailNetwork, needsEuropeRail, railRoutesFor, wantsRail } = await import('../lib/rail')
     if (trips.some(wantsRail)) {
       const net = await loadRailNetwork().catch(() => undefined)
+      const europe = trips.some(needsEuropeRail) ? await loadEuropeRailNetwork().catch(() => undefined) : undefined
       // Spoorroute is nauwkeuriger dan de losse Google-punten van een treinreis
-      if (net) for (const [id, coords] of railRoutesFor(trips, net)) routes.set(id, coords)
+      if (net) for (const [id, coords] of railRoutesFor(trips, net, europe)) routes.set(id, coords)
     }
     const points = collectPoints(trips, routes, visits, photos)
     return {

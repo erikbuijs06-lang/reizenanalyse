@@ -119,8 +119,10 @@ src/
 public/regions/         Grenzen van gemeenten, provincies en landen
 scripts/build-regions.py  Maakt public/regions/ opnieuw (bijv. bij een nieuwe gemeentelijke indeling)
 public/stations/        Stations en NS-tariefafstanden
-public/rail/            Routeerbaar spoornet (NL + rand BE/DE) uit OpenStreetMap
-scripts/build-rail.py   Maakt public/rail/ opnieuw
+public/rail/            Routeerbare spoornetten uit OpenStreetMap: Nederland (met stations) en de
+                        hoofdlijnen van Midden-Europa (België/Frankrijk-noord t/m Polen, Denemarken-zuid t/m de Alpen)
+scripts/build-rail.py   Maakt het Nederlandse spoornet opnieuw
+scripts/build-rail-europe.py  Haalt en bouwt het Europese spoornet
 scripts/build-stations.py Maakt public/stations/ opnieuw
   stats.ts              Alle berekeningen voor het dashboard
   db.ts                 Lokale opslag in de browser

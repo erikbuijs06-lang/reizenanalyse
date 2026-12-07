@@ -33,3 +33,25 @@ export function pathLengthM(points: P[]): number {
   for (let i = 1; i < points.length; i++) s += d(points[i - 1], points[i])
   return s
 }
+
+/**
+ * Knipt kleine heen-en-terug-lusjes uit een route: komt de lijn binnen `gapM` meter terug bij een eerder punt,
+ * na een omweg van meer dan `minLoopM`, dan wordt het stuk ertussen weggelaten.
+ * (Bijv. een spoorroute die bij een knooppunt even een zijlijn of parallel spoor op en weer terug gaat.)
+ */
+export function removeLoops(points: P[], gapM = 150, minLoopM = 500, window = 80): P[] {
+  if (points.length < 4) return points
+  const cum = [0]
+  for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + d(points[i - 1], points[i]))
+  const out: P[] = []
+  let i = 0
+  while (i < points.length) {
+    out.push(points[i])
+    let jump = -1
+    for (let j = Math.min(points.length - 1, i + window); j >= i + 2; j--) {
+      if (cum[j] - cum[i] > minLoopM && d(points[i], points[j]) < gapM) { jump = j; break }
+    }
+    i = jump > 0 ? jump : i + 1
+  }
+  return out
+}

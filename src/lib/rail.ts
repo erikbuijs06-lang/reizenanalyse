@@ -1,3 +1,5 @@
+import { cleanPath, removeLoops } from './pathclean'
+
 /**
  * Routeplanner over het spoor: zoekt de kortste weg tussen twee stations in het spoornetwerk
  * (public/rail/spoornet.json, gemaakt uit OpenStreetMap met scripts/build-rail.py).
@@ -14,6 +16,11 @@ export interface RailNetwork {
   hasStation(code: string): boolean
   /** Dichtstbijzijnde station (code) binnen `maxM` meter, of undefined. */
   nearestStation(lng: number, lat: number, maxM?: number): string | undefined
+  /**
+   * Route tussen twee willekeurige punten: beide worden gekoppeld aan het dichtstbijzijnde punt op het spoor
+   * (ook halverwege een stuk lijn), binnen `maxSnapM` meter.
+   */
+  routeBetween(from: [number, number], to: [number, number], maxSnapM?: number): { coords: [number, number][]; meters: number } | undefined
 }
 
 /** Kleine binaire heap voor Dijkstra. */
@@ -67,9 +74,117 @@ export function buildRailNetwork(file: RailFile): RailNetwork {
     return forward ? out : out.reverse()
   }
 
+  // ---- koppelen aan een willekeurig punt op het spoor ----
+  const toM = (a: [number, number], b: [number, number]) => {
+    const kx = 111320 * Math.cos(((a[1] + b[1]) / 2) * Math.PI / 180)
+    return Math.hypot((b[0] - a[0]) * kx, (b[1] - a[1]) * 110540)
+  }
+  let grid: Map<string, [number, number][]> | null = null // cel → [stuk, puntindex]
+  const geom = new Map<number, [number, number][]>()
+  const geomOf = (e: number) => { let g = geom.get(e); if (!g) { g = edgeCoords(e, true); geom.set(e, g) } return g }
+  const CELL = 0.02
+  const buildGrid = () => {
+    grid = new Map()
+    file.edges.forEach((_, e) => {
+      const g = geomOf(e)
+      // ook tussenpunten op lange rechte stukken, zodat je overal dicht bij een punt zit
+      const add = (x: number, y: number, k: number) => {
+        const key = `${Math.floor(x / CELL)},${Math.floor(y / CELL)}`
+        const list = grid!.get(key)
+        if (list) list.push([e, k]); else grid!.set(key, [[e, k]])
+      }
+      g.forEach(([x, y], k) => {
+        add(x, y, k)
+        if (k + 1 < g.length) {
+          const [nx, ny] = g[k + 1]
+          const steps = Math.floor(Math.hypot(nx - x, ny - y) / (CELL / 2))
+          for (let s2 = 1; s2 <= steps; s2++) add(x + ((nx - x) * s2) / (steps + 1), y + ((ny - y) * s2) / (steps + 1), k + s2 / (steps + 1))
+        }
+      })
+    })
+  }
+  /** Dichtstbijzijnde plek op het spoor: stuk, positie (puntindex, mag een breuk zijn) en het punt zelf. */
+  const snap = (p: [number, number], maxM: number) => {
+    if (!grid) buildGrid()
+    const r = Math.ceil(maxM / 1500) + 1
+    const cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL)
+    let best: { e: number; k: number; pt: [number, number]; d: number } | undefined
+    for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
+      for (const [e, k] of grid!.get(`${cx + dx},${cy + dy}`) ?? []) {
+        const g = geomOf(e)
+        const i = Math.floor(k), f = k - i
+        const pt: [number, number] = f && i + 1 < g.length ? [g[i][0] + (g[i + 1][0] - g[i][0]) * f, g[i][1] + (g[i + 1][1] - g[i][1]) * f] : g[i]
+        const d = toM(p, pt)
+        if (d <= maxM && (!best || d < best.d)) best = { e, k, pt, d }
+      }
+    }
+    return best
+  }
+  /** Stuk lijn van positie k tot het begin (naar vertex a) of het eind (naar vertex b), plus de lengte. */
+  const partial = (e: number, k: number, pt: [number, number], toStart: boolean) => {
+    const g = geomOf(e)
+    const i = Math.floor(k)
+    const pts: [number, number][] = toStart ? [pt, ...g.slice(0, i + 1).reverse()] : [pt, ...g.slice(i + 1)]
+    let m = 0
+    for (let j = 1; j < pts.length; j++) m += toM(pts[j - 1], pts[j])
+    return { pts, m }
+  }
+
   const stationList = Object.entries(file.stations).map(([code, i]) => ({ code, lng: file.nodes[i * 2] / 1e5, lat: file.nodes[i * 2 + 1] / 1e5 }))
 
   return {
+    routeBetween(from, to, maxSnapM = 3000) {
+      const A = snap(from, maxSnapM), B = snap(to, maxSnapM)
+      if (!A || !B) return undefined
+      if (A.e === B.e) {
+        // Op hetzelfde stuk lijn: gewoon het stuk ertussen
+        const g = geomOf(A.e)
+        const [lo, hi] = A.k <= B.k ? [A, B] : [B, A]
+        const pts: [number, number][] = [lo.pt, ...g.slice(Math.floor(lo.k) + 1, Math.floor(hi.k) + 1), hi.pt]
+        const coords = A.k <= B.k ? pts : pts.reverse()
+        let m = 0
+        for (let j = 1; j < coords.length; j++) m += toM(coords[j - 1], coords[j])
+        return { coords, meters: m }
+      }
+      const [aStart, aEnd] = [file.edges[A.e][0], file.edges[A.e][1]]
+      const [bStart, bEnd] = [file.edges[B.e][0], file.edges[B.e][1]]
+      const fromA = { [aStart]: partial(A.e, A.k, A.pt, true), [aEnd]: partial(A.e, A.k, A.pt, false) }
+      const toB = { [bStart]: partial(B.e, B.k, B.pt, true), [bEnd]: partial(B.e, B.k, B.pt, false) }
+      // Dijkstra met twee mogelijke vertrekpunten (beide uiteinden van het eerste stuk)
+      const distTo = new Float64Array(n).fill(Infinity)
+      const via = new Int32Array(n).fill(-1)
+      const heap = new Heap()
+      for (const v of [aStart, aEnd]) { distTo[v] = Math.min(distTo[v], fromA[v].m); heap.push(v, distTo[v]) }
+      const targets = new Set([bStart, bEnd])
+      let settled = 0
+      while (heap.size) {
+        const [d, u] = heap.pop()
+        if (d > distTo[u]) continue
+        if (targets.has(u) && ++settled === targets.size) break
+        for (const { to: w, edge } of adj[u]) {
+          if (edge === A.e || edge === B.e) continue
+          const nd = d + file.edges[edge][2]
+          if (nd < distTo[w]) { distTo[w] = nd; via[w] = edge; heap.push(w, nd) }
+        }
+      }
+      let end = -1, total = Infinity
+      for (const v of [bStart, bEnd]) if (distTo[v] + toB[v].m < total) { total = distTo[v] + toB[v].m; end = v }
+      if (end < 0 || total === Infinity) return undefined
+      const parts: [number, number][][] = []
+      let v = end
+      while (via[v] !== -1) {
+        const e = via[v]
+        const [a, b] = file.edges[e]
+        const prev = a === v ? b : a
+        parts.push(edgeCoords(e, a === prev))
+        v = prev
+      }
+      const head = fromA[v].pts // van het vertrekpunt (op het spoor) naar vertex v
+      const middle = parts.reverse().flatMap((p, i) => (i ? p.slice(1) : p))
+      const tail = toB[end].pts.slice().reverse() // van vertex `end` naar het eindpunt
+      const coords = [...head, ...middle.slice(middle.length ? 1 : 0), ...tail.slice(1)]
+      return { coords, meters: total }
+    },
     hasStation: (code) => code in file.stations,
     nearestStation(lng, lat, maxM = 3000) {
       let best: string | undefined, bestD = maxM
@@ -144,6 +259,13 @@ interface RailTrip {
   ov?: { fromCode?: string; toCode?: string; missedCheckout?: boolean }
 }
 
+/** Gebied van het gedetailleerde Nederlandse spoornet (met stations). */
+const NL_BOX = { s: 50.6, w: 3.2, n: 53.75, e: 7.4 }
+const inNl = (lat?: number, lng?: number) => lat != null && lng != null && lat >= NL_BOX.s && lat <= NL_BOX.n && lng >= NL_BOX.w && lng <= NL_BOX.e
+
+/** Heeft deze reis het Europese spoornet nodig (begin of eind buiten het Nederlandse netwerk)? */
+export const needsEuropeRail = (t: RailTrip) => wantsRail(t) && (!inNl(t.startLat, t.startLng) || !inNl(t.endLat, t.endLng))
+
 /** Heeft deze reis een spoorroute nodig? NS-reizen met stations, en treinreizen uit Google Tijdlijn. */
 export const wantsRail = (t: RailTrip) => !!(t.ov?.fromCode && t.ov.toCode) || (t.mode === 'train' && !t.ov && t.startLat != null && t.endLat != null)
 
@@ -153,21 +275,46 @@ export const wantsRail = (t: RailTrip) => !!(t.ov?.fromCode && t.ov.toCode) || (
  *  - treinreizen uit Google Tijdlijn: via het dichtstbijzijnde station bij begin en eind (binnen 3 km).
  *    Alleen als de spoorroute ongeveer zo lang is als wat Google mat, anders klopt de koppeling niet.
  */
-export function railRoutesFor(trips: RailTrip[], net: RailNetwork): Map<string, number[]> {
+export function railRoutesFor(trips: RailTrip[], net: RailNetwork, europe?: RailNetwork): Map<string, number[]> {
   const out = new Map<string, number[]>()
+  // Kleine haakjes (heen en terug over een zijspoor of parallel spoor bij een station) gladstrijken
+  const tidy = (coords: [number, number][]) => cleanPath(removeLoops(coords)).flat()
+  const fits = (meters: number, t: RailTrip) => !(t.distanceM > 0 && (meters / t.distanceM > 1.6 || meters / t.distanceM < 0.6))
+  /** Via het Europese netwerk (hoofdlijnen), van punt naar punt. */
+  const viaEurope = (t: RailTrip) => {
+    if (!europe || t.startLat == null || t.endLat == null) return undefined
+    const r = europe.routeBetween([t.startLng!, t.startLat], [t.endLng!, t.endLat!], 5000)
+    return r && fits(r.meters, t) ? r : undefined
+  }
   for (const t of trips) {
     if (t.ov) {
       if (!t.ov.fromCode || !t.ov.toCode || t.ov.missedCheckout) continue
-      const r = net.route(t.ov.fromCode, t.ov.toCode)
-      if (r) out.set(t.id, r.coords.flat())
+      const r = net.route(t.ov.fromCode, t.ov.toCode) ?? viaEurope(t)
+      if (r) out.set(t.id, tidy(r.coords))
     } else if (wantsRail(t)) {
-      const a = net.nearestStation(t.startLng!, t.startLat!), b = net.nearestStation(t.endLng!, t.endLat!)
-      if (!a || !b || a === b) continue
-      const r = net.route(a, b)
-      if (!r) continue
-      if (t.distanceM > 0 && (r.meters / t.distanceM > 1.6 || r.meters / t.distanceM < 0.6)) continue
-      out.set(t.id, r.coords.flat())
+      let r: { coords: [number, number][]; meters: number } | undefined
+      if (inNl(t.startLat, t.startLng) && inNl(t.endLat, t.endLng)) {
+        const a = net.nearestStation(t.startLng!, t.startLat!), b = net.nearestStation(t.endLng!, t.endLat!)
+        if (a && b && a !== b) {
+          const nl = net.route(a, b)
+          if (nl && fits(nl.meters, t)) r = nl
+        }
+      }
+      r ??= viaEurope(t)
+      if (r) out.set(t.id, tidy(r.coords))
     }
   }
   return out
+}
+
+let cachedEurope: Promise<RailNetwork> | null = null
+/** Het Europese spoornet (hoofdlijnen); alleen geladen als er treinreizen buiten Nederland zijn. */
+export function loadEuropeRailNetwork(): Promise<RailNetwork> {
+  if (!cachedEurope) {
+    cachedEurope = fetch(`${import.meta.env.BASE_URL}rail/spoornet-europa.json`)
+      .then((r) => { if (!r.ok) throw new Error('Europees spoornet niet gevonden'); return r.json() as Promise<RailFile> })
+      .then(buildRailNetwork)
+    cachedEurope.catch(() => { cachedEurope = null })
+  }
+  return cachedEurope
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanPath, pathLengthM } from './pathclean'
+import { cleanPath, pathLengthM, removeLoops } from './pathclean'
 
 describe('uitschieters weghalen', () => {
   it('haalt een piek weg', () => {
@@ -23,4 +23,17 @@ describe('uitschieters weghalen', () => {
     expect(cleanPath(route)).toEqual(route)
   })
   it('lengte', () => expect(pathLengthM([[5.0, 52.0], [5.0, 52.1]]) / 1000).toBeCloseTo(11.1, 0))
+})
+
+describe('lusjes weghalen', () => {
+  it('knipt een heen-en-terug-haakje uit een route', () => {
+    // oost → 1,5 km noord (zijlijn) → terug → verder oost
+    const route: [number, number][] = [[5.0, 52.0], [5.05, 52.0], [5.0501, 52.007], [5.0502, 52.0135], [5.0503, 52.007], [5.0504, 52.0003], [5.1, 52.0]]
+    const r = removeLoops(route)
+    expect(r).toEqual([[5.0, 52.0], [5.05, 52.0], [5.0504, 52.0003], [5.1, 52.0]])
+  })
+  it('laat een echte bocht staan', () => {
+    const route: [number, number][] = [[5.0, 52.0], [5.05, 52.02], [5.10, 52.0], [5.15, 52.03]]
+    expect(removeLoops(route)).toEqual(route)
+  })
 })

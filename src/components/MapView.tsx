@@ -12,7 +12,7 @@ import { useAchievementData } from '../achievements/useAchievementData'
 import { tileToLngLat } from '../achievements/points'
 import { GROUP_NAMES } from '../achievements/regions'
 import { stationStats } from '../ov'
-import { loadRailNetwork, railRoutesFor, wantsRail } from '../lib/rail'
+import { loadEuropeRailNetwork, loadRailNetwork, needsEuropeRail, railRoutesFor, wantsRail } from '../lib/rail'
 import { cleanFlat } from '../lib/pathclean'
 import { MODES, MODE_ORDER } from '../modes'
 import { greatCircle, unflatten } from '../lib/geo'
@@ -109,7 +109,10 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   useEffect(() => {
     if (!allTrips.some(wantsRail)) return
     let cancelled = false
-    loadRailNetwork().then((net) => { if (!cancelled) setRailRoutes(railRoutesFor(allTrips, net)) }).catch(() => {})
+    Promise.all([
+      loadRailNetwork(),
+      allTrips.some(needsEuropeRail) ? loadEuropeRailNetwork().catch(() => undefined) : Promise.resolve(undefined),
+    ]).then(([net, europe]) => { if (!cancelled) setRailRoutes(railRoutesFor(allTrips, net, europe)) }).catch(() => {})
     return () => { cancelled = true }
   }, [allTrips])
 
