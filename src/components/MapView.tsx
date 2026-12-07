@@ -24,6 +24,7 @@ import { MapControls, type ColorMode, type Layers } from './MapControls'
 import { DrawPanel, type DrawState } from './DrawPanel'
 import { TripEditor } from './TripEditor'
 import { createRoot } from 'react-dom/client'
+import { clearReplay, startReplay, type ReplayLeg, type ReplayStats } from '../map/replay'
 import { deleteManualTrip, lineLengthM, saveManualTrip, segment } from '../lib/manualRoutes'
 import { ROAD_VERSION, hasConsent, longestSegmentM, PROFILES, setConsent } from '../lib/roads'
 
@@ -365,6 +366,45 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   const allPhotosRef = useRef(photos)
   const stationsRef = useRef(stationList)
   const mapsRef = useRef(mapsPointItems)
+  const linesRef = useRef(lines)
+  useEffect(() => { linesRef.current = lines }, [lines])
+
+  // ---------- afspelen ----------
+  const [replay, setReplay] = useState<(ReplayStats & { done: boolean }) | null>(null)
+  const stopReplayRef = useRef<(() => void) | null>(null)
+  const playRef = useRef<(t: Trip, wholeDay: boolean) => void>(() => {})
+  useEffect(() => {
+    playRef.current = (t, wholeDay) => {
+      const m = map.current
+      if (!m) return
+      stopReplayRef.current?.()
+      clearReplay(m)
+      const day = new Date(t.start).toDateString()
+      const feats = linesRef.current.features
+        .filter((f) => wholeDay ? new Date(f.properties!.t as number).toDateString() === day : f.properties!.id === t.id)
+        .sort((a, b) => (a.properties!.t as number) - (b.properties!.t as number))
+      const legs: ReplayLeg[] = feats.map((f) => {
+        const trip = tripByIdRef.current.get(f.properties!.id as string)
+        return {
+          coords: f.geometry.coordinates as [number, number][],
+          color: f.properties!.color as string,
+          label: trip ? `${MODES[trip.mode].emoji} ${trip.name || trip.subtype}` : '',
+          start: f.properties!.t as number,
+        }
+      })
+      setReplay({ label: legs[0]?.label ?? '', legIndex: 0, legs: legs.length, doneM: 0, totalM: 0, at: t.start, progress: 0, done: false })
+      stopReplayRef.current = startReplay(m, legs, (st) => setReplay({ ...st, done: false }), () => {
+        stopReplayRef.current = null
+        setReplay((r) => (r ? { ...r, progress: 1, doneM: r.totalM, done: true } : r))
+      })
+    }
+  })
+  const closeReplay = () => {
+    stopReplayRef.current?.()
+    if (map.current) clearReplay(map.current)
+    setReplay(null)
+  }
+
   useEffect(() => {
     tripByIdRef.current = tripById; placeByKeyRef.current = placeByKey
     photosRef.current = shownPhotos; allPhotosRef.current = photos; stationsRef.current = stationList; mapsRef.current = mapsPointItems
@@ -513,7 +553,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         ${km(t.distanceM / 1000)}${t.durationS ? ` · ${duration(t.durationS)}` : ''}${t.ov?.costEur ? ` · € ${t.ov.costEur.toFixed(2).replace('.', ',')}` : ''}
         ${f?.properties?.dashed && t.mode !== 'flight' ? '<br/><span class="muted small">Alleen begin- en eindpunt bekend</span>' : ''}
         ${photoStrip(photosDuring(allPhotosRef.current, t.start, end))}
-        <div class="popup-actions"><button class="link small" data-edit>✏️ Bewerken</button>
+        <div class="popup-actions"><button class="link small" data-play>▶ Afspelen</button><button class="link small" data-day>▶ Hele dag</button><button class="link small" data-edit>✏️ Bewerken</button>
         ${t.source === 'manual' ? `<button class="link small" data-del="${esc(t.id)}">🗑️ Verwijderen</button>` : ''}</div>`, '320px')
       p?.getElement().querySelector('[data-del]')?.addEventListener('click', async () => {
         if (!confirm(`"${t.name ?? 'Deze rit'}" verwijderen?`)) return
@@ -521,6 +561,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         await deleteManualTrip(t.id)
         await onChangedRef.current?.()
       })
+      p?.getElement().querySelector('[data-play]')?.addEventListener('click', () => { p.remove(); playRef.current(t, false) })
+      p?.getElement().querySelector('[data-day]')?.addEventListener('click', () => { p.remove(); playRef.current(t, true) })
       // Bewerken: dezelfde editor als in de tabel, in de pop-up
       p?.getElement().querySelector('[data-edit]')?.addEventListener('click', (ev) => {
         const holder = (ev.currentTarget as HTMLElement).parentElement!
@@ -745,7 +787,15 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
           layers={layers} onLayers={(l) => update({ layers: l as Layers })}
           hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched > 0 || layers.unmatched} hasMaps={mapsItems.length > 0}
         />
-        {!draw && <button className="draw-toggle" onClick={startDrawing}>✏️ Rit intekenen</button>}
+        {!draw && !replay && <button className="draw-toggle" onClick={startDrawing}>✏️ Rit intekenen</button>}
+        {replay && (
+          <div className="replay-panel">
+            <div className="replay-title">{replay.label}{replay.legs > 1 && <span className="muted"> · rit {replay.legIndex + 1} van {replay.legs}</span>}</div>
+            <div className="replay-stats"><strong>{km(replay.doneM / 1000)}</strong><span className="muted"> van {km(replay.totalM / 1000)} · {date(replay.at)}</span></div>
+            <div className="progress"><div className="progress-fill" style={{ width: `${replay.progress * 100}%` }} /></div>
+            <button className="link small" onClick={closeReplay}>{replay.done ? 'Sluiten' : '■ Stoppen'}</button>
+          </div>
+        )}
         {draw && (
           <DrawPanel s={draw} meters={lineLengthM(drawLine)} busy={drawBusy} consent={drawConsent}
             onChange={changeDraw}

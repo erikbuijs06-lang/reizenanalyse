@@ -64,6 +64,8 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
   - tegels: kaarttegels (zoom 14) op eigen kracht en je grootste aaneengesloten vierkant
   - gemeenten per provincie, landen in volgorde van je eerste bezoek, uiterste punten, verst van huis
 - Kaartlagen **Gebieden** (bezochte gemeenten en landen) en **Tegels**
+- **Afspelen** (▶ in de pop-up van een rit): de rit of je hele dag als filmpje, met een gloeiend spoor en een camera
+  die schuin meevliegt
 - **Ritten bewerken** (✏️ in de tabel of op de kaart): vervoersmiddel en naam aanpassen, verbergen, samenvoegen met de
   volgende rit en alles weer terugdraaien. Je aanpassingen blijven staan als je opnieuw importeert
 - Filters op jaar, vervoersmiddel en virtuele ritten (gelden voor dashboard én kaart)

@@ -188,3 +188,11 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 .trip-editor input, .trip-editor select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 .popup-actions { margin-top: 6px; display: flex; gap: 10px; flex-wrap: wrap; }
 .maplibregl-popup-content .trip-editor { flex-direction: column; align-items: stretch; }
+.replay-panel {
+  position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 4;
+  min-width: 260px; max-width: 90%; padding: 10px 14px; border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(8px);
+  box-shadow: 0 4px 18px rgba(0,0,0,.18); display: flex; flex-direction: column; gap: 4px;
+}
+.replay-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.replay-stats strong { font-size: 1.3em; font-variant-numeric: tabular-nums; }
