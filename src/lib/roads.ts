@@ -27,7 +27,7 @@ type P = [number, number]
 const dist = (a: P, b: P) => haversineM(a[1], a[0], b[1], b[0])
 
 /** Bronnen met een echte GPS-lijn: die hoeven niet op de weg gelegd te worden. */
-const GPS_SOURCES = new Set<Trip['source']>(['strava', 'komoot', 'gpx', 'maps', 'demo'])
+const GPS_SOURCES = new Set<Trip['source']>(['strava', 'komoot', 'gpx', 'maps', 'manual', 'demo'])
 
 /**
  * De lijn zoals die op de kaart staat (zonder weg): begin, eigen punten en eind, zonder uitschieters.

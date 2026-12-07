@@ -50,6 +50,8 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
     OpenStreetMap (routing.openstreetmap.de, FOSSGIS). Begin-, eind- en tussenpunten van die ritten gaan daarvoor naar
     die server; één rit per seconde, elk resultaat wordt bewaard
   - gebieden: gemeenten, buitenlandse regio's en landen; klik voor details; routes lichten op onder de muis
+  - **ritten zelf intekenen** (✏️): punten aanklikken, de lijn volgt wegen (auto, fiets, lopen), het spoor (trein) of
+    gaat recht (vliegtuig, boot); met datum, naam en eventueel terugrit; via de pop-up weer te verwijderen
   - instellingen worden onthouden
 - **Hoogtemeters schatten** (optioneel) voor fiets-, wandel- en hardlooptochten zonder hoogtedata (bijv. uit Google
   Tijdlijn), met de openbare hoogtekaart van Mapzen/AWS; gemarkeerd als geschat
@@ -134,6 +136,7 @@ src/
   mapsHistory.ts        Berekeningen voor het tabblad 🔎 Maps
   lib/plannedRoutes.ts  Aangevinkte Maps-routes omzetten naar ritten
   lib/geocode.ts        Adressen opzoeken (Nominatim)
+  lib/manualRoutes.ts   Zelf ingetekende ritten
   ov.ts                 Berekeningen voor de OV-pagina
   importers/files.ts    Bestanden uit (grote) zips en mappen lezen
   lib/backup.ts         Back-up maken en terugzetten

@@ -21,7 +21,9 @@ import { BASEMAPS, DEM_SOURCE, resolveBasemap, type Basemap } from '../map/style
 import { loadDetailShapes, type DetailShapes } from '../map/regionDetail'
 import { esc, fogPolygon, PLACE_TYPES, photoStrip, photosDuring, yearColorExpression, YEAR_RAMP_CSS } from '../map/helpers'
 import { MapControls, type ColorMode, type Layers } from './MapControls'
-import { ROAD_VERSION, hasConsent, longestSegmentM, PROFILES } from '../lib/roads'
+import { DrawPanel, type DrawState } from './DrawPanel'
+import { deleteManualTrip, lineLengthM, saveManualTrip, segment } from '../lib/manualRoutes'
+import { ROAD_VERSION, hasConsent, longestSegmentM, PROFILES, setConsent } from '../lib/roads'
 
 // MapLibre zoekt zijn achtergrondproces (worker) normaal naast zijn eigen bestand;
 // na het bundelen staat dat elders, dus we vertellen waar het staat.
@@ -36,6 +38,8 @@ interface Props {
   dataVersion: number
   /** Verandert als er ritten op de weg zijn gelegd. */
   roadsVersion?: number
+  /** Na het intekenen of verwijderen van een rit: alles opnieuw laden. */
+  onChanged?: () => Promise<void>
 }
 
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -54,7 +58,7 @@ function loadSettings(): Settings {
   } catch { return DEFAULT_SETTINGS }
 }
 
-export default function MapView({ trips, allTrips, year, dark, dataVersion, roadsVersion = 0 }: Props) {
+export default function MapView({ trips, allTrips, year, dark, dataVersion, roadsVersion = 0, onChanged }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
@@ -77,6 +81,67 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   const [mapsItems, setMapsItems] = useState<MapsItem[]>([])
   const [styleReady, setStyleReady] = useState(0)
   const fitted = useRef(false)
+  // ---------- ritten intekenen ----------
+  const [draw, setDraw] = useState<DrawState | null>(null)
+  const [drawConsent, setDrawConsent] = useState(hasConsent)
+  const drawRef = useRef<DrawState | null>(null)
+  const onChangedRef = useRef(onChanged)
+  useEffect(() => { drawRef.current = draw; onChangedRef.current = onChanged }, [draw, onChanged])
+  const drawLine = useMemo<[number, number][]>(() => {
+    if (!draw || !draw.points.length) return []
+    const out: [number, number][] = [draw.points[0]]
+    for (let i = 1; i < draw.points.length; i++) out.push(...(draw.segments[i] ?? [draw.points[i - 1], draw.points[i]]).slice(1))
+    return out
+  }, [draw])
+  const drawBusy = !!draw && draw.points.slice(1).some((_, i) => !draw.segments[i + 1])
+  /** Stukje lijn naar punt `i` (opnieuw) zoeken en invullen, als dat punt er dan nog is. */
+  const routeTo = (d: DrawState, i: number) => {
+    const a = d.points[i - 1], b = d.points[i]
+    segment(d.mode, a, b, d.follow && (d.mode === 'train' || hasConsent())).then((line) =>
+      setDraw((cur) => {
+        if (!cur || cur.points[i] !== b || cur.points[i - 1] !== a || cur.mode !== d.mode || cur.follow !== d.follow) return cur
+        const segments = [...cur.segments]
+        segments[i] = line
+        return { ...cur, segments }
+      }))
+  }
+  const addPointRef = useRef<(p: [number, number]) => void>(() => {})
+  useEffect(() => {
+    // Buiten de state-update om: zo wordt elk stukje route maar één keer opgevraagd
+    addPointRef.current = (p) => {
+      const cur = drawRef.current
+      if (!cur) return
+      const next = { ...cur, points: [...cur.points, p], segments: [...cur.segments, undefined] }
+      drawRef.current = next
+      setDraw(next)
+      if (next.points.length > 1) routeTo(next, next.points.length - 1)
+    }
+  })
+  const startDrawing = () => {
+    const now = new Date()
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset())
+    setDraw({ points: [], segments: [], mode: 'car', follow: true, name: '', when: now.toISOString().slice(0, 16), returnTrip: false })
+  }
+  const changeDraw = (p: Partial<DrawState>) => {
+    const cur = drawRef.current
+    if (!cur) return
+    const next = { ...cur, ...p }
+    // Ander vervoer of wel/niet wegen volgen: alle stukken opnieuw
+    const reroute = (p.mode && p.mode !== cur.mode) || (p.follow !== undefined && p.follow !== cur.follow)
+    if (reroute) next.segments = next.points.map(() => undefined)
+    drawRef.current = next
+    setDraw(next)
+    if (reroute) for (let i = 1; i < next.points.length; i++) routeTo(next, i)
+  }
+  const saveDrawing = async () => {
+    if (!draw || draw.points.length < 2) return
+    setDraw({ ...draw, saving: true })
+    const start = draw.when ? new Date(draw.when).getTime() : Date.now()
+    await saveManualTrip({ line: drawLine, mode: draw.mode, start, name: draw.name.trim() || `${MODES[draw.mode].label} (ingetekend)`, returnTrip: draw.returnTrip })
+    setDraw(null)
+    await onChanged?.()
+  }
+
   /** Na een stijlwissel moeten alle gegevens opnieuw in de (nieuwe) bronnen. */
   const dataDirty = useRef(true)
   const lastData = useRef<Record<string, unknown>>({})
@@ -386,6 +451,13 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       'circle-color': MODES.train.color[darkBase ? 'dark' : 'light'], 'circle-stroke-color': darkBase ? '#191919' : '#ffffff', 'circle-stroke-width': 2,
     } })
     m.addLayer({ id: 'photos-hit', type: 'circle', source: 'photos', paint: { 'circle-radius': 1, 'circle-opacity': 0 } })
+    // Voorbeeld tijdens het intekenen van een rit
+    add('draw-line'); add('draw-points')
+    m.addLayer({ id: 'draw-line', type: 'line', source: 'draw-line', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': ink, 'line-width': 4, 'line-opacity': 0.85, 'line-dasharray': [1, 0] } })
+    m.addLayer({ id: 'draw-points', type: 'circle', source: 'draw-points',
+      paint: { 'circle-radius': 6, 'circle-color': darkBase ? '#191919' : '#ffffff', 'circle-stroke-color': ink, 'circle-stroke-width': 2.5 } })
+    m.on('click', (e) => { if (drawRef.current) addPointRef.current([e.lngLat.lng, e.lngLat.lat]) })
     // Google Maps-geschiedenis
     m.addLayer({
       id: 'maps-heat', type: 'heatmap', source: 'maps-areas',
@@ -408,6 +480,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
 
     // ----- interactie -----
     const popup = (at: maplibregl.LngLatLike, html: string, width = '280px') => {
+      if (drawRef.current) return undefined // tijdens het intekenen geen pop-ups
       const p = new maplibregl.Popup({ maxWidth: width }).setLngLat(at).setHTML(html).addTo(m)
       fillThumbs(p.getElement())
       return p
@@ -420,12 +493,19 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       const t = f ? tripByIdRef.current.get(f.properties?.id as string) : undefined
       if (!t) return
       const end = t.start + Math.max(t.elapsedS, t.durationS) * 1000
-      popup(e.lngLat, `
+      const p = popup(e.lngLat, `
         <strong>${MODES[t.mode].emoji} ${esc(t.name || t.subtype)}</strong><br/>
         ${date(t.start)} · ${esc(t.subtype)}<br/>
         ${km(t.distanceM / 1000)}${t.durationS ? ` · ${duration(t.durationS)}` : ''}${t.ov?.costEur ? ` · € ${t.ov.costEur.toFixed(2).replace('.', ',')}` : ''}
         ${f?.properties?.dashed && t.mode !== 'flight' ? '<br/><span class="muted small">Alleen begin- en eindpunt bekend</span>' : ''}
-        ${photoStrip(photosDuring(allPhotosRef.current, t.start, end))}`, '300px')
+        ${photoStrip(photosDuring(allPhotosRef.current, t.start, end))}
+        ${t.source === 'manual' ? `<br/><button class="link small" data-del="${esc(t.id)}">🗑️ Verwijderen</button>` : ''}`, '300px')
+      p?.getElement().querySelector('[data-del]')?.addEventListener('click', async () => {
+        if (!confirm(`"${t.name ?? 'Deze rit'}" verwijderen?`)) return
+        p.remove()
+        await deleteManualTrip(t.id)
+        await onChangedRef.current?.()
+      })
     }
     for (const l of ['routes-solid', 'routes-dashed']) m.on('click', l, (e) => { if (!onTopOf(e, ['places', 'stations'])) showTrip(e) })
 
@@ -617,6 +697,15 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     }
   }, [lines, placePoints, photoPoints, stationPoints, mapsPoints, mapsAreas, regionShapes, tileShapes, fog, layers, color, years, timeEnd, styleReady, darkBase])
 
+  // Voorbeeld van de rit die je intekent
+  useEffect(() => {
+    const m = map.current
+    if (!m || !styleReady || !m.getSource('draw-line')) return
+    ;(m.getSource('draw-line') as GeoJSONSource).setData(drawLine.length > 1
+      ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: drawLine } }] } : empty)
+    ;(m.getSource('draw-points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: (draw?.points ?? []).map((pt) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: pt } })) })
+  }, [drawLine, draw, styleReady])
+
   // ---------- legenda ----------
   const modesShown = MODE_ORDER.filter((mode: Mode) => lines.features.some((f) => f.properties?.mode === mode))
   const withoutLine = trips.filter((t) => !t.virtual).length - lines.features.length - hiddenUnmatched
@@ -624,7 +713,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
 
   return (
     <section className="card map-card">
-      <div className="map-wrap" ref={wrap}>
+      <div className={`map-wrap ${draw ? 'drawing' : ''}`} ref={wrap}>
         <div ref={container} className="map" />
         <MapControls
           basemap={settings.basemap} onBasemap={(b) => update({ basemap: b })}
@@ -634,7 +723,17 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
           layers={layers} onLayers={(l) => update({ layers: l as Layers })}
           hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched > 0 || layers.unmatched} hasMaps={mapsItems.length > 0}
         />
-        {timeline && timeline.max > timeline.min && (
+        {!draw && <button className="draw-toggle" onClick={startDrawing}>✏️ Rit intekenen</button>}
+        {draw && (
+          <DrawPanel s={draw} meters={lineLengthM(drawLine)} busy={drawBusy} consent={drawConsent}
+            onChange={changeDraw}
+            onConsent={(on) => { setConsent(on); setDrawConsent(on) }}
+            onUndo={() => setDraw((cur) => cur && { ...cur, points: cur.points.slice(0, -1), segments: cur.segments.slice(0, -1) })}
+            onClear={() => setDraw((cur) => cur && { ...cur, points: [], segments: [] })}
+            onSave={saveDrawing}
+            onCancel={() => setDraw(null)} />
+        )}
+        {timeline && timeline.max > timeline.min && !draw && (
           <div className="timeline">
             <button className="timeline-play" aria-label={playing ? 'Pauzeren' : 'Afspelen'} onClick={() => {
               if (!playing && (timeEnd === null || timeEnd >= timeline.max)) setTimeEnd(timeline.min)

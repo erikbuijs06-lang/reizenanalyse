@@ -109,7 +109,7 @@ export default function App() {
         <p className="muted">Waar je allemaal bent geweest, en hoe.</p>
         {all.length > 0 && (
           <p className="muted small">
-            Bronnen: {sources.map((s) => ({ strava: 'Strava', google: 'Google Tijdlijn', komoot: 'Komoot', gpx: 'GPX-bestanden', maps: 'Google Maps (aangevinkt)', ns: 'NS / OV-chipkaart', demo: 'Demodata' })[s]).join(', ')}
+            Bronnen: {sources.map((s) => ({ strava: 'Strava', google: 'Google Tijdlijn', komoot: 'Komoot', gpx: 'GPX-bestanden', maps: 'Google Maps (aangevinkt)', manual: 'Handmatig ingetekend', ns: 'NS / OV-chipkaart', demo: 'Demodata' })[s]).join(', ')}
             {deduped.removed > 0 && ` · ${fmt0(deduped.removed)} dubbele activiteiten weggelaten (bijv. Google- of Komoot-ritten die ook in Strava of NS staan)`}
           </p>
         )}
@@ -162,7 +162,7 @@ export default function App() {
           ) : view === 'map' ? (
             <Suspense fallback={<p className="card muted">Kaart laden…</p>}>
               <RoadMatchPanel dataVersion={dataVersion} onBatch={() => setRoadsVersion((v) => v + 1)} />
-              <MapView roadsVersion={roadsVersion} trips={filtered} allTrips={all} year={filters.year} dark={dark} dataVersion={dataVersion} />
+              <MapView roadsVersion={roadsVersion} trips={filtered} allTrips={all} year={filters.year} dark={dark} dataVersion={dataVersion} onChanged={handleChanged} />
             </Suspense>
           ) : filtered.length === 0 ? (
             <p className="card muted">Geen activiteiten met deze filters.</p>

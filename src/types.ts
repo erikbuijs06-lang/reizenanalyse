@@ -10,7 +10,7 @@ export type Mode =
   | 'water'
   | 'other'
 
-export type Source = 'strava' | 'google' | 'komoot' | 'gpx' | 'ns' | 'maps' | 'demo'
+export type Source = 'strava' | 'google' | 'komoot' | 'gpx' | 'ns' | 'maps' | 'manual' | 'demo'
 
 /** Eén verplaatsing of activiteit, ongeacht de bron. */
 export interface Trip {

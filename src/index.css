@@ -171,3 +171,16 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .nowrap { white-space: nowrap; }
 tr.route-done td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 tr.route-form td { border-top: none; padding-top: 0; }
+.draw-toggle { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; box-shadow: 0 2px 10px rgba(0,0,0,.15); font-weight: 600; }
+.draw-panel { position: absolute; top: 10px; right: 56px; z-index: 4; width: min(340px, calc(100% - 300px)); min-width: 260px; display: flex; flex-direction: column; gap: 8px;
+  padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 96%, transparent);
+  backdrop-filter: blur(6px); box-shadow: 0 2px 12px rgba(0,0,0,.18); font-size: .88rem; }
+.draw-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.draw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.draw-grid label { display: flex; flex-direction: column; gap: 2px; font-size: .78rem; color: var(--text-2); }
+.draw-grid label.wide { grid-column: 1 / -1; }
+.draw-grid input, .draw-grid select { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; font-size: .88rem; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.draw-stats { color: var(--text-2); }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.map-wrap.drawing .maplibregl-canvas { cursor: crosshair !important; }
+@media (max-width: 640px) { .draw-panel { left: 10px; right: 10px; width: auto; top: auto; bottom: 90px; } }
