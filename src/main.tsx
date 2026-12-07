@@ -8,3 +8,9 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+// Installeerbaar als app (ook op je telefoon) en werkt zonder internet. Alleen in de gebouwde versie,
+// zodat tijdens het ontwikkelen niets uit een oude cache komt.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  addEventListener('load', () => { navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}) })
+}

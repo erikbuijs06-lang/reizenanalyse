@@ -93,6 +93,25 @@ npm test        # draait de tests
 npm run build   # maakt een versie om online te zetten (map dist/)
 ```
 
+## Online zetten en op je telefoon gebruiken
+
+De app kan ook als website online, zodat je hem op je telefoon kunt openen en als app op je beginscherm zet.
+Hij werkt daarna ook zonder internet. Je gegevens gaan niet mee naar GitHub: die blijven in de browser van
+elk apparaat.
+
+1. **Pages aanzetten** (eenmalig): open de repo op github.com → **Settings** → **Pages** → bij *Build and
+   deployment* kies je **Source: GitHub Actions**.
+   - GitHub Pages werkt gratis bij een **openbare** repo. Voor een privé-repo heb je GitHub Pro nodig.
+     De code bevat geen persoonlijke gegevens (je exports staan nooit in de repo), dus openbaar maken kan,
+     via Settings → General → *Danger Zone* → *Change visibility*.
+2. Bij elke push naar `main` bouwt GitHub de app en zet hem online (tabblad **Actions** laat de voortgang zien).
+   Het adres is `https://<jouw-gebruikersnaam>.github.io/reizenanalyse/`.
+3. **Op je telefoon**: open dat adres en kies *Toevoegen aan beginscherm* (iPhone: deelknop → *Zet op
+   beginscherm*; Android/Chrome: menu → *App installeren*).
+4. **Je gegevens meenemen**: elk apparaat (en elk adres) heeft zijn eigen opslag. Maak op je pc een back-up
+   (*Gegevens importeren, back-up en opslag* → *Back-up maken*) en zet die op je telefoon terug met
+   *Back-up terugzetten*.
+
 ## Je Strava-gegevens exporteren
 
 strava.com → Instellingen → Mijn account → *Je account downloaden of verwijderen* → *Aan de slag* → *Archief aanvragen*. Je krijgt een mail met een zip. Sleep die in de app.

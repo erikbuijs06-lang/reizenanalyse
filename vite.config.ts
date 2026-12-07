@@ -3,6 +3,8 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Online (GitHub Pages) staat de app in een submap, bijv. /reizenanalyse/; lokaal gewoon in de hoofdmap
+  base: process.env.BASE_PATH ?? '/',
   plugins: [react()],
   // De rekenworker gebruikt dynamische imports (spoornet), daarvoor is het ES-formaat nodig
   worker: { format: 'es' },
