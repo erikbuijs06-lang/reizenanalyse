@@ -20,7 +20,9 @@ describe('welke ritten', () => {
     expect(needsRoad(trip({ mode: 'water' }))).toBe(false)
     expect(needsRoad(trip({ source: 'strava' }))).toBe(false) // die heeft al GPS
     expect(needsRoad(trip({ distanceM: 200 }))).toBe(true)
-    expect(needsRoad(trip({ distanceM: 100 }))).toBe(false)
+    // Google meldt geen afstand (0): dan telt hemelsbreed
+    expect(needsRoad(trip({ distanceM: 0 }))).toBe(true)
+    expect(needsRoad(trip({ distanceM: 0, endLat: 52.0905, endLng: 5.1205 }))).toBe(false) // nog geen 100 m
     expect(needsRoad(trip({ endLat: undefined }))).toBe(false)
   })
   it('profiel op basis van snelheid', () => {
@@ -86,9 +88,18 @@ describe('resultaat', () => {
       asked.push(url)
       return new Response(JSON.stringify({ code: 'Ok', routes: [{ distance: 41000, geometry: line }], waypoints: asked.length === 1 ? [{ distance: 5 }, { distance: 2600 }, { distance: 8 }] : [{ distance: 5 }, { distance: 8 }] }))
     }) as unknown as typeof fetch
-    const r = await roadFor(trip(), [5.3, 52.6], fetcher)
+    // Tussenpunt dat wel een uitschieter lijkt, maar net niet genoeg om vooraf weggefilterd te worden
+    const r = await roadFor(trip(), [5.02, 52.24], fetcher)
     expect(asked).toHaveLength(2)
     expect(r.method).toBe('begin-eind')
+  })
+  it('een duidelijke uitschieter wordt vooraf weggehaald', async () => {
+    const asked: string[] = []
+    const line = { coordinates: Array.from({ length: 20 }, (_, i) => [5.12 - i * 0.011, 52.09 + i * 0.0147]) }
+    const fetcher = (async (url: string) => { asked.push(url); return new Response(JSON.stringify({ code: 'Ok', routes: [{ distance: 41000, geometry: line }] })) }) as unknown as typeof fetch
+    const r = await roadFor(trip(), [5.0, 52.2, 6.5, 53.2, 4.95, 52.3], fetcher)
+    expect(asked[0]).not.toContain('6.50000')
+    expect(r.status).toBe('ok')
   })
   it('valt terug op begin-eind en daarna op een ander profiel', async () => {
     const asked: string[] = []

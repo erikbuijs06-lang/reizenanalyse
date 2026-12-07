@@ -1,5 +1,6 @@
 import type { Mode, Route, Trip, Visit } from '../types'
 import { flatten, simplify } from '../lib/geo'
+import { cleanPath } from '../lib/pathclean'
 
 /**
  * Google Tijdlijn-export vanaf je telefoon (sinds 2024 staat de tijdlijn op je toestel).
@@ -154,7 +155,7 @@ export function parseGoogleTimeline(data: unknown): GoogleImport {
       if (from) line.push([from.lng, from.lat])
       for (let i = firstAtOrAfter(start); i < pathPts.length && pathPts[i].t <= end; i++) line.push([pathPts[i].lng, pathPts[i].lat])
       if (to) line.push([to.lng, to.lat])
-      if (line.length >= 2) routes.push({ tripId: `google:${sourceId}`, source: 'google', coords: flatten(simplify(line)) })
+      if (line.length >= 2) routes.push({ tripId: `google:${sourceId}`, source: 'google', coords: flatten(simplify(cleanPath(line))) })
     } else if (s.visit?.topCandidate) {
       const c = s.visit.topCandidate
       const loc = parseLatLng(c.placeLocation)

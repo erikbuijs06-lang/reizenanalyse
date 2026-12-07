@@ -13,6 +13,7 @@ import { tileToLngLat } from '../achievements/points'
 import { GROUP_NAMES } from '../achievements/regions'
 import { stationStats } from '../ov'
 import { loadRailNetwork, railRoutesFor } from '../lib/rail'
+import { cleanFlat } from '../lib/pathclean'
 import { MODES, MODE_ORDER } from '../modes'
 import { greatCircle, unflatten } from '../lib/geo'
 import { date, duration, fmt0, km } from '../lib/format'
@@ -84,7 +85,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     let cancelled = false
     Promise.all([db.routes.toArray(), db.visits.toArray(), db.photos.orderBy('takenAt').toArray()]).then(([r, v, ph]) => {
       if (cancelled) return
-      setRoutes(new Map(r.map((x) => [x.tripId, x.coords])))
+      // Google-punten opschonen (uitschieters), ook voor eerder geïmporteerde gegevens
+      setRoutes(new Map(r.map((x) => [x.tripId, x.source === 'google' ? cleanFlat(x.coords) : x.coords])))
       setVisits(v)
       setPhotos(ph)
     })
