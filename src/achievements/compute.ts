@@ -154,9 +154,11 @@ export interface AchievementInput {
   trips: Trip[] // alle (ontdubbelde) verplaatsingen
   regions?: RegionSummary
   tiles?: TileStats
+  /** Gebiedskennis: scores per gebied en ontdekte straten (aandeel 0-1 per gemeente) */
+  knowledge?: { scores: { kind: string; code: string; score: number }[]; streets: number[] }
 }
 
-export function computeAchievements({ trips, regions, tiles }: AchievementInput): Achievement[] {
+export function computeAchievements({ trips, regions, tiles, knowledge }: AchievementInput): Achievement[] {
   const list: Achievement[] = []
   const sorted = trips.filter((t) => !t.virtual).sort((a, b) => a.start - b.start)
   const human = sorted.filter((t) => HUMAN_POWERED_MODES.includes(t.mode))
@@ -416,6 +418,26 @@ export function computeAchievements({ trips, regions, tiles }: AchievementInput)
     for (const n of [5, 10, 20, 30])
       push({ id: `square-${n}`, category: 'Tegels', icon: '⬛', title: `Vierkant van ${n}×${n}`, description: `Vul een aaneengesloten blok van ${n}×${n} tegels`,
         achieved: tiles.maxSquare.size >= n, progress: { current: Math.min(tiles.maxSquare.size, n), target: n } })
+  }
+  // --- Gebiedskennis ---
+  if (knowledge) {
+    const sc = knowledge.scores
+    const kenner = sc.filter((r) => r.score >= 45).length
+    for (const [n, title, icon] of [[1, 'Kenner', '🎓'], [5, 'Gebiedskenner', '🗺️'], [15, 'Wandelende atlas', '📚'], [40, 'Levend naslagwerk', '🧠']] as const)
+      push({ id: `kenner-${n}`, category: 'Gebieden', icon, title, description: `Word Kenner (score 45+) van ${n} ${n === 1 ? 'gebied' : 'gebieden'}`,
+        achieved: kenner >= n, progress: { current: Math.min(kenner, n), target: n } })
+    const local = sc.filter((r) => r.score >= 85).length
+    for (const [n, title, icon] of [[1, 'Local', '🏡'], [3, 'Op meer plekken thuis', '🏘️'], [10, 'Overal thuis', '🌍']] as const)
+      push({ id: `local-${n}`, category: 'Gebieden', icon, title, description: `Word Local (score 85+) van ${n} ${n === 1 ? 'gebied' : 'gebieden'}`,
+        achieved: local >= n, progress: { current: Math.min(local, n), target: n } })
+    const abroad = Math.max(0, ...sc.filter((r) => r.kind === 'land' && r.code !== 'NL').map((r) => r.score))
+    for (const [n, title, icon] of [[25, 'Tweede land', '🧳'], [45, 'Tweede thuis', '🗝️'], [65, 'Halve inwoner', '🛂']] as const)
+      push({ id: `abroad-${n}`, category: 'Gebieden', icon, title, description: `Haal een kennisscore van ${n} in een land buiten Nederland`,
+        achieved: abroad >= n, progress: { current: Math.min(abroad, n), target: n } })
+    const bestStreets = Math.round(Math.max(0, ...knowledge.streets) * 100)
+    for (const [n, title, icon] of [[25, 'Buurtkenner', '🚶'], [50, 'Wijkwijze', '🏘️'], [75, 'Stratenkenner', '🛣️'], [90, 'Wandelende plattegrond', '🗺️']] as const)
+      push({ id: `straten-${n}`, category: 'Gebieden', icon, title, description: `Zie ${n}% van de straten in een gemeente (tab Kennis)`,
+        achieved: bestStreets >= n, progress: { current: Math.min(bestStreets, n), target: n, unit: '%' } })
   }
   return list
 }

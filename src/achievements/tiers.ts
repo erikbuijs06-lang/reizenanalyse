@@ -14,6 +14,7 @@ const SERIES_NAMES: Record<string, string> = {
   'km-all': 'Totale afstand', ride: 'Lange fietsrit', run: 'Hardloopafstand', walk: 'Lange wandeling', climb: 'Klimmen in één keer',
   hm: 'Hoogtemeters', day: 'Grote reisdag', streak: 'Reeks actieve dagen', tiles: 'Tegels', square: 'Grootste vierkant',
   'ov-stations': 'Stations', stations: 'Stations',
+  kenner: 'Gebiedskenner', local: 'Local', abroad: 'Tweede thuis', straten: 'Straten ontdekken',
 }
 
 export const TIER_LABEL: Record<Tier, string> = { bronze: 'Brons', silver: 'Zilver', gold: 'Goud', platinum: 'Platina', diamond: 'Diamant' }

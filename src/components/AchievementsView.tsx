@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Trip } from '../types'
-import { useAchievementData } from '../achievements/useAchievementData'
+import { useAchievementData, useKnowledge } from '../achievements/useAchievementData'
+import { guessHome } from '../journeys'
 import { CATEGORIES, computeAchievements, type Achievement, type Category } from '../achievements/compute'
 import type { SeenPoint } from '../achievements/points'
 import { GROUP_NAMES, admin1Label, type Regions } from '../achievements/regions'
@@ -80,9 +81,14 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
   const { data, error, loading } = useAchievementData(allTrips, dataVersion)
   const [category, setCategory] = useState<Category | 'all'>('all')
 
+  const home = useMemo(() => data ? data.extremes.home ?? guessHome(allTrips, data.points) : undefined, [data, allTrips])
+  const know = useKnowledge(allTrips, dataVersion, home, !!data)
   const achievements = useMemo(
-    () => computeAchievements({ trips: allTrips, regions: data?.regions, tiles: data?.tiles }),
-    [allTrips, data],
+    () => computeAchievements({
+      trips: allTrips, regions: data?.regions, tiles: data?.tiles,
+      knowledge: know.data && { scores: know.data.regions, streets: know.data.streets.map((s) => (s.totalM ? s.seenM / s.totalM : 0)) },
+    }),
+    [allTrips, data, know.data],
   )
 
   const tierOf = useMemo(() => tiers(achievements), [achievements])

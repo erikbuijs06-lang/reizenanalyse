@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Trip } from '../types'
 import { loadRegions, type Regions } from './regions'
 import type { AchievementSummary } from './computeData'
+import type { KnowledgeData } from '../knowledge/computeKnowledge'
 
 export interface AchievementData extends AchievementSummary {
   /** De grenzen zelf, om de gebiedenlaag te tekenen en plaatsnamen te tonen. */
@@ -12,13 +13,21 @@ export interface AchievementData extends AchievementSummary {
 let cache: { key: string; promise: Promise<AchievementData> } | null = null
 let worker: Worker | null = null
 let nextId = 1
-const waiting = new Map<number, { resolve: (r: AchievementSummary) => void; reject: (e: Error) => void }>()
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const waiting = new Map<number, { resolve: (r: any) => void; reject: (e: Error) => void }>()
 
-function inWorker(trips: Trip[]): Promise<AchievementSummary> {
-  if (typeof Worker === 'undefined') return import('./computeData').then((m) => m.computeSummary(trips))
+type Home = { lat: number; lng: number } | undefined
+function local(kind: 'summary' | 'knowledge', trips: Trip[], home: Home): Promise<unknown> {
+  return kind === 'knowledge'
+    ? import('../knowledge/computeKnowledge').then((m) => m.computeKnowledgeData(trips, home))
+    : import('./computeData').then((m) => m.computeSummary(trips))
+}
+
+function inWorker<T>(trips: Trip[], kind: 'summary' | 'knowledge' = 'summary', home?: Home): Promise<T> {
+  if (typeof Worker === 'undefined') return local(kind, trips, home) as Promise<T>
   if (!worker) {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-    worker.onmessage = (e: MessageEvent<{ id: number; ok: boolean; result?: AchievementSummary; error?: string }>) => {
+    worker.onmessage = (e: MessageEvent<{ id: number; ok: boolean; result?: unknown; error?: string }>) => {
       const w = waiting.get(e.data.id)
       waiting.delete(e.data.id)
       if (e.data.ok) w?.resolve(e.data.result!)
@@ -35,18 +44,18 @@ function inWorker(trips: Trip[]): Promise<AchievementSummary> {
   }
   const id = nextId++
   const w = worker
-  return new Promise<AchievementSummary>((resolve, reject) => {
+  return new Promise<T>((resolve, reject) => {
     waiting.set(id, { resolve, reject })
-    w.postMessage({ id, trips })
+    w.postMessage({ id, trips, kind, home })
   }).catch((e: Error) => {
     if (e.message !== 'worker') throw e
-    return import('./computeData').then((m) => m.computeSummary(trips))
+    return local(kind, trips, home) as Promise<T>
   })
 }
 
 function compute(trips: Trip[], key: string): Promise<AchievementData> {
   if (cache?.key === key) return cache.promise
-  const promise = Promise.all([loadRegions(), inWorker(trips)]).then(([regionsData, s]) => ({ ...s, regionsData }))
+  const promise = Promise.all([loadRegions(), inWorker<AchievementSummary>(trips)]).then(([regionsData, s]) => ({ ...s, regionsData }))
   cache = { key, promise }
   promise.catch(() => { if (cache?.promise === promise) cache = null })
   return promise
@@ -64,5 +73,28 @@ export function useAchievementData(allTrips: Trip[], dataVersion: number, enable
       .catch((e) => { if (!cancelled) setState({ error: e instanceof Error ? e.message : String(e), loading: false }) })
     return () => { cancelled = true }
   }, [allTrips, dataVersion, enabled])
+  return state
+}
+
+// ---------- Gebiedskennis ----------
+let kCache: { key: string; promise: Promise<KnowledgeData> } | null = null
+
+/** Gebiedskennis, reizigersprofiel en ontdekte straten (in de worker). `refresh` verhogen = opnieuw rekenen. */
+export function useKnowledge(allTrips: Trip[], dataVersion: number, home: Home, enabled = true, refresh = 0) {
+  const [state, setState] = useState<{ data?: KnowledgeData; error?: string; loading: boolean }>({ loading: true })
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    const key = `${dataVersion}:${allTrips.length}:${home?.lat ?? ''}:${refresh}`
+    if (kCache?.key !== key) {
+      const promise = inWorker<KnowledgeData>(allTrips, 'knowledge', home)
+      kCache = { key, promise }
+      promise.catch(() => { if (kCache?.promise === promise) kCache = null })
+    }
+    kCache.promise
+      .then((data) => { if (!cancelled) setState({ data, loading: false }) })
+      .catch((e) => { if (!cancelled) setState({ error: e instanceof Error ? e.message : String(e), loading: false }) })
+    return () => { cancelled = true }
+  }, [allTrips, dataVersion, home, enabled, refresh])
   return state
 }

@@ -8,7 +8,10 @@ import { db } from '../db'
 import type { MapsItem, Mode, Photo, Trip, Visit } from '../types'
 import { fillThumbs } from '../lib/thumbs'
 import { aggregatePlaces } from '../lib/places'
-import { useAchievementData } from '../achievements/useAchievementData'
+import { useAchievementData, useKnowledge } from '../achievements/useAchievementData'
+import { guessHome } from '../journeys'
+import { levelOf } from '../knowledge/score'
+import type { StreetArea } from '../knowledge/streets'
 import { tileToLngLat } from '../achievements/points'
 import { GROUP_NAMES } from '../achievements/regions'
 import { stationStats } from '../ov'
@@ -46,6 +49,8 @@ interface Props {
   onChanged?: () => Promise<void>
   /** Verandert als er op een andere selectie (bijv. één reis) moet worden ingezoomd. */
   fitKey?: string
+  /** Vanuit het tabblad Kennis: een laag aanzetten en erheen gaan */
+  focus?: { kind: 'streets'; code: string; at: number } | { kind: 'knowledge'; at: number } | null
 }
 
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -55,7 +60,7 @@ const SETTINGS_KEY = 'mijn-reizen:kaart'
 interface Settings { basemap: Basemap; globe: boolean; terrain: boolean; arcs: boolean; color: ColorMode; layers: Layers }
 const DEFAULT_SETTINGS: Settings = {
   basemap: 'auto', globe: false, terrain: false, arcs: true, color: 'mode',
-  layers: { routes: true, places: true, photos: true, stations: true, heat: false, regions: false, tiles: false, fog: false, unmatched: false, maps: false },
+  layers: { routes: true, places: true, photos: true, stations: true, heat: false, regions: false, tiles: false, fog: false, unmatched: false, maps: false, knowledge: false, streets: false },
 }
 function loadSettings(): Settings {
   try {
@@ -94,7 +99,7 @@ class PseudoFullscreen implements maplibregl.IControl {
 // Omgerekende lijnen per routebestand bewaren: bij een ander filter hoeft niet alles opnieuw.
 const geomCache = new WeakMap<number[], { coords: [number, number][]; longest: number }>()
 
-export default function MapView({ trips, allTrips, year, dark, dataVersion, roadsVersion = 0, onChanged, fitKey }: Props) {
+export default function MapView({ trips, allTrips, year, dark, dataVersion, roadsVersion = 0, onChanged, fitKey, focus }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
@@ -199,7 +204,43 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   /** Na een stijlwissel moeten alle gegevens opnieuw in de (nieuwe) bronnen. */
   const dataDirty = useRef(true)
   const lastData = useRef<Record<string, unknown>>({})
-  const ach = useAchievementData(allTrips, dataVersion, layers.regions || layers.tiles || layers.fog)
+  const ach = useAchievementData(allTrips, dataVersion, layers.regions || layers.tiles || layers.fog || layers.knowledge)
+  // Gebiedskennis (alleen uitrekenen als de laag aan staat)
+  const knowHome = useMemo(() => ach.data ? ach.data.extremes.home ?? guessHome(allTrips, ach.data.points) : undefined, [ach.data, allTrips])
+  const know = useKnowledge(allTrips, dataVersion, knowHome, layers.knowledge && !!ach.data)
+  // Ontdekte straten uit de database (de worker rekent ze uit op het tabblad Kennis)
+  const [streetAreas, setStreetAreas] = useState<StreetArea[]>([])
+  useEffect(() => {
+    if (!layers.streets && focus?.kind !== 'streets') return
+    let cancelled = false
+    db.streets.toArray().then((s) => { if (!cancelled) setStreetAreas(s) })
+    return () => { cancelled = true }
+  }, [layers.streets, focus, dataVersion])
+  const streetShapes = useMemo<FeatureCollection>(() => ({
+    type: 'FeatureCollection',
+    features: streetAreas.flatMap((a) => [
+      ...(a.openLines ?? []).map((l) => ({ type: 'Feature' as const, properties: { seen: false }, geometry: { type: 'LineString' as const, coordinates: unflatten(l) } })),
+      ...(a.seenLines ?? []).map((l) => ({ type: 'Feature' as const, properties: { seen: true }, geometry: { type: 'LineString' as const, coordinates: unflatten(l) } })),
+    ]),
+  }), [streetAreas])
+  // Vanuit Kennis: laag aan, routes even uit (anders zie je de laag niet) en erheen
+  const lastFocus = useRef(0)
+  const pendingFit = useRef<LngLatBoundsLike | null>(null)
+  useEffect(() => {
+    if (!focus || focus.at === lastFocus.current) return
+    lastFocus.current = focus.at
+    const on = focus.kind === 'streets' ? { streets: true, routes: false } : { knowledge: true, routes: false }
+    setSettings((cur) => {
+      const next = { ...cur, layers: { ...cur.layers, ...on } }
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(next))
+      return next
+    })
+    setNotice(focus.kind === 'streets'
+      ? 'Oranje = straten die je al zag, grijs = nog te ontdekken. Je routes staan even uit; zet ze terug via ☰ Kaart → Routes.'
+      : 'Hoe donkerder, hoe beter je een gebied kent. Tik op een gebied voor de score. Je routes staan even uit; zet ze terug via ☰ Kaart → Routes.')
+    pendingFit.current = null
+  }, [focus])
+
 
   // ---------- gegevens laden ----------
   useEffect(() => {
@@ -364,12 +405,12 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   const [detail, setDetail] = useState<DetailShapes | null>(null)
   useEffect(() => {
     const d = ach.data
-    if (!layers.regions || !d) return
+    if (!(layers.regions || layers.knowledge) || !d) return
     let cancelled = false
     const visited = [...d.regions.countries.keys()]
     loadDetailShapes(visited, visited.filter((c) => d.regions.admin1Totals.has(c))).then((r) => { if (!cancelled) setDetail(r) })
     return () => { cancelled = true }
-  }, [layers.regions, ach.data])
+  }, [layers.regions, layers.knowledge, ach.data])
 
   const regionShapes = useMemo(() => {
     const d = ach.data
@@ -392,6 +433,53 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       admin1: { type: 'FeatureCollection', features: admin1.map((f) => ({ ...f, properties: { ...f.properties, visited: d.regions.admin1.has(f.properties.code), first: d.regions.admin1.get(f.properties.code)?.first ?? 0 } })) } as FeatureCollection,
     }
   }, [ach.data, detail])
+
+  // Gebiedskennis: dezelfde vormen, met de score erbij (gemeenten in NL, regio's of anders het hele land elders)
+  const knowShapes = useMemo(() => {
+    const k = know.data
+    if (!k || !layers.knowledge) return { gem: empty, countries: empty, admin1: empty }
+    const byId = new Map(k.regions.map((r) => [r.id, r]))
+    const withScore = (fc: FeatureCollection, kind: string) => ({
+      type: 'FeatureCollection' as const,
+      features: fc.features.flatMap((f) => {
+        const r = byId.get(`${kind}:${(f.properties as { code: string }).code}`)
+        return r ? [{ ...f, properties: { ...f.properties, kid: r.id, score: r.score, name: r.name } }] : []
+      }),
+    })
+    const admin1 = withScore(regionShapes.admin1, 'regio')
+    const withAdmin1 = new Set(admin1.features.map((f) => (f.properties as unknown as { country: string }).country))
+    const countries = withScore(regionShapes.countries, 'land')
+    countries.features = countries.features.filter((f) => { const c = (f.properties as unknown as { code: string }).code; return c !== 'NL' && !withAdmin1.has(c) })
+    return { gem: withScore(regionShapes.gem, 'gem'), admin1, countries }
+  }, [know.data, layers.knowledge, regionShapes])
+  const knowRef = useRef(know.data)
+  useEffect(() => { knowRef.current = know.data }, [know.data])
+
+  const fitNow = (b: LngLatBoundsLike) => {
+    const m = map.current
+    if (m && styleReady) { m.fitBounds(b, { padding: 30, duration: 900, maxZoom: 14 }); fitted.current = true; pendingFit.current = null }
+    else pendingFit.current = b
+  }
+  const focusBoundsDone = useRef(0)
+  useEffect(() => {
+    if (!focus || focusBoundsDone.current === focus.at) return
+    let flat: number[] = []
+    if (focus.kind === 'streets') flat = streetAreas.find((x) => x.code === focus.code)?.ways.flat() ?? []
+    else {
+      // Waar je gebieden kent, zonder de verre uitschieters: gemeenten als je die hebt, anders regio's en landen
+      const fc = knowShapes.gem.features.length ? knowShapes.gem : { type: 'FeatureCollection', features: [...knowShapes.admin1.features, ...knowShapes.countries.features] } as FeatureCollection
+      for (const f of fc.features) {
+        const g = f.geometry as { type: string; coordinates: number[][][] | number[][][][] }
+        const rings = (g.type === 'Polygon' ? [g.coordinates] : g.coordinates) as number[][][][]
+        for (const poly of rings) for (const [x, y] of poly[0]) flat.push(x, y)
+      }
+    }
+    if (flat.length < 4) return
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (let i = 0; i < flat.length; i += 2) { x0 = Math.min(x0, flat[i]); x1 = Math.max(x1, flat[i]); y0 = Math.min(y0, flat[i + 1]); y1 = Math.max(y1, flat[i + 1]) }
+    focusBoundsDone.current = focus.at
+    fitNow([[x0, y0], [x1, y1]])
+  })
 
   const tileShapes = useMemo<FeatureCollection>(() => {
     const d = ach.data
@@ -515,6 +603,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       m.addSource(id, { type: 'geojson', data: empty, ...opts })
     // Grenzen mogen op lage zoom wat grover (minder punten = sneller tekenen); ingezoomd blijven ze precies
     for (const id of ['region-countries', 'region-admin1', 'region-gem']) add(id, { tolerance: 0.8 })
+    for (const id of ['know-countries', 'know-admin1', 'know-gem']) add(id, { tolerance: 0.8 })
+    add('streets', { tolerance: 0.3 })
     for (const id of ['arcs', 'tiles', 'fog', 'places', 'stations', 'maps-points', 'maps-areas']) add(id)
     add('routes', { promoteId: 'id', tolerance: 0.5 })
     add('photos', { cluster: true, clusterRadius: 48, clusterMaxZoom: 16, clusterProperties: { newest: ['max', ['get', 'i']] } })
@@ -525,6 +615,17 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     m.addLayer({ id: 'region-admin1-line', type: 'line', source: 'region-admin1', paint: { 'line-color': darkBase ? '#6a6a6a' : '#a8a8a8', 'line-width': 0.7 } })
     m.addLayer({ id: 'region-gem', type: 'fill', source: 'region-gem', paint: { 'fill-color': accent, 'fill-opacity': ['case', ['get', 'visited'], 0.35, 0] } })
     m.addLayer({ id: 'region-gem-line', type: 'line', source: 'region-gem', paint: { 'line-color': darkBase ? '#5a5a5a' : '#b5b5b5', 'line-width': 0.5 } })
+    // Gebiedskennis: van geel (net geweest) via rood naar diep paars (local)
+    const knowColor: ExpressionSpecification = ['interpolate', ['linear'], ['get', 'score'], 0, '#fde68a', 15, '#fbbf24', 30, '#f97316', 50, '#ef4444', 70, '#c026d3', 90, '#4c1d95']
+    for (const id of ['know-countries', 'know-admin1', 'know-gem']) {
+      m.addLayer({ id, type: 'fill', source: id, paint: { 'fill-color': knowColor, 'fill-opacity': 0.55 } })
+      m.addLayer({ id: `${id}-line`, type: 'line', source: id, paint: { 'line-color': darkBase ? '#111' : '#fff', 'line-width': 0.6, 'line-opacity': 0.8 } })
+    }
+    // Ontdekte straten: gezien fel, nog te ontdekken grijs
+    m.addLayer({ id: 'streets-open', type: 'line', source: 'streets', filter: ['!', ['get', 'seen']], layout: { 'line-cap': 'round' },
+      paint: { 'line-color': darkBase ? '#555' : '#b8b8b8', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 16, 2.5] } })
+    m.addLayer({ id: 'streets-seen', type: 'line', source: 'streets', filter: ['get', 'seen'], layout: { 'line-cap': 'round' },
+      paint: { 'line-color': darkBase ? '#ffb347' : '#e8590c', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 16, 4] } })
     // Tegels
     m.addLayer({ id: 'tiles', type: 'fill', source: 'tiles', filter: ['!', ['has', 'max']], paint: { 'fill-color': ink, 'fill-opacity': 0.14, 'fill-outline-color': darkBase ? '#9c9c9c' : '#666666' } })
     m.addLayer({ id: 'tiles-max', type: 'line', source: 'tiles', filter: ['has', 'max'], paint: { 'line-color': ink, 'line-width': 2.5 } })
@@ -681,6 +782,17 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       const group = p.group ? `<br/><span class="muted small">${esc(GROUP_NAMES[p.group] ?? p.group)}</span>` : ''
       popup(e.lngLat, `<strong>${esc(p.name)}</strong>${group}<br/>${p.visited === false ? '<span class="muted">Nog niet bezocht</span>' : `Eerste keer: ${date(p.first)}`}`, '240px')
     }
+    const knowPopup = (e: maplibregl.MapLayerMouseEvent) => {
+      const id = e.features?.[0]?.properties?.kid as string | undefined
+      const r = id ? knowRef.current?.regions.find((x) => x.id === id) : undefined
+      if (!r) return
+      const lv = levelOf(r.score)
+      popup(e.lngLat, `<strong>${esc(r.name)}</strong><br/>${lv.emoji} ${lv.title} · <strong>${r.score}</strong>/100<br/>
+        <span class="small">${fmt0(r.parts.spread * 100)}% verkend · ${fmt0(r.days)} ${r.days === 1 ? 'dag' : 'dagen'}</span><br/><span class="muted small">💡 ${esc(r.tip)}</span>`, '260px')
+    }
+    m.on('click', 'know-gem', knowPopup)
+    m.on('click', 'know-admin1', (e) => { if (!onTopOf(e, ['know-gem'])) knowPopup(e) })
+    m.on('click', 'know-countries', (e) => { if (!onTopOf(e, ['know-gem', 'know-admin1'])) knowPopup(e) })
     m.on('click', 'region-gem', (e) => regionPopup(e, 'region-gem'))
     m.on('click', 'region-admin1', (e) => { if (!onTopOf(e, ['region-gem'])) regionPopup(e, 'region-admin1') })
     for (const l of ['places', 'stations']) {
@@ -770,6 +882,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     set('region-countries', regionShapes.countries)
     set('region-admin1', regionShapes.admin1)
     set('tiles', tileShapes)
+    set('know-countries', knowShapes.countries); set('know-admin1', knowShapes.admin1); set('know-gem', knowShapes.gem)
+    set('streets', streetShapes)
     set('fog', fog)
     if (dataDirty.current || lastData.current.photos !== photoPoints || showPhotosRef.current !== layers.photos) {
       lastData.current.photos = photoPoints
@@ -793,6 +907,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     for (const l of ['region-countries', 'region-admin1', 'region-admin1-line', 'region-gem', 'region-gem-line']) vis(l, layers.regions)
     vis('tiles', layers.tiles); vis('tiles-max', layers.tiles)
     vis('fog', layers.fog)
+    for (const l of ['know-countries', 'know-admin1', 'know-gem']) { vis(l, layers.knowledge); vis(`${l}-line`, layers.knowledge) }
+    vis('streets-open', layers.streets); vis('streets-seen', layers.streets)
 
     // Kleur: per vervoersmiddel, per jaar, of gloed (alle routes in één warme kleur, vaak gereden = feller)
     const lineColor = (glow ? (darkBase ? '#ffb347' : '#e8590c') : color === 'year' ? yearColorExpression(years.min, years.max, darkBase) : ['get', 'color']) as ExpressionSpecification
@@ -814,6 +930,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     filter('arcs', combine(null))
     filter('routes-hit', combine(null)) // ook vluchten: de boog zelf is dun en moeilijk te raken
 
+    // Vanuit Kennis: inzoomen op de gemeente of de gebieden
+    if (pendingFit.current) { m.fitBounds(pendingFit.current, { padding: 30, duration: 0, maxZoom: 14 }); pendingFit.current = null; fitted.current = true; lastFitKey.current = fitKey }
     // Andere selectie (een reis): inzoomen op precies die ritten, vluchten inbegrepen
     if (fitKey !== lastFitKey.current) {
       lastFitKey.current = fitKey
@@ -840,7 +958,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         fitted.current = true
       }
     }
-  }, [fitKey, lines, arcShapes, arcs, flights, placePoints, photoPoints, stationPoints, mapsPoints, mapsAreas, regionShapes, tileShapes, fog, layers, color, years, timeEnd, styleReady, darkBase])
+  }, [fitKey, lines, arcShapes, arcs, flights, knowShapes, streetShapes, placePoints, photoPoints, stationPoints, mapsPoints, mapsAreas, regionShapes, tileShapes, fog, layers, color, years, timeEnd, styleReady, darkBase])
 
   // Voorbeeld van de rit die je intekent
   useEffect(() => {
@@ -871,7 +989,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
           }}
           color={color} onColor={(c) => update({ color: c })}
           layers={layers} onLayers={(l) => update({ layers: l as Layers })}
-          hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched > 0 || layers.unmatched} hasMaps={mapsItems.length > 0}
+          hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched > 0 || layers.unmatched} hasMaps={mapsItems.length > 0} hasStreets={streetAreas.length > 0 || layers.streets}
         />
         {!draw && !replay && <button className="draw-toggle" onClick={startDrawing}>✏️ Rit intekenen</button>}
         {notice && <div className="map-notice small" role="status">{notice} <button className="link small" onClick={() => setNotice(null)}>✕</button></div>}

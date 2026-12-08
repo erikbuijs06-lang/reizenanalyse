@@ -65,6 +65,15 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
   - tegels: kaarttegels (zoom 14) op eigen kracht en je grootste aaneengesloten vierkant
   - gemeenten per provincie, landen in volgorde van je eerste bezoek, uiterste punten, verst van huis
 - Kaartlagen **Gebieden** (bezochte gemeenten en landen) en **Tegels**
+- **Gebiedskennis** (tab 🎓 Kennis):
+  - een score van 0 tot 100 per land, regio, provincie en gemeente: hoeveel je ervan zag, hoe lang en hoe vaak je er
+    was, en hoe (lopen en fietsen tellen zwaarder dan erdoorheen rijden of vliegen). Van 🚄 Doorreiziger tot 🏡 Local
+  - je **reizigersprofiel**: hoeveel tijd je in de stad, in dorpen, in de natuur, aan het water, in de bergen en ver
+    van huis doorbrengt, met een cultuur-natuurmeter en een persona (bijv. "De Woudloper")
+  - **straten ontdekken**: haal (met toestemming) de straten van een gemeente op bij OpenStreetMap en zie welk deel
+    je al zag, ook als oranje/grijze lijnen op de kaart
+  - **vergelijk met een vriend** via een korte code (alleen scores, geen plekken)
+  - kaartlaag **Gebiedskennis**: gebieden gekleurd naar je score
 - **Jouw jaar in beeld** (🎁 bij Statistieken): je jaar als slides in Wrapped-stijl, en als afbeelding om op te slaan of te delen
 - **Reizen** (tab 🧳): je vakanties en uitstapjes worden automatisch herkend (minstens twee dagen ver van huis), met
   per reis een pagina: landen, kilometers per vervoermiddel, dag voor dag je ritten en foto's, en "Toon op de kaart"
@@ -188,6 +197,9 @@ scripts/build-stations.py Maakt public/stations/ opnieuw
 ```
 
 ## Bronnen
+
+- Plaatsen met inwonertal: [GeoNames](https://www.geonames.org/) (CC BY 4.0); kust en meren: Natural Earth (publiek domein). Opnieuw te bouwen met `scripts/build-geo.py`.
+- Straten (alleen als je ze ophaalt): © OpenStreetMap-bijdragers (ODbL), via de Overpass-API.
 
 - Gemeente- en provinciegrenzen: CBS/PDOK, vereenvoudigd via [cartomap/nl](https://github.com/cartomap/nl) (opzoeken);
   gedetailleerde weergave uit OpenStreetMap (© OpenStreetMap-bijdragers, ODbL), gekoppeld via de CBS-gemeentecode

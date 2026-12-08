@@ -1,7 +1,7 @@
 /** Grenzen van landen, provincies en gemeenten, met een snelle "in welk gebied ligt dit punt?". */
 
-type Ring = [number, number][]
-type MultiPolygon = Ring[][]
+export type Ring = [number, number][]
+export type MultiPolygon = Ring[][]
 
 export interface RegionFeature<P> {
   type: 'Feature'

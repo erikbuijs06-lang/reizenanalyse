@@ -21,13 +21,15 @@ const AchievementsView = lazy(() => import('./components/AchievementsView'))
 const OvView = lazy(() => import('./components/OvView'))
 const MapsHistoryView = lazy(() => import('./components/MapsHistoryView'))
 const JourneysView = lazy(() => import('./components/JourneysView'))
+const KnowledgeView = lazy(() => import('./components/KnowledgeView'))
 const Wrapped = lazy(() => import('./components/Wrapped').then((m) => ({ default: m.Wrapped })))
 
 export default function App() {
   const [trips, setTrips] = useState<Trip[] | null>(null)
   const [filters, setFilters] = useState<Filters>({ year: null, modes: new Set(MODE_ORDER), includeVirtual: true })
   const dark = useDarkMode()
-  const [view, setView] = useState<'stats' | 'map' | 'journeys' | 'ov' | 'maps' | 'achievements'>('stats')
+  const [view, setView] = useState<'stats' | 'map' | 'journeys' | 'knowledge' | 'ov' | 'maps' | 'achievements'>('stats')
+  const [mapFocus, setMapFocus] = useState<{ kind: 'streets'; code: string; at: number } | { kind: 'knowledge'; at: number } | null>(null)
   // Een reis op de kaart tonen: alleen ritten in die periode
   const [wrappedYear, setWrappedYear] = useState<number | null>(null)
   const [mapRange, setMapRange] = useState<{ from: number; to: number; label: string } | null>(null)
@@ -139,12 +141,13 @@ export default function App() {
             <button role="tab" aria-selected={view === 'stats'} onClick={() => setView('stats')}><span className="tab-ico" aria-hidden>📊</span><span className="tab-label">Statistieken</span></button>
             <button role="tab" aria-selected={view === 'map'} onClick={() => setView('map')}><span className="tab-ico" aria-hidden>🗺️</span><span className="tab-label">Kaart</span></button>
             <button role="tab" aria-selected={view === 'journeys'} onClick={() => setView('journeys')}><span className="tab-ico" aria-hidden>🧳</span><span className="tab-label">Reizen</span></button>
+            <button role="tab" aria-selected={view === 'knowledge'} onClick={() => setView('knowledge')}><span className="tab-ico" aria-hidden>🎓</span><span className="tab-label">Kennis</span></button>
             {hasOv && <button role="tab" aria-selected={view === 'ov'} onClick={() => setView('ov')}><span className="tab-ico" aria-hidden>🚆</span><span className="tab-label">OV</span></button>}
             {mapsCount > 0 && <button role="tab" aria-selected={view === 'maps'} onClick={() => setView('maps')}><span className="tab-ico" aria-hidden>🔎</span><span className="tab-label">Maps</span></button>}
             <button role="tab" aria-selected={view === 'achievements'} onClick={() => setView('achievements')}><span className="tab-ico" aria-hidden>🏆</span><span className="tab-label">Achievements</span></button>
           </nav>
 
-          {view !== 'achievements' && view !== 'journeys' && !(view === 'map' && mapRange) && <div className="filters" role="toolbar" aria-label="Filters">
+          {view !== 'achievements' && view !== 'journeys' && view !== 'knowledge' && !(view === 'map' && mapRange) && <div className="filters" role="toolbar" aria-label="Filters">
             <select value={filters.year ?? ''} onChange={(e) => setFilters({ ...filters, year: e.target.value ? +e.target.value : null })} aria-label="Jaar">
               <option value="">Alle jaren</option>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -179,6 +182,12 @@ export default function App() {
             <Suspense fallback={<p className="card muted">Laden…</p>}>
               <JourneysView allTrips={all} dataVersion={dataVersion} onShowOnMap={(r) => { setMapRange(r); setView('map') }} />
             </Suspense>
+          ) : view === 'knowledge' ? (
+            <Suspense fallback={<p className="card muted">Laden…</p>}>
+              <KnowledgeView allTrips={all} dataVersion={dataVersion} dark={dark}
+                onShowStreets={(code) => { setMapRange(null); setMapFocus({ kind: 'streets', code, at: Date.now() }); setView('map') }}
+                onShowKnowledgeMap={() => { setMapRange(null); setMapFocus({ kind: 'knowledge', at: Date.now() }); setView('map') }} />
+            </Suspense>
           ) : view === 'achievements' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
               <AchievementsView allTrips={all} dataVersion={dataVersion} />
@@ -195,7 +204,7 @@ export default function App() {
                   </span>
                 </div>
               )}
-              <MapView fitKey={mapRange ? `${mapRange.from}` : 'all'} roadsVersion={roadsVersion} trips={mapRange ? all.filter((t) => t.start >= mapRange.from && t.start <= mapRange.to) : filtered} allTrips={all} year={filters.year} dark={dark} dataVersion={dataVersion} onChanged={handleChanged} />
+              <MapView focus={mapFocus} fitKey={mapRange ? `${mapRange.from}` : 'all'} roadsVersion={roadsVersion} trips={mapRange ? all.filter((t) => t.start >= mapRange.from && t.start <= mapRange.to) : filtered} allTrips={all} year={filters.year} dark={dark} dataVersion={dataVersion} onChanged={handleChanged} />
             </Suspense>
           ) : filtered.length === 0 ? (
             <p className="card muted">Geen activiteiten met deze filters.</p>

@@ -382,3 +382,52 @@ body.no-scroll { overflow: hidden; }
   .map-wrap.drawing .map-panel { display: none; }
   .map-notice { top: auto; bottom: 110px; }
 }
+
+/* ---------- Gebiedskennis ---------- */
+.profile-card { background: linear-gradient(135deg, color-mix(in srgb, #7c3aed 10%, var(--surface)), var(--surface) 60%); }
+.profile-head { display: flex; gap: 16px; align-items: center; }
+.profile-emoji { font-size: 3.4rem; line-height: 1; filter: drop-shadow(0 4px 10px rgba(124,58,237,.25)); }
+.profile-title { font-size: 1.5rem; margin: 2px 0 4px; letter-spacing: -.02em; }
+.profile-head p { margin: 0; max-width: 620px; }
+.profile-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: 16px; align-items: center; margin-top: 8px; }
+.profile-side { display: flex; flex-direction: column; gap: 14px; }
+.cn-labels { display: flex; justify-content: space-between; font-weight: 600; }
+.cn-track { position: relative; height: 10px; border-radius: 5px; margin: 6px 0; background: linear-gradient(90deg, #f97316, #fde68a 50%, #16a34a); }
+.cn-dot { position: absolute; top: 50%; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); border: 3px solid var(--text); transform: translate(-50%, -50%); box-shadow: 0 2px 6px rgba(0,0,0,.25); transition: left .6s; }
+.axis-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; }
+.axis-list div { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border); padding: 2px 0; }
+.level-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 10px; font-weight: 600; }
+.know-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
+.know-row { display: grid; grid-template-columns: 26px minmax(0, 1.3fr) minmax(60px, 1fr) 40px; gap: 10px; align-items: center; padding: 9px 4px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.know-row:hover { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.know-rank { text-align: right; font-variant-numeric: tabular-nums; }
+.know-name { display: flex; flex-direction: column; min-width: 0; }
+.know-name strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.know-level { font-weight: 600; }
+.know-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.know-bar span { display: block; height: 100%; border-radius: 4px; transition: width .6s; }
+.know-score { font-size: 1.35rem; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.know-detail { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+.know-parts { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.streets-list { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 12px; }
+.streets-head { display: flex; justify-content: space-between; align-items: baseline; }
+.streets-pct { font-size: 1.3rem; font-weight: 800; color: #e8590c; font-variant-numeric: tabular-nums; }
+.streets-add { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.streets-add select { flex: 1; min-width: 180px; }
+.compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.compare-grid label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.compare-grid input, .compare-grid textarea { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.compare-table { width: 100%; border-collapse: collapse; }
+.compare-table td, .compare-table th { padding: 5px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+.compare-table .num { text-align: center; width: 44px; font-variant-numeric: tabular-nums; }
+.compare-table .vs { width: 40%; }
+.vs-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--border); }
+.vs-bar .me { background: #7c3aed; } .vs-bar .them { background: #f97316; margin-left: auto; }
+@media (max-width: 640px) {
+  .profile-body, .compare-grid { grid-template-columns: 1fr; }
+  .profile-emoji { font-size: 2.6rem; }
+  .know-row { grid-template-columns: 22px minmax(0, 1fr) 60px 34px; gap: 8px; }
+}
+
+.tabs button .tab-ico { margin-right: 6px; }
+@media (max-width: 640px) { .tabs button .tab-ico { margin-right: 0; } }

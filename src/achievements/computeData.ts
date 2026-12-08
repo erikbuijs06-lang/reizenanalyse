@@ -17,11 +17,9 @@ export interface AchievementSummary {
  * Bezochte gebieden, tegels en uiterste punten voor álle verplaatsingen. Draait normaal in een Web Worker
  * (zie worker.ts), zodat de app niet hapert terwijl duizenden ritten tegen alle grenzen worden gelegd.
  */
-export async function computeSummary(trips: Trip[]): Promise<AchievementSummary> {
-  const [regionsData, routeRows, visits, photos, roads, labels] = await Promise.all([
-    loadRegions(), db.routes.toArray(), db.visits.toArray() as Promise<Visit[]>, db.photos.toArray(),
-    db.roads.where('status').equals('ok').toArray(), db.maps.where('kind').equals('label').toArray(),
-  ])
+/** De beste lijn per rit: over de weg gelegd → over het spoor (treinen) → eigen GPS-punten. */
+export async function loadBestRoutes(trips: Trip[]): Promise<Map<string, number[]>> {
+  const [routeRows, roads] = await Promise.all([db.routes.toArray(), db.roads.where('status').equals('ok').toArray()])
   const routes = new Map(routeRows.map((r) => [r.tripId, r.source === 'google' ? cleanFlat(r.coords) : r.coords]))
   // Ritten die over echte wegen zijn gelegd: die lijn is nauwkeuriger dan de Google-tussenpunten
   for (const r of roads) routes.set(r.tripId, r.coords!)
@@ -32,6 +30,14 @@ export async function computeSummary(trips: Trip[]): Promise<AchievementSummary>
     const europe = trips.some(needsEuropeRail) ? await loadEuropeRailNetwork().catch(() => undefined) : undefined
     if (net) for (const [id, coords] of railRoutesFor(trips, net, europe)) routes.set(id, coords)
   }
+  return routes
+}
+
+export async function computeSummary(trips: Trip[]): Promise<AchievementSummary> {
+  const [regionsData, routes, visits, photos, labels] = await Promise.all([
+    loadRegions(), loadBestRoutes(trips), db.visits.toArray() as Promise<Visit[]>, db.photos.toArray(),
+    db.maps.where('kind').equals('label').toArray(),
+  ])
   const points = collectPoints(trips, routes, visits, photos)
   return {
     regions: summarizeRegions(points, regionsData),

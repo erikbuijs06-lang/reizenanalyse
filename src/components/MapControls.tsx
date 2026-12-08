@@ -9,6 +9,10 @@ export interface Layers {
   unmatched: boolean
   /** Google Maps-geschiedenis: zoekopdrachten, opgevraagde routes, bekeken plekken */
   maps: boolean
+  /** Gebieden ingekleurd naar hoe goed je ze kent */
+  knowledge: boolean
+  /** Straten die je al zag (voor gemeenten waarvan je de straten ophaalde) */
+  streets: boolean
 }
 
 interface Props {
@@ -18,7 +22,7 @@ interface Props {
   arcs: boolean; onArcs: (a: boolean) => void; hasFlights: boolean
   color: ColorMode; onColor: (c: ColorMode) => void
   layers: Layers; onLayers: (l: Partial<Layers>) => void
-  hasStations: boolean; hasPhotos: boolean; hasPlaces: boolean; hasUnmatched: boolean; hasMaps: boolean
+  hasStations: boolean; hasPhotos: boolean; hasPlaces: boolean; hasUnmatched: boolean; hasMaps: boolean; hasStreets: boolean
 }
 
 const LAYER_INFO: [keyof Layers, string, string][] = [
@@ -30,6 +34,8 @@ const LAYER_INFO: [keyof Layers, string, string][] = [
   ['heat', 'Hittekaart', 'Waar je de meeste tijd doorbracht'],
   ['maps', 'Maps-geschiedenis', 'Waar je zocht, routes opvroeg en op de kaart rondkeek (Google Maps)'],
   ['regions', 'Gebieden', 'Bezochte gemeenten, regio’s en landen'],
+  ['knowledge', 'Gebiedskennis', 'Gebieden gekleurd naar hoe goed je ze kent (0-100)'],
+  ['streets', 'Ontdekte straten', 'Welke straten je al zag in de gemeenten die je ophaalde (tab Kennis)'],
   ['tiles', 'Tegels', 'Ontdekte vakjes op eigen kracht'],
   ['fog', 'Kraskaart', 'De wereld is donker waar je nog niet was'],
 ]
@@ -38,7 +44,7 @@ const LAYER_INFO: [keyof Layers, string, string][] = [
 export function MapControls(p: Props) {
   // Op een telefoon begint het paneel dicht, anders bedekt het de halve kaart
   const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth > 640)
-  const available = (k: keyof Layers) => (k === 'stations' ? p.hasStations : k === 'photos' ? p.hasPhotos : k === 'places' || k === 'heat' ? p.hasPlaces : k === 'unmatched' ? p.hasUnmatched : k === 'maps' ? p.hasMaps : true)
+  const available = (k: keyof Layers) => (k === 'stations' ? p.hasStations : k === 'photos' ? p.hasPhotos : k === 'places' || k === 'heat' ? p.hasPlaces : k === 'unmatched' ? p.hasUnmatched : k === 'maps' ? p.hasMaps : k === 'streets' ? p.hasStreets : true)
   return (
     <div className={`map-panel ${open ? 'open' : ''}`}>
       <button className="map-panel-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
