@@ -235,6 +235,7 @@ export default function App() {
           )}
         </>
       )}
+      <footer className="app-version muted small">Mijn Reizen · versie {__APP_VERSION__}</footer>
     </main>
   )
 }

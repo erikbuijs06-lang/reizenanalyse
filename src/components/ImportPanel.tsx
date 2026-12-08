@@ -211,7 +211,7 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
         <div className="import-actions center">
           <label className={`button ${busy ? 'disabled' : ''}`}>
             Bestanden kiezen
-            <input type="file" multiple hidden disabled={busy} accept=".zip,.csv,.json,.gz,.gpx,.tcx,.fit,image/*,video/*"
+            <input type="file" multiple hidden disabled={busy}
               onChange={(e) => { handleFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
           </label>
           <label className={`button ${busy ? 'disabled' : ''}`}>
