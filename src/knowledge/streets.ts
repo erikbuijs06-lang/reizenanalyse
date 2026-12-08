@@ -21,7 +21,7 @@ export interface StreetArea {
 }
 
 export const STREETS_CONSENT_KEY = 'mijn-reizen:straten-toestemming'
-const ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+const ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
 // Straten waar je kunt komen: geen snelwegen, geen opritten of losse voetpaadjes
 const HIGHWAYS = 'primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|cycleway|road'
 
@@ -48,19 +48,81 @@ export function parseOverpass(json: { elements?: OverpassWay[] }, polygon: Multi
   return out
 }
 
-export async function fetchStreets(bbox: [number, number, number, number], polygon: MultiPolygon, signal?: AbortSignal): Promise<number[][]> {
-  let lastErr: unknown
+/** Foutmelding uit een Overpass-antwoord in HTML/XML halen (de servers sturen dan geen JSON). */
+export function overpassError(text: string): string {
+  const title = text.match(/<title>([^<]+)<\/title>/)?.[1]
+  const plain = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+  const m = plain.match(/Error\s*:\s*(.+?)(?:$| {2}|\. )/)
+  return (m?.[1] ?? (title && title !== 'OSM3S Response' ? title : 'onbekende fout')).trim().slice(0, 140)
+}
+
+/** Straten via OpenStreetMap (Overpass). Reserve als PDOK niet werkt, en voor gebieden buiten Nederland. */
+export async function fetchStreetsOsm(bbox: [number, number, number, number], polygon: MultiPolygon, signal?: AbortSignal): Promise<number[][]> {
+  let lastErr = ''
   for (const url of ENDPOINTS) {
     try {
       const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: overpassQuery(bbox) }), signal })
-      if (!res.ok) throw new Error(`OpenStreetMap gaf fout ${res.status}${res.status === 429 ? ' (te druk, probeer het over een minuut opnieuw)' : ''}`)
-      return parseOverpass(await res.json(), polygon)
+      const text = await res.text()
+      if (!res.ok || !text.trimStart().startsWith('{')) { lastErr = `${res.status} ${overpassError(text)}`; continue }
+      return parseOverpass(JSON.parse(text), polygon)
     } catch (e) {
       if (signal?.aborted) throw e
-      lastErr = e
+      lastErr = e instanceof Error ? e.message : String(e)
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error('Kon de straten niet ophalen')
+  throw new Error(`De OpenStreetMap-servers doen het nu niet (${lastErr}). Probeer het later opnieuw.`)
+}
+
+// ---------- PDOK: Nationaal Wegenbestand (NWB) van Rijkswaterstaat ----------
+const PDOK = 'https://service.pdok.nl/rws/nwbwegen/wfs/v1_0'
+/** Soorten weg die meetellen: gewone rijbanen, fiets- en voetpaden, erven, parallelwegen. Geen snelwegen of op- en afritten. */
+const PDOK_KEEP = new Set(['RB', 'NRB', 'FP', 'VP', 'ERF', 'PAR', 'PP'])
+
+interface PdokFeature { properties: { wegbehsrt?: string; bstCode?: string }; geometry?: { type: string; coordinates: number[][] | number[][][] } }
+
+/** Zet een pagina PDOK-wegvakken om naar platte lijnen (afgerond op ±10 cm). */
+export function parsePdok(json: { features?: PdokFeature[] }): number[][] {
+  const out: number[][] = []
+  const r = (x: number) => Math.round(x * 1e6) / 1e6
+  for (const f of json.features ?? []) {
+    const { wegbehsrt, bstCode } = f.properties ?? {}
+    if (wegbehsrt === 'R' || (bstCode && !PDOK_KEEP.has(bstCode)) || !f.geometry) continue
+    const lines = (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][]
+    for (const l of lines) if (l.length >= 2) out.push(l.flatMap(([x, y]) => [r(x), r(y)]))
+  }
+  return out
+}
+
+/**
+ * Alle straten van een Nederlandse gemeente uit het Nationaal Wegenbestand (open data van de overheid, via PDOK).
+ * Per 1000 wegvakken; `code` is bijv. "GM0344".
+ */
+export async function fetchStreetsNl(code: string, onProgress?: (n: number) => void, signal?: AbortSignal): Promise<number[][]> {
+  const id = String(parseInt(code.replace(/\D/g, ''), 10))
+  const filter = `<fes:Filter xmlns:fes="http://www.opengis.net/fes/2.0"><fes:PropertyIsEqualTo><fes:ValueReference>gmeId</fes:ValueReference><fes:Literal>${id}</fes:Literal></fes:PropertyIsEqualTo></fes:Filter>`
+  const out: number[][] = []
+  for (let start = 0; start < 200_000; start += 1000) {
+    const q = new URLSearchParams({
+      service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: 'nwbwegen:wegvakken', outputFormat: 'application/json',
+      srsName: 'EPSG:4326', count: '1000', startIndex: String(start), sortBy: 'objectid', propertyName: 'objectid,wegbehsrt,bstCode,geom', filter,
+    })
+    const res = await fetch(`${PDOK}?${q}`, { signal })
+    if (!res.ok) throw new Error(`PDOK gaf fout ${res.status}`)
+    const json = await res.json() as { features?: PdokFeature[] }
+    out.push(...parsePdok(json))
+    onProgress?.(start + (json.features?.length ?? 0))
+    if ((json.features?.length ?? 0) < 1000) break
+  }
+  return out
+}
+
+/** Eerst PDOK (betrouwbaar, alle Nederlandse straten), anders OpenStreetMap. */
+export async function fetchStreets(code: string, bbox: [number, number, number, number], polygon: MultiPolygon, onProgress?: (n: number) => void): Promise<number[][]> {
+  try {
+    const ways = await fetchStreetsNl(code, onProgress)
+    if (ways.length) return ways
+  } catch { /* dan OpenStreetMap */ }
+  return fetchStreetsOsm(bbox, polygon)
 }
 
 // Raster van ~25 m waarin we bijhouden waar je routes langs kwamen

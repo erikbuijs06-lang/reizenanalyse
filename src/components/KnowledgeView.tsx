@@ -110,7 +110,7 @@ function StreetsCard({ k, gemeenten, onChanged, onShow }: {
       if (!f) throw new Error('Grens van deze gemeente niet gevonden')
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
       for (const poly of f.geometry.coordinates) for (const [x, y] of poly[0]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
-      const ways = await fetchStreets([x0, y0, x1, y1], f.geometry.coordinates)
+      const ways = await fetchStreets(g.code, [x0, y0, x1, y1], f.geometry.coordinates, (n) => setBusy(`${g.name}: ${n} wegvakken`))
       if (!ways.length) throw new Error('Geen straten gevonden')
       await db.streets.put({ code: g.code, name: g.name, fetchedAt: Date.now(), ways })
       setCode('')
@@ -142,15 +142,16 @@ function StreetsCard({ k, gemeenten, onChanged, onShow }: {
           <select value={code} onChange={(e) => setCode(e.target.value)} aria-label="Gemeente">
             {options.map((g) => <option key={g.code} value={g.code}>{g.name} ({levelOf(g.score).title.toLowerCase()})</option>)}
           </select>
-          <button disabled={!consent || !!busy} onClick={fetchOne}>{busy ? `Straten van ${busy} ophalen…` : 'Straten ophalen'}</button>
+          <button disabled={!consent || !!busy} onClick={fetchOne}>{busy ? `Ophalen… ${busy}` : 'Straten ophalen'}</button>
         </div>
       )}
       {error && <p className="status error">{error}</p>}
       <p className="muted small">
-        🔒 De app vraagt de straten van die ene gemeente op bij OpenStreetMap (overpass-api.de). Daarbij gaat alleen het
-        gebied mee, niet je routes; het uitrekenen gebeurt in je eigen browser. Grote steden kunnen een halve minuut duren.
+        🔒 De app vraagt de straten van die ene gemeente op bij PDOK (het Nationaal Wegenbestand van de overheid), en als
+        dat niet lukt bij OpenStreetMap. Daarbij gaat alleen de gemeente mee, niet je routes; het uitrekenen gebeurt in je
+        eigen browser. Grote steden kunnen een minuut duren.
       </p>
-      <label className="small"><input type="checkbox" checked={consent} onChange={(e) => { setConsent(e.target.checked); localStorage.setItem(STREETS_CONSENT_KEY, e.target.checked ? '1' : '0') }} /> Ik vind het goed dat de app straten opvraagt bij OpenStreetMap</label>
+      <label className="small"><input type="checkbox" checked={consent} onChange={(e) => { setConsent(e.target.checked); localStorage.setItem(STREETS_CONSENT_KEY, e.target.checked ? '1' : '0') }} /> Ik vind het goed dat de app straten opvraagt bij PDOK of OpenStreetMap</label>
     </section>
   )
 }

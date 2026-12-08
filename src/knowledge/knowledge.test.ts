@@ -97,3 +97,17 @@ describe('vergelijkcode', async () => {
     expect(() => decodeCompare('hallo')).toThrow(/MR1/)
   })
 })
+
+describe('PDOK en foutmeldingen', async () => {
+  const { parsePdok, overpassError } = await import('./streets')
+  it('houdt straten en fietspaden, geen snelwegen of opritten', () => {
+    const f = (wegbehsrt: string, bstCode: string) => ({ properties: { wegbehsrt, bstCode }, geometry: { type: 'MultiLineString', coordinates: [[[5.1234567, 52.1], [5.2, 52.2]]] } })
+    const ways = parsePdok({ features: [f('G', 'RB'), f('G', 'FP'), f('R', 'HR'), f('P', 'OPR')] })
+    expect(ways).toHaveLength(2)
+    expect(ways[0]).toEqual([5.123457, 52.1, 5.2, 52.2])
+  })
+  it('haalt de fout uit een Overpass-HTML-antwoord', () => {
+    expect(overpassError('<p><strong style="color:#FF0000">Error</strong>: runtime error: open64: 2 No such file</p>')).toMatch(/runtime error/)
+    expect(overpassError('<html><head><title>504 Gateway Time-out</title></head></html>')).toBe('504 Gateway Time-out')
+  })
+})
