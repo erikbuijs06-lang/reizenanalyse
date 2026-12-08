@@ -2,7 +2,7 @@
 import type { Trip } from '../types'
 import { computeSummary } from './computeData'
 
-type Req = { id: number; kind?: 'summary' | 'knowledge'; trips: Trip[]; home?: { lat: number; lng: number } }
+type Req = { id: number; kind?: 'summary' | 'knowledge' | 'roads'; trips: Trip[]; home?: { lat: number; lng: number } }
 
 // Web Worker: rekent gebieden, tegels en gebiedskennis uit buiten de hoofd-thread.
 self.onmessage = async (e: MessageEvent<Req>) => {
@@ -10,7 +10,9 @@ self.onmessage = async (e: MessageEvent<Req>) => {
   try {
     const result = kind === 'knowledge'
       ? await (await import('../knowledge/computeKnowledge')).computeKnowledgeData(trips, home)
-      : await computeSummary(trips)
+      : kind === 'roads'
+        ? await (await import('../knowledge/computeRoads')).computeRoadsData(trips)
+        : await computeSummary(trips)
     self.postMessage({ id, ok: true, result })
   } catch (err) {
     self.postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })

@@ -72,6 +72,8 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
     van huis doorbrengt, met een cultuur-natuurmeter en een persona (bijv. "De Woudloper")
   - **straten ontdekken**: haal (met toestemming) de straten van een gemeente op uit het Nationaal Wegenbestand (PDOK; reserve: OpenStreetMap) en zie welk deel
     je al zag, ook als oranje/grijze lijnen op de kaart
+  - **snelwegen en N-wegen**: per weg (A1 … A783, alle N-wegen) welk deel je al reed, totalen voor heel Nederland, en een
+    kaartlaag met gereden wegen in rood (A) en geel (N) en de rest in grijs
   - **vergelijk met een vriend** via een korte code (alleen scores, geen plekken)
   - kaartlaag **Gebiedskennis**: gebieden gekleurd naar je score
 - **Jouw jaar in beeld** (🎁 bij Statistieken): je jaar als slides in Wrapped-stijl, en als afbeelding om op te slaan of te delen
@@ -199,6 +201,7 @@ scripts/build-stations.py Maakt public/stations/ opnieuw
 ## Bronnen
 
 - Plaatsen met inwonertal: [GeoNames](https://www.geonames.org/) (CC BY 4.0); kust en meren: Natural Earth (publiek domein). Opnieuw te bouwen met `scripts/build-geo.py`.
+- Snelwegen en N-wegen: Nationaal Wegenbestand (PDOK, CC0), opnieuw te bouwen met `scripts/build-motorways.py`.
 - Straten (alleen als je ze ophaalt): Nationaal Wegenbestand van Rijkswaterstaat via PDOK (open data, CC0); als reserve © OpenStreetMap-bijdragers (ODbL) via de Overpass-API.
 
 - Gemeente- en provinciegrenzen: CBS/PDOK, vereenvoudigd via [cartomap/nl](https://github.com/cartomap/nl) (opzoeken);

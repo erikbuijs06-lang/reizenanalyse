@@ -13,6 +13,8 @@ export interface Layers {
   knowledge: boolean
   /** Straten die je al zag (voor gemeenten waarvan je de straten ophaalde) */
   streets: boolean
+  /** Snelwegen en N-wegen: gereden of nog niet */
+  motorways: boolean
 }
 
 interface Props {
@@ -35,6 +37,7 @@ const LAYER_INFO: [keyof Layers, string, string][] = [
   ['maps', 'Maps-geschiedenis', 'Waar je zocht, routes opvroeg en op de kaart rondkeek (Google Maps)'],
   ['regions', 'Gebieden', 'Bezochte gemeenten, regio’s en landen'],
   ['knowledge', 'Gebiedskennis', 'Gebieden gekleurd naar hoe goed je ze kent (0-100)'],
+  ['motorways', 'Snelwegen en N-wegen', 'Welke A- en N-wegen je al reed (rood/geel) en welke nog niet (grijs)'],
   ['streets', 'Ontdekte straten', 'Welke straten je al zag in de gemeenten die je ophaalde (tab Kennis)'],
   ['tiles', 'Tegels', 'Ontdekte vakjes op eigen kracht'],
   ['fog', 'Kraskaart', 'De wereld is donker waar je nog niet was'],

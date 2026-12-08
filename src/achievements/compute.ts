@@ -156,9 +156,11 @@ export interface AchievementInput {
   tiles?: TileStats
   /** Gebiedskennis: scores per gebied en ontdekte straten (aandeel 0-1 per gemeente) */
   knowledge?: { scores: { kind: string; code: string; score: number }[]; streets: number[] }
+  /** Snelwegen en N-wegen: aandeel gereden (0-1) en aantal snelwegen dat je (bijna) helemaal reed */
+  roads?: { aShare: number; nShare: number; aComplete: number; nComplete: number }
 }
 
-export function computeAchievements({ trips, regions, tiles, knowledge }: AchievementInput): Achievement[] {
+export function computeAchievements({ trips, regions, tiles, knowledge, roads }: AchievementInput): Achievement[] {
   const list: Achievement[] = []
   const sorted = trips.filter((t) => !t.virtual).sort((a, b) => a.start - b.start)
   const human = sorted.filter((t) => HUMAN_POWERED_MODES.includes(t.mode))
@@ -438,6 +440,19 @@ export function computeAchievements({ trips, regions, tiles, knowledge }: Achiev
     for (const [n, title, icon] of [[25, 'Buurtkenner', '🚶'], [50, 'Wijkwijze', '🏘️'], [75, 'Stratenkenner', '🛣️'], [90, 'Wandelende plattegrond', '🗺️']] as const)
       push({ id: `straten-${n}`, category: 'Gebieden', icon, title, description: `Zie ${n}% van de straten in een gemeente (tab Kennis)`,
         achieved: bestStreets >= n, progress: { current: Math.min(bestStreets, n), target: n, unit: '%' } })
+  }
+  // --- Snelwegen en N-wegen ---
+  if (roads) {
+    const a = Math.round(roads.aShare * 100), n = Math.round(roads.nShare * 100)
+    for (const [p, title, icon] of [[5, 'Op de snelweg', '🚗'], [15, 'Snelwegrijder', '🛣️'], [30, 'Kilometervreter', '🏎️'], [50, 'Halve rijkswegenkaart', '🗺️'], [75, 'Snelwegkoning', '👑']] as const)
+      push({ id: `snelweg-${p}`, category: 'Afstand', icon, title, description: `Rij ${p}% van alle Nederlandse snelwegen`,
+        achieved: a >= p, progress: { current: Math.min(a, p), target: p, unit: '%' } })
+    for (const [p, title, icon] of [[5, 'Binnendoor', '🛤️'], [10, 'N-wegverkenner', '🚙'], [25, 'Provinciaal', '🧭'], [50, 'N-wegkenner', '🏅']] as const)
+      push({ id: `nweg-${p}`, category: 'Afstand', icon, title, description: `Rij ${p}% van alle N-wegen`,
+        achieved: n >= p, progress: { current: Math.min(n, p), target: p, unit: '%' } })
+    for (const [c, title, icon] of [[1, 'Van begin tot eind', '🏁'], [5, 'Vijf snelwegen af', '✋'], [15, 'Snelwegverzamelaar', '📒'], [30, 'Rijkswegexpert', '🎖️']] as const)
+      push({ id: `snelweg-af-${c}`, category: 'Afstand', icon, title, description: `Rij ${c} ${c === 1 ? 'snelweg' : 'snelwegen'} (bijna) helemaal (90%+)`,
+        achieved: roads.aComplete >= c, progress: { current: Math.min(roads.aComplete, c), target: c } })
   }
   return list
 }

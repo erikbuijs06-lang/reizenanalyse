@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import type { EChartsOption } from 'echarts'
 import type { Trip } from '../types'
 import { db } from '../db'
-import { useAchievementData, useKnowledge } from '../achievements/useAchievementData'
+import { useAchievementData, useKnowledge, useRoadCoverage } from '../achievements/useAchievementData'
+import { date } from '../lib/format'
 import { guessHome } from '../journeys'
 import { KIND_LABEL, LEVELS, levelOf, type KnowledgeRegion, type RegionKind } from '../knowledge/score'
 import { AXES, AXIS_LABEL, type Profile } from '../knowledge/profile'
@@ -156,6 +157,62 @@ function StreetsCard({ k, gemeenten, onChanged, onShow }: {
   )
 }
 
+/** Wegnummer als bordje: rood voor snelwegen, geel voor N-wegen (zoals langs de weg) */
+export function RoadShield({ n }: { n: string }) {
+  return <span className={`road-shield ${n[0] === 'A' ? 'a' : 'n'}`}>{n}</span>
+}
+
+function MotorwaysCard({ allTrips, dataVersion, onShow }: { allTrips: Trip[]; dataVersion: number; onShow: () => void }) {
+  const { data, loading, error } = useRoadCoverage(allTrips, dataVersion)
+  const [kind, setKind] = useState<'A' | 'N'>('A')
+  const [sort, setSort] = useState<'pct' | 'nr'>('pct')
+  const [q, setQ] = useState('')
+  const [all, setAll] = useState(false)
+  if (error) return <section className="card"><h2>🛣️ Snelwegen en N-wegen</h2><p className="status error">{error}</p></section>
+  if (loading || !data) return <section className="card"><h2>🛣️ Snelwegen en N-wegen</h2><p className="muted small"><span className="spinner" aria-hidden />Uitrekenen welke wegen je reed…</p></section>
+  const pct = (r: { seenM: number; totalM: number }) => (r.totalM ? (r.seenM / r.totalM) * 100 : 0)
+  const list = data.roads.filter((r) => r.kind === kind && (!q || r.n.toLowerCase().includes(q.toLowerCase().replace(/\s/g, ''))))
+    .sort((a, b) => sort === 'nr' ? parseInt(a.n.slice(1)) - parseInt(b.n.slice(1)) : pct(b) - pct(a) || parseInt(a.n.slice(1)) - parseInt(b.n.slice(1)))
+  const driven = list.filter((r) => r.seenM > 0).length
+  return (
+    <section className="card">
+      <div className="card-head"><h2>🛣️ Snelwegen en N-wegen</h2><button className="link small" onClick={onShow}>🗺️ Toon op kaart</button></div>
+      <div className="road-totals">
+        {(['A', 'N'] as const).map((k) => {
+          const t = data.totals[k]
+          return (
+            <button key={k} className={`road-total ${k === kind ? 'active' : ''}`} onClick={() => { setKind(k); setAll(false) }}>
+              <span className="muted small">{k === 'A' ? 'Snelwegen (A)' : 'N-wegen'}</span>
+              <span className="road-total-pct">{fmt1(pct(t))}%</span>
+              <span className="progress"><span className={`progress-fill ${k === 'A' ? 'fill-a' : 'fill-n'}`} style={{ width: `${pct(t)}%` }} /></span>
+              <span className="muted small">{fmt0(t.seenM / 1000)} van {fmt0(t.totalM / 1000)} km · {t.complete} van {t.roads} wegen helemaal</span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="road-tools">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={kind === 'A' ? 'Zoek, bijv. A12' : 'Zoek, bijv. N201'} aria-label="Zoek een weg" />
+        <div className="segmented" role="group" aria-label="Sorteren">
+          <button aria-pressed={sort === 'pct'} onClick={() => setSort('pct')}>Meest gereden</button>
+          <button aria-pressed={sort === 'nr'} onClick={() => setSort('nr')}>Op nummer</button>
+        </div>
+      </div>
+      <p className="muted small">{driven} van de {list.length} {kind === 'A' ? 'snelwegen' : 'N-wegen'} heb je (deels) gereden. Een stuk telt als je er met de auto of bus langs kwam.</p>
+      <ul className="road-list">
+        {(all ? list : list.slice(0, 15)).map((r) => (
+          <li key={r.n} className={pct(r) >= 90 ? 'done' : r.seenM ? '' : 'none'}>
+            <RoadShield n={r.n} />
+            <span className="road-bar"><span className={r.kind === 'A' ? 'fill-a' : 'fill-n'} style={{ width: `${pct(r)}%` }} /></span>
+            <span className="road-pct">{pct(r) >= 90 ? '✓ ' : ''}{fmt0(pct(r))}%</span>
+            <span className="muted small road-km">{fmt0(r.seenM / 1000)}/{fmt0(r.totalM / 1000)} km{r.first ? ` · sinds ${date(r.first)}` : ''}</span>
+          </li>
+        ))}
+      </ul>
+      {list.length > 15 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Minder tonen' : `Alle ${list.length} tonen`}</button>}
+    </section>
+  )
+}
+
 const NAME_KEY = 'mijn-reizen:naam'
 
 function CompareCard({ k }: { k: KnowledgeData }) {
@@ -214,8 +271,8 @@ function CompareCard({ k }: { k: KnowledgeData }) {
 }
 
 /** Tab "Kennis": hoe goed ken je je gebieden, wat voor reiziger ben je, en straten ontdekken. */
-export default function KnowledgeView({ allTrips, dataVersion, dark, onShowStreets, onShowKnowledgeMap }: {
-  allTrips: Trip[]; dataVersion: number; dark: boolean; onShowStreets: (code: string) => void; onShowKnowledgeMap: () => void
+export default function KnowledgeView({ allTrips, dataVersion, dark, onShowStreets, onShowKnowledgeMap, onShowMotorways }: {
+  allTrips: Trip[]; dataVersion: number; dark: boolean; onShowStreets: (code: string) => void; onShowKnowledgeMap: () => void; onShowMotorways: () => void
 }) {
   const ach = useAchievementData(allTrips, dataVersion)
   const home = useMemo(() => ach.data ? ach.data.extremes.home ?? guessHome(allTrips, ach.data.points) : undefined, [ach.data, allTrips])
@@ -251,6 +308,7 @@ export default function KnowledgeView({ allTrips, dataVersion, dark, onShowStree
           <button className="link small" onClick={onShowKnowledgeMap}>🗺️ Bekijk als kaart</button>
         </div>
       </section>
+      <MotorwaysCard allTrips={allTrips} dataVersion={dataVersion} onShow={onShowMotorways} />
       <StreetsCard k={data} gemeenten={data.regions.filter((r) => r.kind === 'gem')} onChanged={() => setRefresh((n) => n + 1)} onShow={onShowStreets} />
       <CompareCard k={data} />
     </>

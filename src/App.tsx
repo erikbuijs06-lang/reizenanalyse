@@ -29,7 +29,7 @@ export default function App() {
   const [filters, setFilters] = useState<Filters>({ year: null, modes: new Set(MODE_ORDER), includeVirtual: true })
   const dark = useDarkMode()
   const [view, setView] = useState<'stats' | 'map' | 'journeys' | 'knowledge' | 'ov' | 'maps' | 'achievements'>('stats')
-  const [mapFocus, setMapFocus] = useState<{ kind: 'streets'; code: string; at: number } | { kind: 'knowledge'; at: number } | null>(null)
+  const [mapFocus, setMapFocus] = useState<{ kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways'; at: number } | null>(null)
   // Een reis op de kaart tonen: alleen ritten in die periode
   const [wrappedYear, setWrappedYear] = useState<number | null>(null)
   const [mapRange, setMapRange] = useState<{ from: number; to: number; label: string } | null>(null)
@@ -186,7 +186,8 @@ export default function App() {
             <Suspense fallback={<p className="card muted">Laden…</p>}>
               <KnowledgeView allTrips={all} dataVersion={dataVersion} dark={dark}
                 onShowStreets={(code) => { setMapRange(null); setMapFocus({ kind: 'streets', code, at: Date.now() }); setView('map') }}
-                onShowKnowledgeMap={() => { setMapRange(null); setMapFocus({ kind: 'knowledge', at: Date.now() }); setView('map') }} />
+                onShowKnowledgeMap={() => { setMapRange(null); setMapFocus({ kind: 'knowledge', at: Date.now() }); setView('map') }}
+                onShowMotorways={() => { setMapRange(null); setMapFocus({ kind: 'motorways', at: Date.now() }); setView('map') }} />
             </Suspense>
           ) : view === 'achievements' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>

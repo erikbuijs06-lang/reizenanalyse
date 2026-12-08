@@ -380,7 +380,7 @@ body.no-scroll { overflow: hidden; }
   .draw-panel { left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important; width: auto !important; min-width: 0 !important;
     border-radius: 16px 16px 0 0 !important; padding-bottom: calc(12px + env(safe-area-inset-bottom)) !important; max-height: 58%; overflow-y: auto; }
   .map-wrap.drawing .map-panel { display: none; }
-  .map-notice { top: auto; bottom: 110px; }
+  .map-notice { top: 58px; bottom: auto; left: 10px; right: 10px; max-width: none; transform: none; }
 }
 
 /* ---------- Gebiedskennis ---------- */
@@ -431,3 +431,28 @@ body.no-scroll { overflow: hidden; }
 
 .tabs button .tab-ico { margin-right: 6px; }
 @media (max-width: 640px) { .tabs button .tab-ico { margin-right: 0; } }
+
+/* ---------- Snelwegen en N-wegen ---------- */
+.road-shield { display: inline-block; min-width: 44px; text-align: center; padding: 2px 7px; border-radius: 5px; font-weight: 800; font-size: .85rem; letter-spacing: .02em; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.road-shield.a { background: #c92a2a; color: #fff; }
+.road-shield.n { background: #fcc419; color: #111; }
+.road-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.road-total { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); }
+.road-total.active { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.road-total-pct { font-size: 1.8rem; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.road-total .progress { display: block; }
+.fill-a { background: #e03131 !important; } .fill-n { background: #f59f00 !important; }
+.road-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+.road-tools input { flex: 1; min-width: 140px; font: inherit; padding: 6px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.road-list { list-style: none; padding: 0; margin: 4px 0 8px; display: flex; flex-direction: column; }
+.road-list li { display: grid; grid-template-columns: 56px minmax(60px, 1fr) 54px minmax(0, 150px); gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.road-list li.none { opacity: .55; }
+.road-list li.done .road-pct { color: #2b8a3e; }
+.road-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.road-bar span { display: block; height: 100%; border-radius: 4px; }
+.road-pct { font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.road-km { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 640px) {
+  .road-list li { grid-template-columns: 52px minmax(40px, 1fr) 48px; }
+  .road-km { grid-column: 2 / -1; margin-top: -4px; }
+}
