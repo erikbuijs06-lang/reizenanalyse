@@ -34,7 +34,7 @@ export function DrawPanel({ s, meters, busy, consent, onChange, onConsent, onUnd
   const followable = s.mode !== 'flight' && s.mode !== 'water'
   return (
     <div className="draw-panel">
-      <div className="draw-head"><strong>✏️ Rit intekenen</strong><span className="muted small">klik punten op de kaart</span></div>
+      <div className="draw-head"><strong>✏️ Rit intekenen</strong><span className="muted small">{matchMedia('(pointer: coarse)').matches ? 'tik' : 'klik'} punten op de kaart</span></div>
       <div className="draw-grid">
         <label>Vervoer
           <select value={s.mode} onChange={(e) => onChange({ mode: e.target.value as Mode })}>

@@ -64,6 +64,33 @@ function loadSettings(): Settings {
   } catch { return DEFAULT_SETTINGS }
 }
 
+const TOUCH = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
+
+/** Knop "volledig scherm" voor browsers zonder echte schermvullende modus (iPhone): vult het venster. */
+class PseudoFullscreen implements maplibregl.IControl {
+  private el?: HTMLDivElement
+  private target: () => HTMLElement | null
+  constructor(target: () => HTMLElement | null) { this.target = target }
+  onAdd(m: maplibregl.Map) {
+    this.el = document.createElement('div')
+    this.el.className = 'maplibregl-ctrl maplibregl-ctrl-group'
+    const b = document.createElement('button')
+    b.type = 'button'; b.className = 'maplibregl-ctrl-fullscreen'; b.title = 'Volledig scherm'
+    b.innerHTML = '<span class="maplibregl-ctrl-icon" aria-hidden="true"></span>'
+    b.onclick = () => {
+      const t = this.target()
+      if (!t) return
+      const on = t.classList.toggle('pseudo-fs')
+      document.body.classList.toggle('no-scroll', on)
+      b.className = on ? 'maplibregl-ctrl-shrink' : 'maplibregl-ctrl-fullscreen'
+      setTimeout(() => m.resize(), 50)
+    }
+    this.el.appendChild(b)
+    return this.el
+  }
+  onRemove() { this.el?.remove() }
+}
+
 // Omgerekende lijnen per routebestand bewaren: bij een ander filter hoeft niet alles opnieuw.
 const geomCache = new WeakMap<number[], { coords: [number, number][]; longest: number }>()
 
@@ -98,6 +125,13 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   const onChangedRef = useRef(onChanged)
   const allTripsRef = useRef(allTrips)
   useEffect(() => { drawRef.current = draw; onChangedRef.current = onChanged; allTripsRef.current = allTrips }, [draw, onChanged, allTrips])
+  // Tijdens het intekenen: snel twee keer tikken zet twee punten, in plaats van in te zoomen
+  const drawing = !!draw
+  useEffect(() => {
+    const m = map.current
+    if (!m) return
+    if (drawing) m.doubleClickZoom.disable(); else m.doubleClickZoom.enable()
+  }, [drawing])
   const drawLine = useMemo<[number, number][]>(() => {
     if (!draw || !draw.points.length) return []
     const out: [number, number][] = [draw.points[0]]
@@ -128,6 +162,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       if (next.points.length > 1) routeTo(next, next.points.length - 1)
     }
   })
+  const [notice, setNotice] = useState<string | null>(null)
   const startDrawing = () => {
     const now = new Date()
     now.setMinutes(now.getMinutes() - now.getTimezoneOffset())
@@ -148,9 +183,17 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     if (!draw || draw.points.length < 2) return
     setDraw({ ...draw, saving: true })
     const start = draw.when ? new Date(draw.when).getTime() : Date.now()
-    await saveManualTrip({ line: drawLine, mode: draw.mode, start, name: draw.name.trim() || `${MODES[draw.mode].label} (ingetekend)`, returnTrip: draw.returnTrip })
+    const line = drawLine
+    await saveManualTrip({ line, mode: draw.mode, start, name: draw.name.trim() || `${MODES[draw.mode].label} (ingetekend)`, returnTrip: draw.returnTrip })
     setDraw(null)
     await onChanged?.()
+    // Even naar de nieuwe rit, zodat je hem meteen ziet
+    if (map.current && line.length > 1) {
+      const b = line.reduce((acc, c) => acc.extend(c), new maplibregl.LngLatBounds(line[0], line[0]))
+      map.current.fitBounds(b, { padding: 60, maxZoom: 14, duration: 900 })
+    }
+    // Valt hij buiten het gekozen jaar, zeg dat dan
+    if (year !== null && new Date(start).getFullYear() !== year) setNotice(`Opgeslagen, maar de rit valt in ${new Date(start).getFullYear()} en je kijkt nu naar ${year}. Kies "Alle jaren" om hem te zien.`)
   }
 
   /** Na een stijlwissel moeten alle gegevens opnieuw in de (nieuwe) bronnen. */
@@ -226,7 +269,9 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       // Geen weg gevonden, of (vangnet) een rit over land zonder weg en zonder eigen GPS met een recht stuk
       // van kilometers: rommelige lijn. Verbergen (als je wegen laat zoeken), tenzij "Ritten zonder weg" aan staat.
       const overLand = !!PROFILES[t.mode] && t.source !== 'strava' && t.source !== 'komoot' && t.source !== 'demo'
-      const unmatched = noRoad.has(t.id) || (roadsWanted && overLand && !road && (cached?.longest ?? longestSegmentM(coords)) > 3000)
+      // Zelf ingetekend of zelf aangevinkt (Google Maps): die lijn klopt, nooit verbergen
+      const userMade = t.source === 'manual' || t.source === 'maps'
+      const unmatched = !userMade && (noRoad.has(t.id) || (roadsWanted && overLand && !road && (cached?.longest ?? longestSegmentM(coords)) > 3000))
       if (unmatched && !layers.unmatched) { hiddenIds.push(t.id); continue }
       if (t.mode === 'flight') {
         const [a, b] = [coords[0], coords[coords.length - 1]]
@@ -424,7 +469,10 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     if (!map.current) {
       map.current = new maplibregl.Map({ container: container.current, style, center: [5.3, 52.2], zoom: 6.5, attributionControl: { compact: true } })
       map.current.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right')
-      map.current.addControl(new maplibregl.FullscreenControl({ container: wrap.current ?? undefined }), 'top-right')
+      // Je eigen locatie (alleen als je op de knop drukt; de browser vraagt eerst toestemming, er gaat niets naar buiten)
+      map.current.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false, showAccuracyCircle: true }), 'top-right')
+      if (document.fullscreenEnabled) map.current.addControl(new maplibregl.FullscreenControl({ container: wrap.current ?? undefined }), 'top-right')
+      else map.current.addControl(new PseudoFullscreen(() => wrap.current), 'top-right') // iPhone: geen echte schermvullende modus
       map.current.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left')
     } else {
       map.current.setStyle(style)
@@ -582,7 +630,11 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         p.on('close', () => setTimeout(() => root.unmount()))
       })
     }
-    for (const l of ['routes-solid', 'routes-dashed', 'arcs']) m.on('click', l, (e) => { if (!onTopOf(e, ['places', 'stations'])) showTrip(e) })
+    // Op een touchscreen een onzichtbare, brede lijn om op te tikken: een dunne lijn raak je met je vinger bijna nooit
+    if (TOUCH) {
+      m.addLayer({ id: 'routes-hit', type: 'line', source: 'routes', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 } })
+      for (const l of ['routes-hit', 'arcs']) m.on('click', l, (e) => { if (!onTopOf(e, ['places', 'stations'])) showTrip(e) })
+    } else for (const l of ['routes-solid', 'routes-dashed', 'arcs']) m.on('click', l, (e) => { if (!onTopOf(e, ['places', 'stations'])) showTrip(e) })
 
     // Route oplichten onder de muis
     let hovered: string | number | undefined
@@ -732,6 +784,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     vis('routes-glow', layers.routes && glow)
     vis('routes-solid', layers.routes)
     vis('routes-dashed', layers.routes)
+    vis('routes-hit', layers.routes)
     vis('arcs', layers.routes && arcs)
     vis('places', layers.places)
     vis('stations', layers.stations)
@@ -759,6 +812,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     filter('routes-solid', combine(both(['!', ['get', 'dashed']])))
     filter('routes-dashed', combine(both(['get', 'dashed'])))
     filter('arcs', combine(null))
+    filter('routes-hit', combine(null)) // ook vluchten: de boog zelf is dun en moeilijk te raken
 
     // Andere selectie (een reis): inzoomen op precies die ritten, vluchten inbegrepen
     if (fitKey !== lastFitKey.current) {
@@ -820,6 +874,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
           hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched > 0 || layers.unmatched} hasMaps={mapsItems.length > 0}
         />
         {!draw && !replay && <button className="draw-toggle" onClick={startDrawing}>✏️ Rit intekenen</button>}
+        {notice && <div className="map-notice small" role="status">{notice} <button className="link small" onClick={() => setNotice(null)}>✕</button></div>}
         {replay && (
           <div className="replay-panel">
             <div className="replay-title">{replay.label}{replay.legs > 1 && <span className="muted"> · rit {replay.legIndex + 1} van {replay.legs}</span>}</div>
