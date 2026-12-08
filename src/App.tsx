@@ -115,7 +115,7 @@ export default function App() {
   if (trips === null) return <main className="app"><p className="muted">Laden…</p></main>
 
   return (
-    <main className="app">
+    <main className={`app view-${view}`}>
       <header className="top">
         <div className="brand">
           <h1>🗺️ Mijn Reizen</h1>
@@ -136,12 +136,12 @@ export default function App() {
         <>
           <div className="sticky-bar">
           <nav className="tabs" role="tablist">
-            <button role="tab" aria-selected={view === 'stats'} onClick={() => setView('stats')}>📊 Statistieken</button>
-            <button role="tab" aria-selected={view === 'map'} onClick={() => setView('map')}>🗺️ Kaart</button>
-            <button role="tab" aria-selected={view === 'journeys'} onClick={() => setView('journeys')}>🧳 Reizen</button>
-            {hasOv && <button role="tab" aria-selected={view === 'ov'} onClick={() => setView('ov')}>🚆 OV</button>}
-            {mapsCount > 0 && <button role="tab" aria-selected={view === 'maps'} onClick={() => setView('maps')}>🔎 Maps</button>}
-            <button role="tab" aria-selected={view === 'achievements'} onClick={() => setView('achievements')}>🏆 Achievements</button>
+            <button role="tab" aria-selected={view === 'stats'} onClick={() => setView('stats')}><span className="tab-ico" aria-hidden>📊</span><span className="tab-label">Statistieken</span></button>
+            <button role="tab" aria-selected={view === 'map'} onClick={() => setView('map')}><span className="tab-ico" aria-hidden>🗺️</span><span className="tab-label">Kaart</span></button>
+            <button role="tab" aria-selected={view === 'journeys'} onClick={() => setView('journeys')}><span className="tab-ico" aria-hidden>🧳</span><span className="tab-label">Reizen</span></button>
+            {hasOv && <button role="tab" aria-selected={view === 'ov'} onClick={() => setView('ov')}><span className="tab-ico" aria-hidden>🚆</span><span className="tab-label">OV</span></button>}
+            {mapsCount > 0 && <button role="tab" aria-selected={view === 'maps'} onClick={() => setView('maps')}><span className="tab-ico" aria-hidden>🔎</span><span className="tab-label">Maps</span></button>}
+            <button role="tab" aria-selected={view === 'achievements'} onClick={() => setView('achievements')}><span className="tab-ico" aria-hidden>🏆</span><span className="tab-label">Achievements</span></button>
           </nav>
 
           {view !== 'achievements' && view !== 'journeys' && !(view === 'map' && mapRange) && <div className="filters" role="toolbar" aria-label="Filters">

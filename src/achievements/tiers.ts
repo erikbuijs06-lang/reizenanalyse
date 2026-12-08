@@ -1,35 +1,62 @@
-import type { Achievement } from './compute'
+import type { Achievement, Category } from './compute'
 
-export type Tier = 'bronze' | 'silver' | 'gold' | 'platinum'
+export type Tier = 'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond'
+const ORDER: Tier[] = ['bronze', 'silver', 'gold', 'platinum', 'diamond']
 
 /** Reeks waar een badge bij hoort: "gem-25", "gem-50", … horen samen bij "gem". */
 export const seriesOf = (id: string) => id.replace(/-\d+$/, '')
+const keyOf = (a: Achievement) => a.series ?? seriesOf(a.id)
 
-/**
- * Medaillekleur per badge. Binnen een reeks (25, 50, 100 … gemeenten) loopt het op van brons naar goud;
- * de laatste van een lange reeks is platina. Losse badges zijn zilver.
- */
-export function tiers(list: Achievement[]): Map<string, Tier> {
-  const groups = new Map<string, Achievement[]>()
-  for (const a of list) {
-    const k = seriesOf(a.id)
-    groups.set(k, [...(groups.get(k) ?? []), a])
-  }
-  const out = new Map<string, Tier>()
-  for (const g of groups.values()) {
-    const sorted = [...g].sort((a, b) => a.progress.target - b.progress.target)
-    const n = sorted.length
-    sorted.forEach((a, i) => {
-      if (n === 1) return out.set(a.id, 'silver')
-      if (n >= 4 && i === n - 1) return out.set(a.id, 'platinum')
-      const f = i / (n - 1)
-      out.set(a.id, f < 0.34 ? 'bronze' : f < 0.67 ? 'silver' : 'gold')
-    })
-  }
-  return out
+/** Naam van de reeks, zoals die op de kaart staat. Onbekend: de titel van het eerste niveau. */
+const SERIES_NAMES: Record<string, string> = {
+  prov: 'Provincies', gem: 'Gemeenten', land: 'Landen', cont: 'Continenten', admin1: "Regio's in Europa",
+  'km-cycling': 'Fietsen', 'km-walking': 'Wandelen', 'km-running': 'Hardlopen', 'km-train': 'Treinreizen', 'km-flight': 'Vliegen',
+  'km-all': 'Totale afstand', ride: 'Lange fietsrit', run: 'Hardloopafstand', walk: 'Lange wandeling', climb: 'Klimmen in één keer',
+  hm: 'Hoogtemeters', day: 'Grote reisdag', streak: 'Reeks actieve dagen', tiles: 'Tegels', square: 'Grootste vierkant',
+  'ov-stations': 'Stations', stations: 'Stations',
 }
 
-export const TIER_LABEL: Record<Tier, string> = { bronze: 'Brons', silver: 'Zilver', gold: 'Goud', platinum: 'Platina' }
+export const TIER_LABEL: Record<Tier, string> = { bronze: 'Brons', silver: 'Zilver', gold: 'Goud', platinum: 'Platina', diamond: 'Diamant' }
+
+export interface Level extends Achievement { tier: Tier }
+
+/** Eén achievement met niveaus (brons → diamant), of een unieke badge met één niveau. */
+export interface SeriesAchievement {
+  key: string
+  name: string
+  category: Category
+  levels: Level[]
+  /** Hoogste behaalde niveau */
+  current?: Level
+  /** Volgende niveau om te halen */
+  next?: Level
+  unique: boolean
+}
+
+const tierFor = (i: number, n: number): Tier =>
+  n === 1 ? 'gold' : n <= ORDER.length ? ORDER[i] : ORDER[Math.min(ORDER.length - 1, Math.floor((i / (n - 1)) * (ORDER.length - 1)))]
+
+/** Bundelt de losse niveaus per reeks. */
+export function groupSeries(list: Achievement[]): SeriesAchievement[] {
+  const groups = new Map<string, Achievement[]>()
+  for (const a of list) groups.set(keyOf(a), [...(groups.get(keyOf(a)) ?? []), a])
+  return [...groups].map(([key, g]) => {
+    const sorted = [...g].sort((a, b) => a.progress.target - b.progress.target)
+    const levels = sorted.map((a, i) => ({ ...a, tier: tierFor(i, sorted.length) }))
+    const done = levels.filter((l) => l.achieved)
+    return {
+      key, name: levels.length === 1 ? levels[0].title : SERIES_NAMES[key] ?? levels[0].title,
+      category: levels[0].category, levels, current: done[done.length - 1], next: levels.find((l) => !l.achieved), unique: levels.length === 1,
+    }
+  })
+}
+
+/** Medaillekleur per losse badge (voor meldingen en "laatst behaald"). */
+export function tiers(list: Achievement[]): Map<string, Tier> {
+  const out = new Map<string, Tier>()
+  for (const s of groupSeries(list)) for (const l of s.levels) out.set(l.id, l.tier)
+  return out
+}
 
 const SEEN_KEY = 'mijn-reizen:badges-gezien'
 

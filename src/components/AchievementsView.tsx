@@ -6,7 +6,7 @@ import type { SeenPoint } from '../achievements/points'
 import { GROUP_NAMES, admin1Label, type Regions } from '../achievements/regions'
 import { MODES } from '../modes'
 import { Medal } from './Medal'
-import { TIER_LABEL, takeNewlyAchieved, tiers, type Tier } from '../achievements/tiers'
+import { TIER_LABEL, groupSeries, takeNewlyAchieved, tiers, type SeriesAchievement, type Tier } from '../achievements/tiers'
 import { confetti } from '../lib/confetti'
 import { date, fmt0, fmt1 } from '../lib/format'
 
@@ -22,21 +22,47 @@ function Progress({ value, max, label }: { value: number; max: number; label?: s
   )
 }
 
-function Badge({ a, tier, isNew }: { a: Achievement; tier: Tier; isNew?: boolean }) {
-  const { current, target, unit } = a.progress
+const TIER_DOT: Record<Tier, string> = { bronze: '#c8814a', silver: '#aab3be', gold: '#f2c230', platinum: '#7fc6da', diamond: '#b48cf2' }
+
+/** Eén achievement met al zijn niveaus: de medaille toont het hoogst behaalde niveau. */
+function SeriesBadge({ s, fresh }: { s: SeriesAchievement; fresh: Set<string> }) {
+  const [open, setOpen] = useState(false)
+  const shownLevel = s.current ?? s.levels[0]
+  const target = s.next
+  const isNew = s.levels.some((l) => fresh.has(l.id))
   return (
-    <div className={`badge ${a.achieved ? 'done' : 'locked'} tier-${tier} ${isNew ? 'new' : ''}`} title={`${TIER_LABEL[tier]}`}>
-      <div className="badge-icon"><Medal icon={a.icon} tier={tier} locked={!a.achieved} /></div>
+    <div className={`badge ${s.current ? 'done' : 'locked'} tier-${s.current?.tier ?? 'none'} ${isNew ? 'new' : ''}`}>
+      <div className="badge-icon"><Medal icon={shownLevel.icon} tier={shownLevel.tier} locked={!s.current} /></div>
       <div className="badge-body">
-        <div className="badge-title">{a.title}{a.achieved && <span className="sr-only"> (behaald)</span>}</div>
-        <div className="muted small">{a.description}</div>
-        {a.achieved ? (
-          <div className="badge-date small">✓ {a.achievedAt ? `Behaald op ${date(a.achievedAt)}` : 'Behaald'}</div>
-        ) : (
+        <div className="badge-title">{s.name}</div>
+        <div className="muted small">
+          {s.current ? <>{!s.unique && <strong className={`tier-label tier-${s.current.tier}`}>{TIER_LABEL[s.current.tier]}</strong>}{!s.unique && ' · '}{s.unique ? s.current.description : s.current.title}</> : s.unique ? s.levels[0].description : 'Nog niet behaald'}
+        </div>
+        {!s.unique && (
+          <button className="tier-pips" onClick={() => setOpen(!open)} aria-expanded={open} title="Niveaus tonen">
+            {s.levels.map((l) => <span key={l.id} style={{ background: l.achieved ? TIER_DOT[l.tier] : undefined }} />)}
+            <span className="muted small">{s.levels.filter((l) => l.achieved).length}/{s.levels.length}</span>
+          </button>
+        )}
+        {target ? (
           <>
-            <Progress value={current} max={target} label={a.title} />
-            <div className="muted small">{fmt0(current)} / {target < 100 ? fmt1(target) : fmt0(target)}{unit ? ` ${unit}` : ''}</div>
+            <Progress value={target.progress.current} max={target.progress.target} label={target.title} />
+            <div className="muted small">
+              {!s.unique && <>Naar {TIER_LABEL[target.tier].toLowerCase()}: </>}{fmt0(target.progress.current)} / {target.progress.target < 100 ? fmt1(target.progress.target) : fmt0(target.progress.target)}{target.progress.unit ? ` ${target.progress.unit}` : ''}
+            </div>
           </>
+        ) : (
+          <div className="badge-date small">✓ {s.unique ? '' : 'Alle niveaus · '}{s.current?.achievedAt ? date(s.current.achievedAt) : 'behaald'}</div>
+        )}
+        {open && (
+          <ul className="tier-list small">
+            {s.levels.map((l) => (
+              <li key={l.id} className={l.achieved ? '' : 'muted'}>
+                <span className="dot" style={{ background: l.achieved ? TIER_DOT[l.tier] : 'var(--border)' }} /> <strong>{TIER_LABEL[l.tier]}</strong> · {l.title}
+                <span className="muted"> — {l.achieved ? (l.achievedAt ? date(l.achievedAt) : 'behaald') : l.description}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </div>
@@ -60,6 +86,7 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
   )
 
   const tierOf = useMemo(() => tiers(achievements), [achievements])
+  const series = useMemo(() => groupSeries(achievements), [achievements])
   // Nieuwe badges sinds je vorige bezoek: confetti en een melding
   const [fresh, setFresh] = useState<Achievement[]>([])
   useEffect(() => {
@@ -79,8 +106,10 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
   const { regions, extremes, tiles, regionsData } = data
   const done = achievements.filter((a) => a.achieved)
   const recent = [...done].filter((a) => a.achievedAt).sort((a, b) => b.achievedAt! - a.achievedAt!).slice(0, 4)
-  const shown = achievements.filter((a) => category === 'all' || a.category === category)
-    .sort((a, b) => Number(b.achieved) - Number(a.achieved) || b.progress.current / b.progress.target - a.progress.current / a.progress.target)
+  const rank = (x: SeriesAchievement) => (x.current ? x.levels.indexOf(x.current) + 1 : 0)
+  const frac = (x: SeriesAchievement) => (x.next ? x.next.progress.current / x.next.progress.target : 1)
+  const shown = series.filter((x) => category === 'all' || x.category === category)
+    .sort((a, b) => Number(!!b.current) - Number(!!a.current) || Number(!b.next) - Number(!a.next) || rank(b) - rank(a) || frac(b) - frac(a))
 
   const provRows = [...regions.gemeentenPerProv.entries()].map(([code, total]) => {
     const visited = [...regions.gemeenten.values()].filter((g) => g.prov === code).length
@@ -111,8 +140,9 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
       <section className="card hero">
         <div>
           <div className="muted small">Achievements</div>
-          <div className="hero-value">{done.length} <span className="muted">van {achievements.length}</span></div>
-          <Progress value={done.length} max={achievements.length} label="Achievements behaald" />
+          <div className="hero-value">{series.filter((x) => x.current).length} <span className="muted">/ {series.length}</span></div>
+          <Progress value={done.length} max={achievements.length} label="Medailles behaald" />
+          <div className="muted small">{done.length} van {achievements.length} medailles · {series.filter((x) => !x.next).length} helemaal voltooid</div>
         </div>
         {recent.length > 0 && (
           <div className="recent">
@@ -166,7 +196,7 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
             ))}
           </div>
         </div>
-        <div className="badge-grid">{shown.map((a) => <Badge key={a.id} a={a} tier={tierOf.get(a.id) ?? 'silver'} isNew={freshIds.has(a.id)} />)}</div>
+        <div className="badge-grid">{shown.map((x) => <SeriesBadge key={x.key} s={x} fresh={freshIds} />)}</div>
       </section>
 
       <div className="two-col">

@@ -36,7 +36,8 @@ const LAYER_INFO: [keyof Layers, string, string][] = [
 
 /** Bedieningspaneel dat over de kaart zweeft. */
 export function MapControls(p: Props) {
-  const [open, setOpen] = useState(true)
+  // Op een telefoon begint het paneel dicht, anders bedekt het de halve kaart
+  const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth > 640)
   const available = (k: keyof Layers) => (k === 'stations' ? p.hasStations : k === 'photos' ? p.hasPhotos : k === 'places' || k === 'heat' ? p.hasPlaces : k === 'unmatched' ? p.hasUnmatched : k === 'maps' ? p.hasMaps : true)
   return (
     <div className={`map-panel ${open ? 'open' : ''}`}>

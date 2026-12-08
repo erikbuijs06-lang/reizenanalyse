@@ -126,6 +126,8 @@ export interface Achievement {
   achieved: boolean
   /** Wanneer behaald (ms), als dat bekend is. */
   achievedAt?: number
+  /** Reeks waar dit niveau bij hoort (standaard: het id zonder het getal aan het eind) */
+  series?: string
   progress: { current: number; target: number; unit?: string }
 }
 
@@ -239,8 +241,8 @@ export function computeAchievements({ trips, regions, tiles }: AchievementInput)
     ['cycling', [100, 1000, 5000, 10000, 25000], '🚲'],
     ['walking', [100, 500, 1000, 2500], '🥾'],
     ['running', [100, 500, 1000, 2500], '🏃'],
-    ['train', [1000, 10000, 50000], '🚆'],
-    ['flight', [10000, 40075, 100000], '✈️'],
+    ['train', [1000, 5000, 10000, 25000, 50000], '🚆'],
+    ['flight', [10000, 40075, 100000, 250000], '✈️'],
   ]
   for (const [mode, tiers, icon] of distTiers) {
     const ts = sorted.filter((t) => t.mode === mode)
@@ -255,7 +257,9 @@ export function computeAchievements({ trips, regions, tiles }: AchievementInput)
     }
   }
   for (const [km, title, desc, icon] of [
+    [10000, 'Tienduizend', 'Leg samen 10.000 km af, met alle vervoer', '🧭'],
     [40075, 'Rond de aarde', 'Leg samen de omtrek van de aarde af (40.075 km), met alle vervoer', '🌍'],
+    [100000, 'Honderdduizend', 'Leg samen 100.000 km af, met alle vervoer', '🛰️'],
     [384400, 'Naar de maan', 'Leg samen de afstand tot de maan af (384.400 km)', '🌕'],
   ] as const) {
     const { at, sum } = crossedAt(sorted, (t) => t.distanceM / 1000, km)
@@ -276,30 +280,41 @@ export function computeAchievements({ trips, regions, tiles }: AchievementInput)
       progress: { current: Math.min(Math.round(best * 10) / 10, target), target, unit } })
   }
   const km = (t: Trip) => t.distanceM / 1000
-  single('ride-100', '💯', 'Centurion', 'Fiets 100 km in één rit', (t) => t.mode === 'cycling', km, 100, 'km')
-  single('ride-200', '🔥', 'Dubbele centurion', 'Fiets 200 km in één rit', (t) => t.mode === 'cycling', km, 200, 'km')
-  single('run-21', '🏅', 'Halve marathon', 'Ren 21,1 km in één keer', (t) => t.mode === 'running', km, 21.1, 'km')
-  single('run-42', '🏆', 'Marathon', 'Ren 42,2 km in één keer', (t) => t.mode === 'running', km, 42.2, 'km')
-  single('walk-25', '🥾', 'Lange tocht', 'Wandel 25 km in één keer', (t) => t.mode === 'walking', km, 25, 'km')
+  const isRide = (t: Trip) => t.mode === 'cycling', isRun = (t: Trip) => t.mode === 'running', isWalk = (t: Trip) => t.mode === 'walking'
+  single('ride-50', '🚴', 'Halve centurion', 'Fiets 50 km in één rit', isRide, km, 50, 'km')
+  single('ride-100', '💯', 'Centurion', 'Fiets 100 km in één rit', isRide, km, 100, 'km')
+  single('ride-160', '🇬🇧', '100 mijl', 'Fiets 160 km in één rit', isRide, km, 160, 'km')
+  single('ride-200', '🔥', 'Dubbele centurion', 'Fiets 200 km in één rit', isRide, km, 200, 'km')
+  single('run-5', '👟', '5 kilometer', 'Ren 5 km in één keer', isRun, km, 5, 'km')
+  single('run-10', '🎽', '10 kilometer', 'Ren 10 km in één keer', isRun, km, 10, 'km')
+  single('run-21', '🏅', 'Halve marathon', 'Ren 21,1 km in één keer', isRun, km, 21.1, 'km')
+  single('run-42', '🏆', 'Marathon', 'Ren 42,2 km in één keer', isRun, km, 42.2, 'km')
+  single('walk-15', '🚶', 'Flinke wandeling', 'Wandel 15 km in één keer', isWalk, km, 15, 'km')
+  single('walk-25', '🥾', 'Lange tocht', 'Wandel 25 km in één keer', isWalk, km, 25, 'km')
+  single('walk-40', '🎒', 'Dagmars', 'Wandel 40 km in één keer', isWalk, km, 40, 'km')
+  single('climb-500', '⛰️', 'Heuvelop', '500 hoogtemeters in één activiteit', () => true, (t) => t.elevationGainM ?? 0, 500, 'm')
   single('climb-1000', '⛰️', 'Bergop', '1.000 hoogtemeters in één activiteit', () => true, (t) => t.elevationGainM ?? 0, 1000, 'm')
-  {
-    const { at, sum } = crossedAt(sorted, (t) => t.elevationGainM ?? 0, 8849)
-    push({ id: 'everest', category: 'Prestaties', icon: '🏔️', title: 'Everest', description: 'Klim samen 8.849 hoogtemeters',
-      achievedAt: at, progress: { current: Math.min(Math.round(sum), 8849), target: 8849, unit: 'm' } })
+  single('climb-2000', '🏔️', 'Alpenreus', '2.000 hoogtemeters in één activiteit', () => true, (t) => t.elevationGainM ?? 0, 2000, 'm')
+  for (const [m, id, title, icon] of [[2500, 'hm-2500', 'Heuvelland', '⛰️'], [8849, 'everest', 'Everest', '🏔️'], [25000, 'hm-25000', 'Alpenkenner', '🗻'], [100000, 'hm-100000', 'Hemelbestormer', '🚀']] as const) {
+    const { at, sum } = crossedAt(sorted, (t) => t.elevationGainM ?? 0, m)
+    push({ id, series: 'hm', category: 'Prestaties', icon, title, description: `Klim samen ${fmtKm(m)} hoogtemeters`,
+      achievedAt: at, progress: { current: Math.min(Math.round(sum), m), target: m, unit: 'm' } })
   }
   {
     // Meeste km op één dag, met welk vervoer dan ook
     const perDay = new Map<string, number>()
-    let hitAt: number | undefined
+    const hitAt = new Map<number, number>()
+    const goals = [250, 500, 1000]
     for (const t of sorted) {
       const d = new Date(t.start).toDateString()
       const dayKm = (perDay.get(d) ?? 0) + km(t)
       perDay.set(d, dayKm)
-      if (dayKm >= 1000 && hitAt === undefined) hitAt = t.start
+      for (const g of goals) if (dayKm >= g && !hitAt.has(g)) hitAt.set(g, t.start)
     }
     const best = Math.max(0, ...perDay.values())
-    push({ id: 'day-1000', category: 'Prestaties', icon: '🚀', title: 'Grote reisdag', description: 'Leg 1.000 km af op één dag',
-      achievedAt: hitAt, progress: { current: Math.min(Math.round(best), 1000), target: 1000, unit: 'km' } })
+    for (const [g, title, icon] of [[250, 'Dagje uit', '🚗'], [500, 'Lange reisdag', '🛤️'], [1000, 'Grote reisdag', '🚀']] as const)
+      push({ id: `day-${g}`, category: 'Prestaties', icon, title, description: `Leg ${fmtKm(g)} km af op één dag`,
+        achievedAt: hitAt.get(g), progress: { current: Math.min(Math.round(best), g), target: g, unit: 'km' } })
   }
 
   // --- Gewoontes (op eigen kracht) ---
@@ -314,7 +329,7 @@ export function computeAchievements({ trips, regions, tiles }: AchievementInput)
       }
       return { at: undefined, best }
     }
-    for (const [n, title] of [[7, 'Week vol'], [30, 'Maand vol']] as const) {
+    for (const [n, title] of [[7, 'Week vol'], [14, 'Twee weken'], [30, 'Maand vol'], [100, 'Onstuitbaar']] as const) {
       const r = streakAt(n)
       push({ id: `streak-${n}`, category: 'Gewoontes', icon: '📅', title, description: `${n} dagen achter elkaar fietsen, lopen of rennen`,
         achievedAt: r.at, progress: { current: r.best, target: n, unit: 'dagen' } })
@@ -398,7 +413,7 @@ export function computeAchievements({ trips, regions, tiles }: AchievementInput)
     for (const n of [100, 500, 1000, 2500])
       push({ id: `tiles-${n}`, category: 'Tegels', icon: '🟦', title: `${fmtKm(n)} tegels`, description: `Raak ${fmtKm(n)} kaarttegels (±1,5 km) op eigen kracht`,
         achievedAt: kth(times, n), progress: { current: Math.min(times.length, n), target: n } })
-    for (const n of [5, 10, 20])
+    for (const n of [5, 10, 20, 30])
       push({ id: `square-${n}`, category: 'Tegels', icon: '⬛', title: `Vierkant van ${n}×${n}`, description: `Vul een aaneengesloten blok van ${n}×${n} tegels`,
         achieved: tiles.maxSquare.size >= n, progress: { current: Math.min(tiles.maxSquare.size, n), target: n } })
   }

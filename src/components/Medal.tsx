@@ -6,6 +6,7 @@ const COLORS: Record<Tier | 'locked', [string, string, string, string]> = {
   silver: ['#ffffff', '#c3cad3', '#7d8794', '#2e6fd8'],
   gold: ['#fff4b0', '#f2c230', '#a8780b', '#d63031'],
   platinum: ['#ffffff', '#b9e6f2', '#5aa6bd', '#6c5ce7'],
+  diamond: ['#ffffff', '#e3d4ff', '#8f62e8', '#2d3436'],
   locked: ['#eeeeee', '#cfcfcf', '#a0a0a0', '#bdbdbd'],
 }
 
@@ -33,7 +34,7 @@ export function Medal({ icon, tier, locked, size = 56 }: { icon: string; tier: T
       <circle cx="50" cy="70" r="40" fill={`url(#${id}-g)`} />
       <circle cx="50" cy="70" r="33" fill="none" stroke={dark} strokeOpacity="0.45" strokeWidth="2.5" />
       <circle cx="50" cy="70" r="40" fill={`url(#${id}-shine)`} />
-      {tier === 'platinum' && !locked && (
+      {(tier === 'platinum' || tier === 'diamond') && !locked && (
         <g fill="#fff" opacity="0.9">
           <path d="M20 40 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2 Z" />
           <path d="M82 92 l1.5 4 l4 1.5 l-4 1.5 l-1.5 4 l-1.5 -4 l-4 -1.5 l4 -1.5 Z" />
