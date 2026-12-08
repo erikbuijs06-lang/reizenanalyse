@@ -63,7 +63,8 @@ export async function downloadBackup(includeThumbs: boolean) {
 export function readBackup(bytes: Uint8Array): BackupFile {
   let text: string
   try { text = strFromU8(gunzipSync(bytes)) } catch { text = strFromU8(bytes) }
-  const data = JSON.parse(text) as BackupFile
+  let data: BackupFile
+  try { data = JSON.parse(text) as BackupFile } catch { throw new Error('Dit is geen back-up van Mijn Reizen (kies het bestand mijn-reizen-backup-….json.gz).') }
   if (data?.app !== 'mijn-reizen' || !Array.isArray(data.trips)) throw new Error('Dit is geen back-up van Mijn Reizen.')
   return data
 }

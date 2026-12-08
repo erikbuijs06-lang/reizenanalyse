@@ -275,7 +275,9 @@ function DataManager({ hasData, hiddenCount, onChanged, busy, setStatus, onClear
         )}
         <label className={`button ${busy ? 'disabled' : ''}`}>
           Back-up terugzetten
-          <input type="file" hidden accept=".gz,.json" disabled={busy} onChange={async (e) => {
+          {/* Geen bestandstype-filter: telefoons (en WhatsApp) geven een .gz vaak een ander type mee, dan was hij niet te kiezen.
+              De app controleert zelf of het een back-up is. */}
+          <input type="file" hidden disabled={busy} onChange={async (e) => {
             const f = e.target.files?.[0]; e.target.value = ''
             if (!f || !confirm('Back-up terugzetten? Je huidige gegevens worden vervangen.')) return
             setStatus({ kind: 'busy', text: 'Back-up terugzetten…' })
