@@ -65,6 +65,7 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
   - tegels: kaarttegels (zoom 14) op eigen kracht en je grootste aaneengesloten vierkant
   - gemeenten per provincie, landen in volgorde van je eerste bezoek, uiterste punten, verst van huis
 - Kaartlagen **Gebieden** (bezochte gemeenten en landen) en **Tegels**
+- **Zoeken** ("Wanneer was ik in…?"): zoek een plaats, regio, land of rit en open die dag op de kaart
 - **Gebiedskennis** (tab 🎓 Kennis):
   - een score van 0 tot 100 per land, regio, provincie en gemeente: hoeveel je ervan zag, hoe lang en hoe vaak je er
     was, en hoe (lopen en fietsen tellen zwaarder dan erdoorheen rijden of vliegen). Van 🚄 Doorreiziger tot 🏡 Local

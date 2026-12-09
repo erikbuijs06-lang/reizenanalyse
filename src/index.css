@@ -456,3 +456,10 @@ body.no-scroll { overflow: hidden; }
   .road-list li { grid-template-columns: 52px minmax(40px, 1fr) 48px; }
   .road-km { grid-column: 2 / -1; margin-top: -4px; }
 }
+.search { position: relative; }
+.search input { width: 100%; font: inherit; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.search-results { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; list-style: none; margin: 0; padding: 6px; max-height: 60vh; overflow-y: auto; }
+.search-results li button { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; border: 0; background: none; padding: 8px; border-radius: 8px; }
+.search-results li button:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.search-results li.muted { padding: 8px; }
+.search-icon { font-size: 1.3rem; }

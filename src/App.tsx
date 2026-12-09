@@ -14,6 +14,7 @@ import { RoadMatchPanel } from './components/RoadMatchPanel'
 import { ElevationPanel } from './components/ElevationPanel'
 import { DistanceOverTime, ModeSplit, WeekHeatmap, YearComparison } from './components/Charts'
 import { RecordsTable, TripsTable } from './components/Tables'
+import { Search } from './components/Search'
 
 // De kaart is een groot onderdeel: pas laden als je hem opent.
 const MapView = lazy(() => import('./components/MapView'))
@@ -32,7 +33,7 @@ export default function App() {
   const [mapFocus, setMapFocus] = useState<{ kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways'; at: number } | null>(null)
   // Een reis op de kaart tonen: alleen ritten in die periode
   const [wrappedYear, setWrappedYear] = useState<number | null>(null)
-  const [mapRange, setMapRange] = useState<{ from: number; to: number; label: string } | null>(null)
+  const [mapRange, setMapRange] = useState<{ from: number; to: number; label: string; day?: boolean } | null>(null)
   /** Telt op bij elke import, zodat de kaart weet dat hij routes opnieuw moet laden. */
   const [dataVersion, setDataVersion] = useState(0)
   /** Telt op als er nieuwe wegen zijn gevonden, zodat de kaart ze laat zien. */
@@ -140,6 +141,7 @@ export default function App() {
 
       {(all.length > 0 || photoCount > 0 || mapsCount > 0) && (
         <>
+          <Search allTrips={all} dataVersion={dataVersion} onOpen={(r) => { setMapFocus(null); setMapRange({ ...r, day: true }); setView('map') }} />
           <div className="sticky-bar">
           <nav className="tabs" role="tablist">
             <button role="tab" aria-selected={view === 'stats'} onClick={() => setView('stats')}><span className="tab-ico" aria-hidden>📊</span><span className="tab-label">Statistieken</span></button>
@@ -202,9 +204,9 @@ export default function App() {
               <RoadMatchPanel dataVersion={dataVersion} onBatch={() => setRoadsVersion((v) => v + 1)} />
               {mapRange && (
                 <div className="card range-banner">
-                  <span>🧳 Reis naar <strong>{mapRange.label}</strong> · {date(mapRange.from)} – {date(mapRange.to)}</span>
+                  <span>{mapRange.day ? <>📅 <strong>{mapRange.label}</strong> · alles van die dag</> : <>🧳 Reis naar <strong>{mapRange.label}</strong> · {date(mapRange.from)} – {date(mapRange.to)}</>}</span>
                   <span>
-                    <button className="link small" onClick={() => setView('journeys')}>← Terug naar de reis</button>{' · '}
+                    {!mapRange.day && <><button className="link small" onClick={() => setView('journeys')}>← Terug naar de reis</button>{' · '}</>}
                     <button className="link small" onClick={() => setMapRange(null)}>Alles tonen</button>
                   </span>
                 </div>
