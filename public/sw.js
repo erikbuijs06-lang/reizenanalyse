@@ -1,6 +1,8 @@
 // Service worker: laat de app ook zonder internet openen en maakt herhaalbezoeken snel.
 // Je eigen gegevens staan in IndexedDB en gaan hier nooit doorheen; alleen de app-bestanden worden bewaard.
-const CACHE = 'mijn-reizen-v2'
+// Per versie van de app een eigen opslag: bij een nieuwe versie (andere ?v= bij het registreren) wordt alles opnieuw
+// opgehaald. Anders blijven bestanden met een vaste naam (spoornet, grenzen, wegennet) eeuwig de oude versie.
+const CACHE = `mijn-reizen-${new URL(self.location).searchParams.get('v') || 'v3'}`
 const BASE = new URL('./', self.location).pathname
 
 self.addEventListener('install', (e) => {

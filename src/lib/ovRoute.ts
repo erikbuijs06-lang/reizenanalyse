@@ -38,7 +38,7 @@ export async function ovRailRoute(points: P[], maxStationM = 15000): Promise<{ c
   return { coords: out, meters }
 }
 
-const REPAIR_KEY = 'mijn-reizen:ov-spoor-v2' // v2: na uitbreiding van het Europese spoornet (Alpen, smalspoor)
+const REPAIR_KEY = 'mijn-reizen:ov-spoor-v3' // v3: met het uitgebreide Europese spoornet (en niet meer de oude bewaarde versie)
 
 /**
  * Eenmalig: OV-reizen die je eerder toevoegde (via Google Maps of zelf ingetekend) en toen over de weg werden gelegd,

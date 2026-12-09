@@ -1,3 +1,4 @@
+import { dataUrl } from '../lib/dataUrl'
 import Papa from 'papaparse'
 import type { Trip } from '../types'
 import { haversineM } from '../lib/geo'
@@ -49,10 +50,9 @@ export function buildStationData(stations: Station[], tariff: { codes: string[];
 let cached: Promise<StationData> | null = null
 export function loadStationData(): Promise<StationData> {
   if (!cached) {
-    const base = import.meta.env.BASE_URL
     cached = Promise.all([
-      fetch(`${base}stations/stations.json`).then((r) => r.json() as Promise<Station[]>),
-      fetch(`${base}stations/tariefafstanden.json`).then((r) => r.json() as Promise<{ codes: string[]; te: number[][] }>),
+      fetch(dataUrl(`stations/stations.json`)).then((r) => r.json() as Promise<Station[]>),
+      fetch(dataUrl(`stations/tariefafstanden.json`)).then((r) => r.json() as Promise<{ codes: string[]; te: number[][] }>),
     ]).then(([s, t]) => buildStationData(s, t))
     cached.catch(() => { cached = null })
   }

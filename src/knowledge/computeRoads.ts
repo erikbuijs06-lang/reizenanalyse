@@ -1,3 +1,4 @@
+import { dataUrl } from '../lib/dataUrl'
 import type { Trip } from '../types'
 import { loadBestRoutes } from '../achievements/computeData'
 import { decodeRoads, roadCoverage, type RoadCoverageResult, type RoadNet } from './motorways'
@@ -5,7 +6,7 @@ import { decodeRoads, roadCoverage, type RoadCoverageResult, type RoadNet } from
 let net: Promise<RoadNet> | null = null
 function loadNet(): Promise<RoadNet> {
   if (!net) {
-    net = fetch(`${import.meta.env.BASE_URL}roads/nl-wegen.json`).then((r) => { if (!r.ok) throw new Error('Kon het wegennet niet laden'); return r.json() }).then(decodeRoads)
+    net = fetch(dataUrl(`roads/nl-wegen.json`)).then((r) => { if (!r.ok) throw new Error('Kon het wegennet niet laden'); return r.json() }).then(decodeRoads)
     net.catch(() => { net = null })
   }
   return net

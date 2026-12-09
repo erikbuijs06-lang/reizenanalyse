@@ -1,3 +1,4 @@
+import { dataUrl } from '../lib/dataUrl'
 /** Grenzen van landen, provincies en gemeenten, met een snelle "in welk gebied ligt dit punt?". */
 
 export type Ring = [number, number][]
@@ -118,8 +119,7 @@ let cached: Promise<Regions> | null = null
 /** Laadt de grensbestanden één keer (ze staan in public/regions/). */
 export function loadRegions(): Promise<Regions> {
   if (!cached) {
-    const base = import.meta.env.BASE_URL
-    const get = <T,>(f: string) => fetch(`${base}regions/${f}`).then((r) => {
+    const get = <T,>(f: string) => fetch(dataUrl(`regions/${f}`)).then((r) => {
       if (!r.ok) throw new Error(`Kon ${f} niet laden`)
       return r.json() as Promise<T>
     })

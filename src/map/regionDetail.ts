@@ -1,3 +1,4 @@
+import { dataUrl } from '../lib/dataUrl'
 import type { Feature, FeatureCollection } from 'geojson'
 
 /**
@@ -10,7 +11,7 @@ const cache = new Map<string, Promise<Feature[] | undefined>>()
 function load(file: string): Promise<Feature[] | undefined> {
   let p = cache.get(file)
   if (!p) {
-    p = fetch(`${import.meta.env.BASE_URL}regions/detail/${file}`)
+    p = fetch(dataUrl(`regions/detail/${file}`))
       .then((r) => (r.ok ? (r.json() as Promise<FeatureCollection>) : undefined))
       .then((fc) => fc?.features)
       .catch(() => undefined)

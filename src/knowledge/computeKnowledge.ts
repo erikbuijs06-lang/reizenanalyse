@@ -1,3 +1,4 @@
+import { dataUrl } from '../lib/dataUrl'
 import { db } from '../db'
 import type { Trip, Visit } from '../types'
 import { loadRegions } from '../achievements/regions'
@@ -12,8 +13,7 @@ export interface KnowledgeData { regions: KnowledgeRegion[]; profile: Profile; s
 let geo: Promise<GeoData> | null = null
 function loadGeo(): Promise<GeoData> {
   if (!geo) {
-    const base = import.meta.env.BASE_URL
-    const get = (f: string) => fetch(`${base}geo/${f}`).then((r) => { if (!r.ok) throw new Error(`Kon ${f} niet laden`); return r.json() })
+    const get = (f: string) => fetch(dataUrl(`geo/${f}`)).then((r) => { if (!r.ok) throw new Error(`Kon ${f} niet laden`); return r.json() })
     geo = Promise.all([get('places.json'), get('water.json')]).then(([places, water]) => ({ places, water: decodeWater(water) }))
     geo.catch(() => { geo = null })
   }

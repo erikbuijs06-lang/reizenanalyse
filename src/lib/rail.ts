@@ -1,3 +1,4 @@
+import { dataUrl } from './dataUrl'
 import { cleanPath, removeLoops } from './pathclean'
 
 /**
@@ -243,7 +244,7 @@ export function buildRailNetwork(file: RailFile): RailNetwork {
 let cached: Promise<RailNetwork> | null = null
 export function loadRailNetwork(): Promise<RailNetwork> {
   if (!cached) {
-    cached = fetch(`${import.meta.env.BASE_URL}rail/spoornet.json`)
+    cached = fetch(dataUrl(`rail/spoornet.json`))
       .then((r) => { if (!r.ok) throw new Error('Spoornet niet gevonden'); return r.json() as Promise<RailFile> })
       .then(buildRailNetwork)
     cached.catch(() => { cached = null })
@@ -311,7 +312,7 @@ let cachedEurope: Promise<RailNetwork> | null = null
 /** Het Europese spoornet (hoofdlijnen); alleen geladen als er treinreizen buiten Nederland zijn. */
 export function loadEuropeRailNetwork(): Promise<RailNetwork> {
   if (!cachedEurope) {
-    cachedEurope = fetch(`${import.meta.env.BASE_URL}rail/spoornet-europa.json`)
+    cachedEurope = fetch(dataUrl(`rail/spoornet-europa.json`))
       .then((r) => { if (!r.ok) throw new Error('Europees spoornet niet gevonden'); return r.json() as Promise<RailFile> })
       .then(buildRailNetwork)
     cachedEurope.catch(() => { cachedEurope = null })
