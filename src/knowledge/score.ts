@@ -20,7 +20,7 @@ export const MODE_WEIGHT: Record<Mode | 'visit' | 'photo', number> = {
   walking: 1, running: 1, visit: 1, photo: 0.9, cycling: 0.8, water: 0.5, transit: 0.45, other: 0.4, car: 0.35, train: 0.15, flight: 0.1,
 }
 
-export interface Sample { lng: number; lat: number; t: number; hours: number; w: number; human: boolean; mode: Mode | 'visit' | 'photo'; climb?: number }
+export interface Sample { lng: number; lat: number; t: number; hours: number; w: number; human: boolean; mode: Mode | 'visit' | 'photo'; climb?: number; trip?: string }
 
 /** Plekken door de tijd heen, met hoeveel uur en hoe zwaar ze tellen (elke ~500 m langs een route). */
 export function samplesFrom(trips: Trip[], routes: Map<string, number[]>, visits: Visit[], photos: Photo[] = []): Sample[] {
@@ -52,7 +52,7 @@ export function samplesFrom(trips: Trip[], routes: Map<string, number[]>, visits
     if (!pts.length) continue
     // Bij een vlucht zit je de reistijd niet op het vliegveld: weinig uren op begin en eind
     const per = t.mode === 'flight' ? 0.5 : hoursTotal / pts.length
-    for (const [lng, lat] of pts) out.push({ lng, lat, t: t.start, hours: per, w, human, mode: t.mode, climb })
+    for (const [lng, lat] of pts) out.push({ lng, lat, t: t.start, hours: per, w, human, mode: t.mode, climb, trip: t.id })
   }
   for (const v of visits) {
     const hours = Math.min(Math.max(0, (v.end - v.start) / 3.6e6), 24 * 21)

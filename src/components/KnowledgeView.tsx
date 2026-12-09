@@ -61,7 +61,7 @@ function ProfileCard({ p, dark }: { p: Profile; dark: boolean }) {
   )
 }
 
-function RegionRow({ r, rank }: { r: KnowledgeRegion; rank: number }) {
+function RegionRow({ r, rank, onOpen }: { r: KnowledgeRegion; rank: number; onOpen: (id: string, score: number) => void }) {
   const [open, setOpen] = useState(false)
   const lv = levelOf(r.score)
   const next = LEVELS[LEVELS.indexOf(lv) + 1]
@@ -84,6 +84,7 @@ function RegionRow({ r, rank }: { r: KnowledgeRegion; rank: number }) {
             <span>⏱️ {r.hours >= 48 ? `${fmt0(r.hours / 24)} dagen` : `${fmt1(r.hours)} uur`} aanwezig</span>
             <span>🍂 veelzijdigheid {fmt0(r.parts.variety * 100)}%</span>
           </div>
+          <button className="link small region-open" onClick={(e) => { e.stopPropagation(); onOpen(r.id, r.score) }}>📍 Gebiedspagina openen →</button>
           <div>💡 {r.tip}{next ? ` Nog ${next.min - r.score} punten tot ${next.emoji} ${next.title}.` : ''}</div>
         </div>
       )}
@@ -271,8 +272,8 @@ function CompareCard({ k }: { k: KnowledgeData }) {
 }
 
 /** Tab "Kennis": hoe goed ken je je gebieden, wat voor reiziger ben je, en straten ontdekken. */
-export default function KnowledgeView({ allTrips, dataVersion, dark, onShowStreets, onShowKnowledgeMap, onShowMotorways }: {
-  allTrips: Trip[]; dataVersion: number; dark: boolean; onShowStreets: (code: string) => void; onShowKnowledgeMap: () => void; onShowMotorways: () => void
+export default function KnowledgeView({ allTrips, dataVersion, dark, onShowStreets, onShowKnowledgeMap, onShowMotorways, onOpenRegion }: {
+  allTrips: Trip[]; dataVersion: number; dark: boolean; onShowStreets: (code: string) => void; onShowKnowledgeMap: () => void; onShowMotorways: () => void; onOpenRegion: (id: string, score: number) => void
 }) {
   const ach = useAchievementData(allTrips, dataVersion)
   const home = useMemo(() => ach.data ? ach.data.extremes.home ?? guessHome(allTrips, ach.data.points) : undefined, [ach.data, allTrips])
@@ -302,7 +303,7 @@ export default function KnowledgeView({ allTrips, dataVersion, dark, onShowStree
           {best ? ` Buiten Nederland ken je ${flag(best.code)} ${best.name} het best.` : ''} Tik op een gebied voor details en een tip.
         </p>
         <div className="level-legend small">{LEVELS.map((l, i) => <span key={l.title} style={{ color: LEVEL_COLOR[i] }}>{l.emoji} {l.title} <span className="muted">{l.min}+</span></span>)}</div>
-        <ol className="know-list">{(all ? list : list.slice(0, 12)).map((r, i) => <RegionRow key={r.id} r={r} rank={i + 1} />)}</ol>
+        <ol className="know-list">{(all ? list : list.slice(0, 12)).map((r, i) => <RegionRow key={r.id} r={r} rank={i + 1} onOpen={onOpenRegion} />)}</ol>
         <div className="import-actions">
           {list.length > 12 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Minder tonen' : `Alle ${list.length} tonen`}</button>}
           <button className="link small" onClick={onShowKnowledgeMap}>🗺️ Bekijk als kaart</button>

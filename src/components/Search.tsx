@@ -8,10 +8,10 @@ const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
 const DAY = 86400000
 const dayRange = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return { from: d.getTime(), to: d.getTime() + DAY - 1 } }
 
-interface Hit { key: string; icon: string; title: string; sub: string; at: number }
+interface Hit { key: string; icon: string; title: string; sub: string; at: number; region?: string }
 
 /** "Wanneer was ik in …?": zoek in je gebieden en ritten; een resultaat opent die dag op de kaart. */
-export function Search({ allTrips, dataVersion, onOpen }: { allTrips: Trip[]; dataVersion: number; onOpen: (r: { from: number; to: number; label: string }) => void }) {
+export function Search({ allTrips, dataVersion, onOpen, onOpenRegion }: { allTrips: Trip[]; dataVersion: number; onOpen: (r: { from: number; to: number; label: string }) => void; onOpenRegion: (id: string) => void }) {
   const [q, setQ] = useState('')
   const active = q.trim().length >= 2
   const { data, loading } = useAchievementData(allTrips, dataVersion, active)
@@ -21,10 +21,10 @@ export function Search({ allTrips, dataVersion, onOpen }: { allTrips: Trip[]; da
     const out: Hit[] = []
     if (data) {
       const r = data.regions
-      const add = (icon: string, kind: string, m: Map<string, { name: string; first: number }>) => {
-        for (const [code, v] of m) if (norm(v.name).includes(n)) out.push({ key: `${kind}${code}`, icon, title: v.name, sub: `${kind} · voor het eerst op ${date(v.first)}`, at: v.first })
+      const add = (icon: string, kind: string, pre: string, m: Map<string, { name: string; first: number }>) => {
+        for (const [code, v] of m) if (norm(v.name).includes(n)) out.push({ key: `${kind}${code}`, icon, title: v.name, sub: `${kind} · voor het eerst op ${date(v.first)} · tik voor de gebiedspagina`, at: v.first, region: `${pre}:${code}` })
       }
-      add('🌍', 'Land', r.countries); add('🗺️', 'Regio', r.admin1); add('🏞️', 'Provincie', r.provincies); add('🏘️', 'Gemeente', r.gemeenten)
+      add('🌍', 'Land', 'land', r.countries); add('🗺️', 'Regio', 'regio', r.admin1); add('🏞️', 'Provincie', 'prov', r.provincies); add('🏘️', 'Gemeente', 'gem', r.gemeenten)
     }
     const trips = allTrips.filter((t) => !t.virtual && norm(`${t.name ?? ''} ${t.subtype ?? ''}`).includes(n)).sort((a, b) => b.start - a.start)
     for (const t of trips.slice(0, 8)) out.push({ key: t.id, icon: MODES[t.mode].emoji, title: t.name || t.subtype, sub: `${date(t.start)} · ${km(t.distanceM / 1000)}${trips.length > 8 ? '' : ''}`, at: t.start })
@@ -39,7 +39,7 @@ export function Search({ allTrips, dataVersion, onOpen }: { allTrips: Trip[]; da
         <ul className="search-results card">
           {hits.map((h) => (
             <li key={h.key}>
-              <button onClick={() => { setQ(''); onOpen({ ...dayRange(h.at), label: `${h.title} (${date(h.at)})` }) }}>
+              <button onClick={() => { setQ(''); if (h.region) onOpenRegion(h.region); else onOpen({ ...dayRange(h.at), label: `${h.title} (${date(h.at)})` }) }}>
                 <span className="search-icon">{h.icon}</span>
                 <span><strong>{h.title}</strong><br /><span className="muted small">{h.sub}</span></span>
               </button>

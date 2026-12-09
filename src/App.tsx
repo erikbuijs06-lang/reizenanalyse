@@ -23,13 +23,15 @@ const OvView = lazy(() => import('./components/OvView'))
 const MapsHistoryView = lazy(() => import('./components/MapsHistoryView'))
 const JourneysView = lazy(() => import('./components/JourneysView'))
 const KnowledgeView = lazy(() => import('./components/KnowledgeView'))
+const RegionPage = lazy(() => import('./components/RegionPage'))
 const Wrapped = lazy(() => import('./components/Wrapped').then((m) => ({ default: m.Wrapped })))
 
 export default function App() {
   const [trips, setTrips] = useState<Trip[] | null>(null)
   const [filters, setFilters] = useState<Filters>({ year: null, modes: new Set(MODE_ORDER), includeVirtual: true })
   const dark = useDarkMode()
-  const [view, setView] = useState<'stats' | 'map' | 'journeys' | 'knowledge' | 'ov' | 'maps' | 'achievements'>('stats')
+  const [view, setView] = useState<'stats' | 'map' | 'journeys' | 'knowledge' | 'ov' | 'maps' | 'achievements' | 'region'>('stats')
+  const [regionPage, setRegionPage] = useState<{ id: string; score?: number; back: typeof view } | null>(null)
   const [mapFocus, setMapFocus] = useState<{ kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways'; at: number } | null>(null)
   // Een reis op de kaart tonen: alleen ritten in die periode
   const [wrappedYear, setWrappedYear] = useState<number | null>(null)
@@ -141,7 +143,7 @@ export default function App() {
 
       {(all.length > 0 || photoCount > 0 || mapsCount > 0) && (
         <>
-          <Search allTrips={all} dataVersion={dataVersion} onOpen={(r) => { setMapFocus(null); setMapRange({ ...r, day: true }); setView('map') }} />
+          <Search allTrips={all} dataVersion={dataVersion} onOpen={(r) => { setMapFocus(null); setMapRange({ ...r, day: true }); setView('map') }} onOpenRegion={(id) => { setRegionPage({ id, back: view }); setView('region') }} />
           <div className="sticky-bar">
           <nav className="tabs" role="tablist">
             <button role="tab" aria-selected={view === 'stats'} onClick={() => setView('stats')}><span className="tab-ico" aria-hidden>📊</span><span className="tab-label">Statistieken</span></button>
@@ -153,7 +155,7 @@ export default function App() {
             <button role="tab" aria-selected={view === 'achievements'} onClick={() => setView('achievements')}><span className="tab-ico" aria-hidden>🏆</span><span className="tab-label">Achievements</span></button>
           </nav>
 
-          {view !== 'achievements' && view !== 'journeys' && view !== 'knowledge' && !(view === 'map' && mapRange) && <div className="filters" role="toolbar" aria-label="Filters">
+          {view !== 'achievements' && view !== 'journeys' && view !== 'knowledge' && view !== 'region' && !(view === 'map' && mapRange) && <div className="filters" role="toolbar" aria-label="Filters">
             <select value={filters.year ?? ''} onChange={(e) => setFilters({ ...filters, year: e.target.value ? +e.target.value : null })} aria-label="Jaar">
               <option value="">Alle jaren</option>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -188,11 +190,18 @@ export default function App() {
             <Suspense fallback={<p className="card muted">Laden…</p>}>
               <JourneysView allTrips={all} dataVersion={dataVersion} onShowOnMap={(r) => { setMapRange(r); setView('map') }} />
             </Suspense>
+          ) : view === 'region' && regionPage ? (
+            <Suspense fallback={<p className="card muted">Laden…</p>}>
+              <RegionPage id={regionPage.id} score={regionPage.score} allTrips={all} dataVersion={dataVersion}
+                onBack={() => setView(regionPage.back === 'region' ? 'knowledge' : regionPage.back)}
+                onOpenDay={(r) => { setMapFocus(null); setMapRange({ ...r, day: true }); setView('map') }} />
+            </Suspense>
           ) : view === 'knowledge' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
               <KnowledgeView allTrips={all} dataVersion={dataVersion} dark={dark}
                 onShowStreets={(code) => { setMapRange(null); setMapFocus({ kind: 'streets', code, at: Date.now() }); setView('map') }}
                 onShowKnowledgeMap={() => { setMapRange(null); setMapFocus({ kind: 'knowledge', at: Date.now() }); setView('map') }}
+                onOpenRegion={(id, score) => { setRegionPage({ id, score, back: 'knowledge' }); setView('region') }}
                 onShowMotorways={() => { setMapRange(null); setMapFocus({ kind: 'motorways', at: Date.now() }); setView('map') }} />
             </Suspense>
           ) : view === 'achievements' ? (

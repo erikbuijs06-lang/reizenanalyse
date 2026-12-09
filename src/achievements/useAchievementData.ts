@@ -4,6 +4,7 @@ import { loadRegions, type Regions } from './regions'
 import type { AchievementSummary } from './computeData'
 import type { KnowledgeData } from '../knowledge/computeKnowledge'
 import type { RoadCoverageResult } from '../knowledge/motorways'
+import type { RegionPageData } from '../knowledge/regionPage'
 
 export interface AchievementData extends AchievementSummary {
   /** De grenzen zelf, om de gebiedenlaag te tekenen en plaatsnamen te tonen. */
@@ -18,16 +19,17 @@ let nextId = 1
 const waiting = new Map<number, { resolve: (r: any) => void; reject: (e: Error) => void }>()
 
 type Home = { lat: number; lng: number } | undefined
-type Kind = 'summary' | 'knowledge' | 'roads'
-function local(kind: Kind, trips: Trip[], home: Home): Promise<unknown> {
+type Kind = 'summary' | 'knowledge' | 'roads' | 'region'
+function local(kind: Kind, trips: Trip[], home: Home, region?: string): Promise<unknown> {
+  if (kind === 'region') return import('../knowledge/regionPage').then((m) => m.computeRegionPage(trips, region!))
   if (kind === 'roads') return import('../knowledge/computeRoads').then((m) => m.computeRoadsData(trips))
   return kind === 'knowledge'
     ? import('../knowledge/computeKnowledge').then((m) => m.computeKnowledgeData(trips, home))
     : import('./computeData').then((m) => m.computeSummary(trips))
 }
 
-function inWorker<T>(trips: Trip[], kind: Kind = 'summary', home?: Home): Promise<T> {
-  if (typeof Worker === 'undefined') return local(kind, trips, home) as Promise<T>
+function inWorker<T>(trips: Trip[], kind: Kind = 'summary', home?: Home, region?: string): Promise<T> {
+  if (typeof Worker === 'undefined') return local(kind, trips, home, region) as Promise<T>
   if (!worker) {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = (e: MessageEvent<{ id: number; ok: boolean; result?: unknown; error?: string }>) => {
@@ -49,10 +51,10 @@ function inWorker<T>(trips: Trip[], kind: Kind = 'summary', home?: Home): Promis
   const w = worker
   return new Promise<T>((resolve, reject) => {
     waiting.set(id, { resolve, reject })
-    w.postMessage({ id, trips, kind, home })
+    w.postMessage({ id, trips, kind, home, region })
   }).catch((e: Error) => {
     if (e.message !== 'worker') throw e
-    return local(kind, trips, home) as Promise<T>
+    return local(kind, trips, home, region) as Promise<T>
   })
 }
 
@@ -122,5 +124,19 @@ export function useRoadCoverage(allTrips: Trip[], dataVersion: number, enabled =
       .catch((e) => { if (!cancelled) setState({ error: e instanceof Error ? e.message : String(e), loading: false }) })
     return () => { cancelled = true }
   }, [allTrips, dataVersion, enabled])
+  return state
+}
+
+// ---------- Gebiedspagina ----------
+export function useRegionPage(allTrips: Trip[], dataVersion: number, id: string | null) {
+  const [state, setState] = useState<{ data?: RegionPageData; error?: string; loading: boolean }>({ loading: true })
+  useEffect(() => {
+    if (!id) return
+    let cancelled = false
+    inWorker<RegionPageData>(allTrips, 'region', undefined, id)
+      .then((data) => { if (!cancelled) setState({ data, loading: false }) })
+      .catch((e) => { if (!cancelled) setState({ error: e instanceof Error ? e.message : String(e), loading: false }) })
+    return () => { cancelled = true }
+  }, [allTrips, dataVersion, id])
   return state
 }
