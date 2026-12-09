@@ -20,6 +20,11 @@ export const lineLengthM = (pts: P[]) => pts.reduce((s, p, i) => (i ? s + havers
 /** Het stukje lijn tussen twee aangeklikte punten. `follow` = wegen/spoor volgen (anders recht). */
 export async function segment(mode: Mode, a: P, b: P, follow: boolean, fetcher: typeof fetch = fetch): Promise<P[]> {
   if (mode === 'flight') return greatCircle(a[0], a[1], b[0], b[1], 32)
+  if (follow && mode === 'water') {
+    // Boot: over een veerbootlijn of over zee, niet over land
+    const { waterRoute } = await import('./seaRoute')
+    return (await waterRoute(a, b).catch(() => undefined)) ?? [a, b]
+  }
   if (!follow || mode === 'water' || mode === 'other') return [a, b]
   if (mode === 'train' || mode === 'transit') {
     // OV: over het spoor als er een station in de buurt is; bus/tram in de stad (zelfde station) gewoon over de weg

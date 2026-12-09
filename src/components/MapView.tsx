@@ -147,7 +147,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   /** Stukje lijn naar punt `i` (opnieuw) zoeken en invullen, als dat punt er dan nog is. */
   const routeTo = (d: DrawState, i: number) => {
     const a = d.points[i - 1], b = d.points[i]
-    segment(d.mode, a, b, d.follow && (d.mode === 'train' || hasConsent())).then((line) =>
+    segment(d.mode, a, b, d.follow && (d.mode === 'train' || d.mode === 'water' || hasConsent())).then((line) =>
       setDraw((cur) => {
         if (!cur || cur.points[i] !== b || cur.points[i - 1] !== a || cur.mode !== d.mode || cur.follow !== d.follow) return cur
         const segments = [...cur.segments]
@@ -291,6 +291,25 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     return () => { cancelled = true }
   }, [allTrips])
 
+  // Bootritten met alleen een begin- en eindpunt (bijv. uit Google Tijdlijn): over het water in plaats van een rechte lijn
+  const [waterRoutes, setWaterRoutes] = useState<Map<string, number[]>>(new Map())
+  useEffect(() => {
+    if (!routes) return
+    const todo = allTrips.filter((t) => t.mode === 'water' && !t.virtual && t.source !== 'manual' && t.startLat != null && t.endLat != null && (routes.get(t.id)?.length ?? 0) <= 4).slice(0, 300)
+    if (!todo.length) return
+    let cancelled = false
+    import('../lib/seaRoute').then(async ({ waterRoute }) => {
+      const out = new Map<string, number[]>()
+      for (const t of todo) {
+        if (cancelled) return
+        const r = await waterRoute([t.startLng!, t.startLat!], [t.endLng!, t.endLat!]).catch(() => undefined)
+        if (r) out.set(t.id, r.flat())
+      }
+      if (!cancelled && out.size) setWaterRoutes(out)
+    })
+    return () => { cancelled = true }
+  }, [allTrips, routes])
+
   const tripById = useMemo(() => new Map(trips.map((t) => [t.id, t])), [trips])
 
   // ---------- routes ----------
@@ -305,7 +324,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     for (const t of sorted) {
       // Volgorde: over de weg gelegd → over het spoor (treinen) → eigen GPS-punten
       const road = roads.get(t.id)
-      const flat = road ?? (t.mode === 'train' ? railRoutes.get(t.id) : undefined) ?? routes.get(t.id) ?? railRoutes.get(t.id)
+      const flat = road ?? (t.mode === 'train' ? railRoutes.get(t.id) : undefined) ?? waterRoutes.get(t.id) ?? routes.get(t.id) ?? railRoutes.get(t.id)
       let cached = flat ? geomCache.get(flat) : undefined
       if (flat && !cached) {
         const c = unflatten(flat)
@@ -341,7 +360,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       })
     }
     return { lines: { type: 'FeatureCollection', features } as FeatureCollection<LineString>, hiddenUnmatched: hiddenIds.length }
-  }, [trips, routes, roads, noRoad, layers.unmatched, railRoutes, darkBase])
+  }, [trips, routes, roads, noRoad, layers.unmatched, railRoutes, waterRoutes, darkBase])
 
   const years = useMemo(() => {
     const ys = lines.features.map((f) => f.properties!.year as number)

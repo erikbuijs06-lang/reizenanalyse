@@ -31,7 +31,7 @@ interface Props {
 
 /** Paneel boven de kaart tijdens het intekenen van een rit. */
 export function DrawPanel({ s, meters, busy, consent, onChange, onConsent, onUndo, onClear, onSave, onCancel }: Props) {
-  const followable = s.mode !== 'flight' && s.mode !== 'water'
+  const followable = s.mode !== 'flight' && s.mode !== 'other'
   return (
     <div className="draw-panel">
       <div className="draw-head"><strong>✏️ Rit intekenen</strong><span className="muted small">{matchMedia('(pointer: coarse)').matches ? 'tik' : 'klik'} punten op de kaart</span></div>
@@ -50,10 +50,11 @@ export function DrawPanel({ s, meters, busy, consent, onChange, onConsent, onUnd
       </div>
       {followable && (
         <label className="small">
-          <input type="checkbox" checked={s.follow && (s.mode === 'train' || consent)} onChange={(e) => { if (s.mode !== 'train' && e.target.checked && !consent) onConsent(true); onChange({ follow: e.target.checked }) }} />
-          {s.mode === 'train' ? ' Spoor volgen' : s.mode === 'transit' ? ' Spoor of weg volgen' : ' Wegen volgen'}
+          <input type="checkbox" checked={s.follow && (s.mode === 'train' || s.mode === 'water' || consent)} onChange={(e) => { if (s.mode !== 'train' && s.mode !== 'water' && e.target.checked && !consent) onConsent(true); onChange({ follow: e.target.checked }) }} />
+          {s.mode === 'train' ? ' Spoor volgen' : s.mode === 'water' ? ' Over water volgen' : s.mode === 'transit' ? ' Spoor of weg volgen' : ' Wegen volgen'}
+          {s.mode === 'water' && <span className="muted"> (over een veerbootlijn als die er is, anders de kortste weg over zee)</span>}
           {s.mode === 'transit' && <span className="muted"> (tussen plaatsen over het spoor; korte ritten in de stad over de weg, via de routeserver van OpenStreetMap)</span>}
-          {s.mode !== 'train' && s.mode !== 'transit' && <span className="muted"> (via de routeserver van OpenStreetMap: de aangeklikte punten gaan daarheen)</span>}
+          {s.mode !== 'train' && s.mode !== 'transit' && s.mode !== 'water' && <span className="muted"> (via de routeserver van OpenStreetMap: de aangeklikte punten gaan daarheen)</span>}
         </label>
       )}
       <label className="small"><input type="checkbox" checked={s.returnTrip} onChange={(e) => onChange({ returnTrip: e.target.checked })} /> Ook de terugrit toevoegen</label>

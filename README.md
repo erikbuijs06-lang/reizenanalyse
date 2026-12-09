@@ -201,6 +201,7 @@ scripts/build-stations.py Maakt public/stations/ opnieuw
 ## Bronnen
 
 - Plaatsen met inwonertal: [GeoNames](https://www.geonames.org/) (CC BY 4.0); kust en meren: Natural Earth (publiek domein). Opnieuw te bouwen met `scripts/build-geo.py`.
+- Veerboten: © OpenStreetMap-bijdragers (ODbL), `scripts/build-ferries.py`; land en water voor bootroutes: Natural Earth, `scripts/build-seamask.py`.
 - Snelwegen en N-wegen: Nationaal Wegenbestand (PDOK, CC0), opnieuw te bouwen met `scripts/build-motorways.py`.
 - Straten (alleen als je ze ophaalt): Nationaal Wegenbestand van Rijkswaterstaat via PDOK (open data, CC0); als reserve © OpenStreetMap-bijdragers (ODbL) via de Overpass-API.
 
