@@ -105,3 +105,13 @@ describe('treinreizen buiten Nederland', () => {
     expect(railRoutesFor([trip({ distanceM: 90000 })], net, europe).has('g')).toBe(false)
   })
 })
+
+describe('eigen lijnen blijven staan', async () => {
+  const { wantsRail } = await import('./rail')
+  it('zelf ingetekende of aangevinkte treinritten krijgen geen automatische spoorroute', () => {
+    const t = { id: 'x', mode: 'train', distanceM: 50000, startLat: 52.09, startLng: 5.11, endLat: 52.37, endLng: 4.9 }
+    expect(wantsRail(t)).toBe(true)
+    expect(wantsRail({ ...t, source: 'manual' })).toBe(false)
+    expect(wantsRail({ ...t, source: 'maps' })).toBe(false)
+  })
+})

@@ -38,7 +38,7 @@ export async function ovRailRoute(points: P[], maxStationM = 15000): Promise<{ c
   return { coords: out, meters }
 }
 
-const REPAIR_KEY = 'mijn-reizen:ov-spoor-v3' // v3: met het uitgebreide Europese spoornet (en niet meer de oude bewaarde versie)
+const REPAIR_KEY = 'mijn-reizen:ov-spoor-v4' // v3: met het uitgebreide Europese spoornet (en niet meer de oude bewaarde versie)
 
 /**
  * Eenmalig: OV-reizen die je eerder toevoegde (via Google Maps of zelf ingetekend) en toen over de weg werden gelegd,
@@ -54,6 +54,12 @@ export async function repairOvTrips(): Promise<number> {
     const route = await db.routes.get(t.id)
     const flat = road?.coords ?? route?.coords
     if (!flat || flat.length < 4) continue
+    // Alleen rechte lijnen of ritten over de weg zonder tussenstops opnieuw leggen: jouw eigen tussenpunten blijven
+    if (t.source === 'manual' && flat.length > 4) continue
+    if (t.source === 'maps') {
+      const item = t.sourceId ? await db.maps.get(t.sourceId) : undefined
+      if (item?.via?.length) continue
+    }
     const a: P = [flat[0], flat[1]], b: P = [flat[flat.length - 2], flat[flat.length - 1]]
     const r = await ovRailRoute([a, b])
     if (!r) continue

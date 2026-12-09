@@ -255,6 +255,8 @@ export function loadRailNetwork(): Promise<RailNetwork> {
 interface RailTrip {
   id: string
   mode: string
+  /** Zelf ingetekend of aangevinkt: dan is de lijn al bepaald (met jouw tussenpunten) */
+  source?: string
   distanceM: number
   startLat?: number; startLng?: number; endLat?: number; endLng?: number
   ov?: { fromCode?: string; toCode?: string; missedCheckout?: boolean }
@@ -268,7 +270,7 @@ const inNl = (lat?: number, lng?: number) => lat != null && lng != null && lat >
 export const needsEuropeRail = (t: RailTrip) => wantsRail(t) && (!inNl(t.startLat, t.startLng) || !inNl(t.endLat, t.endLng))
 
 /** Heeft deze reis een spoorroute nodig? NS-reizen met stations, en treinreizen uit Google Tijdlijn. */
-export const wantsRail = (t: RailTrip) => !!(t.ov?.fromCode && t.ov.toCode) || (t.mode === 'train' && !t.ov && t.startLat != null && t.endLat != null)
+export const wantsRail = (t: RailTrip) => t.source !== 'manual' && t.source !== 'maps' && (!!(t.ov?.fromCode && t.ov.toCode) || (t.mode === 'train' && !t.ov && t.startLat != null && t.endLat != null))
 
 /**
  * Spoorroutes (plat: lng,lat,lng,lat,…) voor:
