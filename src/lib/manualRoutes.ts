@@ -21,11 +21,15 @@ export const lineLengthM = (pts: P[]) => pts.reduce((s, p, i) => (i ? s + havers
 export async function segment(mode: Mode, a: P, b: P, follow: boolean, fetcher: typeof fetch = fetch): Promise<P[]> {
   if (mode === 'flight') return greatCircle(a[0], a[1], b[0], b[1], 32)
   if (!follow || mode === 'water' || mode === 'other') return [a, b]
-  if (mode === 'train') {
-    const { loadRailNetwork, loadEuropeRailNetwork } = await import('./rail')
-    const r = (await loadRailNetwork().catch(() => undefined))?.routeBetween(a, b, 3000)
-      ?? (await loadEuropeRailNetwork().catch(() => undefined))?.routeBetween(a, b, 5000)
-    return r ? r.coords : [a, b]
+  if (mode === 'train' || mode === 'transit') {
+    // OV: over het spoor als er een station in de buurt is; bus/tram in de stad (zelfde station) gewoon over de weg
+    const { ovRailRoute } = await import('./ovRoute')
+    const r = await ovRailRoute([a, b])
+    if (r) return r.coords
+    if (mode === 'train') {
+      const { loadEuropeRailNetwork } = await import('./rail')
+      return (await loadEuropeRailNetwork().catch(() => undefined))?.routeBetween(a, b, 15000)?.coords ?? [a, b]
+    }
   }
   const profile = PROFILE[mode]!
   try {

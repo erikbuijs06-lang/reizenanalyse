@@ -51,8 +51,9 @@ export function DrawPanel({ s, meters, busy, consent, onChange, onConsent, onUnd
       {followable && (
         <label className="small">
           <input type="checkbox" checked={s.follow && (s.mode === 'train' || consent)} onChange={(e) => { if (s.mode !== 'train' && e.target.checked && !consent) onConsent(true); onChange({ follow: e.target.checked }) }} />
-          {s.mode === 'train' ? ' Spoor volgen' : ' Wegen volgen'}
-          {s.mode !== 'train' && <span className="muted"> (via de routeserver van OpenStreetMap: de aangeklikte punten gaan daarheen)</span>}
+          {s.mode === 'train' ? ' Spoor volgen' : s.mode === 'transit' ? ' Spoor of weg volgen' : ' Wegen volgen'}
+          {s.mode === 'transit' && <span className="muted"> (tussen plaatsen over het spoor; korte ritten in de stad over de weg, via de routeserver van OpenStreetMap)</span>}
+          {s.mode !== 'train' && s.mode !== 'transit' && <span className="muted"> (via de routeserver van OpenStreetMap: de aangeklikte punten gaan daarheen)</span>}
         </label>
       )}
       <label className="small"><input type="checkbox" checked={s.returnTrip} onChange={(e) => onChange({ returnTrip: e.target.checked })} /> Ook de terugrit toevoegen</label>

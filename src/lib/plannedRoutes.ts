@@ -50,13 +50,10 @@ async function roadRoute(profile: string, pts: [number, number][], fetcher: type
   return p
 }
 
-/** Treinroute (NL-netwerk via stations, anders Europees netwerk); undefined als het niet lukt. */
-async function railRoute(a: [number, number], b: [number, number]) {
-  const { loadRailNetwork, loadEuropeRailNetwork } = await import('./rail')
-  const nl = await loadRailNetwork().catch(() => undefined)
-  const sa = nl?.nearestStation(a[0], a[1]), sb = nl?.nearestStation(b[0], b[1])
-  const r = (sa && sb && sa !== sb ? nl!.route(sa, sb) : undefined)
-    ?? (await loadEuropeRailNetwork().catch(() => undefined))?.routeBetween(a, b, 5000)
+/** OV over het spoor (ook met tussenstops); undefined als er geen spoor tussen zit (dan over de weg, zoals een bus). */
+async function railRoute(pts: [number, number][]) {
+  const { ovRailRoute } = await import('./ovRoute')
+  const r = await ovRailRoute(pts)
   return r ? { coords: r.coords, meters: r.meters, seconds: (r.meters / 1000 / 80) * 3600 } : undefined
 }
 
@@ -87,7 +84,7 @@ export async function endpoints(raw: MapsItem, origin: Origin, fetcher: typeof f
 export async function addDrivenRoute(item: MapsItem, origin: Origin, mode: RouteMode, returnTrip: boolean, fetcher: typeof fetch = fetch): Promise<Trip[]> {
   const { from, via, to } = await endpoints(item, origin, fetcher)
   const go = async (pts: [number, number][]) =>
-    (mode === 'transit' && pts.length === 2 ? await railRoute(pts[0], pts[1]) : undefined) ?? await roadRoute(PROFILE[mode === 'transit' ? 'car' : mode], pts, fetcher)
+    (mode === 'transit' ? await railRoute(pts) : undefined) ?? await roadRoute(PROFILE[mode === 'transit' ? 'car' : mode], pts, fetcher)
   const there = await go([from, ...via, to])
   if (!there) throw new Error('Geen route gevonden')
   const own = withRouteDetails(item)

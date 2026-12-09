@@ -51,6 +51,10 @@ export default function App() {
     import('./lib/ovUpgrade').then(({ upgradeNsDistances }) => upgradeNsDistances()).then(async (n) => {
       if (n) { setTrips(await db.trips.toArray()); setDataVersion((v) => v + 1) }
     }).catch(() => {})
+    // Eerder toegevoegde OV-reizen die over de weg lagen: eenmalig over het spoor leggen
+    import('./lib/ovRoute').then(({ repairOvTrips }) => repairOvTrips()).then(async (n) => {
+      if (n) { setTrips(await db.trips.toArray()); setDataVersion((v) => v + 1) }
+    }).catch(() => {})
   }, [])
 
   async function handleImport(
