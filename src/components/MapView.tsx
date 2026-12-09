@@ -1089,6 +1089,9 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         {layers.routes && <span className="muted">- - - geschat (vlucht, alleen begin/eind of geen weg gevonden)</span>}
         {layers.routes && hiddenUnmatched > 0 && <span className="muted">{fmt0(hiddenUnmatched)} ritten zonder gevonden weg verborgen</span>}
         {needsAch && ach.loading && <span className="muted">Gebieden en tegels berekenen…</span>}
+        {needsAch && ach.error && <span className="status error">⚠️ Gebieden konden niet worden berekend: {ach.error}. Stuur deze melding door.</span>}
+        {layers.knowledge && know.error && <span className="status error">⚠️ Gebiedskennis kon niet worden berekend: {know.error}. Stuur deze melding door.</span>}
+        {layers.knowledge && !know.data && !know.error && <span className="muted">Gebiedskennis berekenen…</span>}
         {layers.regions && ach.data && (
           <span><span className="swatch round" style={{ background: darkBase ? '#338ced' : '#257de0', opacity: 0.5 }} />
             {ach.data.regions.gemeenten.size} gemeenten, {ach.data.regions.admin1.size} regio's in het buitenland, {ach.data.regions.countries.size} landen</span>
