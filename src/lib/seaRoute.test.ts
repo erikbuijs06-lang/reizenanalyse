@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { decodeSeaMask, seaRouteOn, waterRoute } from './seaRoute'
 import { haversineM } from './geo'
 
@@ -23,10 +23,9 @@ const onLand = (c: [number, number][]) => {
 }
 
 describe('bootritten over water', () => {
-  it('Hirtshals naar Bergen gaat over de veerbootlijn', async () => {
+  it('Hirtshals naar Bergen gaat over water', async () => {
     const r = await waterRoute([9.9606, 57.5925], [5.3170, 60.3970])
     expect(r).toBeDefined()
-    writeFileSync('/tmp/claude-0/s/613466502471/scratchpad/hirtshals.json', JSON.stringify(r))
     expect(len(r!) / 1000).toBeGreaterThan(400)
     expect(len(r!) / 1000).toBeLessThan(800)
   })
