@@ -38,9 +38,13 @@ export async function computeSummary(trips: Trip[]): Promise<AchievementSummary>
     loadRegions(), loadBestRoutes(trips), db.visits.toArray() as Promise<Visit[]>, db.photos.toArray(),
     db.maps.where('kind').equals('label').toArray(),
   ])
-  const points = collectPoints(trips, routes, visits, photos)
+  const all = collectPoints(trips, routes, visits, photos)
+  // Grenscontrole (geen valse buurlanden) en regio's voor landen buiten Europa
+  const { prepareRegions } = await import('./borders')
+  const prep = await prepareRegions(all, regionsData)
+  const points = all.filter((p) => prep.keep(p.lng, p.lat))
   return {
-    regions: summarizeRegions(points, regionsData),
+    regions: summarizeRegions(points, prep.regions),
     tiles: computeTiles(trips, routes),
     extremes: extremes(points, visits, labels),
     points,

@@ -141,8 +141,35 @@ export const ADMIN1_LABELS: Record<string, { unit: string; group?: string }> = {
   GB: { unit: 'graafschappen', group: 'regio\'s' }, PT: { unit: 'districten', group: 'regio\'s' }, IE: { unit: 'graafschappen', group: 'provincies' },
   LU: { unit: 'districten' }, DK: { unit: 'regio\'s' }, PL: { unit: 'woiwodschappen' }, CZ: { unit: 'regio\'s' }, NO: { unit: 'provincies' },
   SE: { unit: 'provincies' }, FI: { unit: 'regio\'s' }, HU: { unit: 'comitaten' }, GR: { unit: 'regio\'s' }, HR: { unit: 'provincies' },
+  CA: { unit: 'provincies en territoria' }, US: { unit: 'staten' }, KZ: { unit: 'regio\'s' }, UZ: { unit: 'regio\'s' }, AU: { unit: 'staten' },
+  MX: { unit: 'staten' }, BR: { unit: 'staten' }, IN: { unit: 'staten' }, CN: { unit: 'provincies' }, JP: { unit: 'prefecturen' }, TR: { unit: 'provincies' },
 }
 export const admin1Label = (country: string) => ADMIN1_LABELS[country] ?? { unit: "regio's" }
 
 /** Nederlandse namen voor de groepen die Natural Earth in het Engels geeft. */
 export const GROUP_NAMES: Record<string, string> = { Flemish: 'Vlaanderen', Walloon: 'Wallonië', Brussels: 'Brussel' }
+
+// ---------- Regio's buiten Europa (per land, alleen geladen voor landen waar je was) ----------
+const admin1Cache = new Map<string, Promise<RegionFeature<Admin1Props>[]>>()
+export function loadAdmin1For(codes: string[]): Promise<RegionFeature<Admin1Props>[]> {
+  return Promise.all(codes.map((c) => {
+    let p = admin1Cache.get(c)
+    if (!p) {
+      p = fetch(dataUrl(`regions/admin1/${c}.json`))
+        .then((r) => (r.ok ? (r.json() as Promise<RegionCollection<Admin1Props>>) : { type: 'FeatureCollection' as const, features: [] }))
+        .then((fc) => fc.features)
+        .catch(() => [])
+      admin1Cache.set(c, p)
+    }
+    return p
+  })).then((l) => l.flat())
+}
+
+/** Dezelfde grenzen, met extra regio's erbij. */
+export function withAdmin1(r: Regions, extra: RegionFeature<Admin1Props>[]): Regions {
+  if (!extra.length) return r
+  return { ...r, admin1: new RegionIndex([...r.admin1.features, ...extra], 0.5) }
+}
+
+/** Landen met een eigen regio-indeling in het compacte Europese bestand. */
+export const hasEuropeanAdmin1 = (r: Regions, code: string) => r.admin1.features.some((f) => f.properties.country === code)

@@ -28,8 +28,11 @@ export async function computeKnowledgeData(trips: Trip[], home?: { lat: number; 
   const [regions, routes, visits, photos, g, areas] = await Promise.all([
     loadRegions(), loadBestRoutes(trips), db.visits.toArray() as Promise<Visit[]>, db.photos.toArray(), loadGeo(), db.streets.toArray(),
   ])
-  const samples = samplesFrom(trips, routes, visits, photos)
-  const knowledge = computeKnowledge(samples, regions)
+  const { prepareRegions } = await import('../achievements/borders')
+  const allSamples = samplesFrom(trips, routes, visits, photos)
+  const prep = await prepareRegions(allSamples, regions)
+  const samples = allSamples.filter((s) => prep.keep(s.lng, s.lat))
+  const knowledge = computeKnowledge(samples, prep.regions)
   const profile = computeProfile(samples, g, home)
 
   // Straten: opnieuw uitrekenen met je huidige routes en het resultaat bewaren (voor de kaart)

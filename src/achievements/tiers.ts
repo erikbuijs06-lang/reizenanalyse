@@ -9,7 +9,7 @@ const keyOf = (a: Achievement) => a.series ?? seriesOf(a.id)
 
 /** Naam van de reeks, zoals die op de kaart staat. Onbekend: de titel van het eerste niveau. */
 const SERIES_NAMES: Record<string, string> = {
-  prov: 'Provincies', gem: 'Gemeenten', land: 'Landen', cont: 'Continenten', admin1: "Regio's in Europa",
+  prov: 'Provincies', gem: 'Gemeenten', land: 'Landen', cont: 'Continenten', admin1: "Regio's in het buitenland",
   'km-cycling': 'Fietsen', 'km-walking': 'Wandelen', 'km-running': 'Hardlopen', 'km-train': 'Treinreizen', 'km-flight': 'Vliegen',
   'km-all': 'Totale afstand', ride: 'Lange fietsrit', run: 'Hardloopafstand', walk: 'Lange wandeling', climb: 'Klimmen in één keer',
   hm: 'Hoogtemeters', day: 'Grote reisdag', streak: 'Reeks actieve dagen', tiles: 'Tegels', square: 'Grootste vierkant',
