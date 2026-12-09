@@ -24,6 +24,16 @@ describe('OV over het spoor', () => {
     expect(r).toBeDefined()
     expect(r!.meters / 1000).toBeGreaterThan(160)
   })
+  it('Sumvitg (Zwitserland, smalspoor) naar Kesteren gaat over het spoor', async () => {
+    const r = await ovRailRoute([[8.9393, 46.7280], [5.5694, 51.9350]])
+    expect(r).toBeDefined()
+    // Over de weg is het ±860 km; over het spoor via Chur, Zürich, Basel en het Rijndal ongeveer even ver
+    expect(r!.meters / 1000).toBeGreaterThan(700)
+    expect(r!.meters / 1000).toBeLessThan(1100)
+    // Begint bij Sumvitg zelf (station ligt aan de Rhätische Bahn), niet tientallen km verderop
+    const [x, y] = r!.coords[1]
+    expect(Math.hypot(x - 8.9393, y - 46.728)).toBeLessThan(0.05)
+  })
   it('binnen één stad (zelfde station) niet over het spoor', async () => {
     expect(await ovRailRoute([[5.11, 52.09], [5.13, 52.095]])).toBeUndefined()
   })

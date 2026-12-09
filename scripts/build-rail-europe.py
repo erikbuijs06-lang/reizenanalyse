@@ -10,7 +10,7 @@ Er zijn geen stations: de app koppelt begin en eind van een reis aan het dichtst
 Gebruik:
   python3 scripts/build-rail-europe.py ophalen <map>      haalt de data op (vakken van 2×2 graden, duurt ±30 min)
   python3 scripts/build-rail-europe.py <map>              bouwt public/rail/spoornet-europa.json
-Gebied: breedtegraad 47–55, lengtegraad 2–24 (pas BBOX aan om uit te breiden, bijv. naar Scandinavië of Italië).
+Gebied: breedtegraad 43–55, lengtegraad -2–24; in Zwitserland ook smalspoor en zijlijnen (pas BBOX aan om uit te breiden, bijv. naar Scandinavië of Italië).
 """
 import json, math, os, sys, time, urllib.parse, urllib.request
 from collections import defaultdict
@@ -19,12 +19,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "public" / "rail" / "spoornet-europa.json"
 HEAL_M = 80
+BRIDGE_M = 500  # losse netten (smalspoor) koppelen als ze zo dicht bij het grote net liggen
 SIMPLIFY_DEG = 0.0003   # ±25 m: genoeg voor een kaart van heel Europa
 MIN_COMPONENT_KM = 30   # losse stukjes spoor zonder verbinding weglaten
 
 
 OVERPASS = "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
-BBOX = (47.0, 2.0, 55.0, 24.0)  # zuid, west, noord, oost
+BBOX = (43.0, -2.0, 55.0, 24.0)  # zuid, west, noord, oost
 
 
 def fetch_tile(folder, s, w, n, e, depth=0):
@@ -135,6 +136,58 @@ def main():
             ways[f"heal{healed}"] = [n, best]
             healed += 1
     print(f"{healed} gaatjes gedicht")
+
+    # Losse netten (bijv. smalspoor als de Rhätische Bahn) koppelen aan het grote net waar ze vlakbij liggen
+    # (overstappen op hetzelfde station): per los net de dichtstbijzijnde knoop binnen BRIDGE_M.
+    parent = {}
+    def find(x):
+        while parent.get(x, x) != x:
+            parent[x] = parent.get(parent[x], parent[x])
+            x = parent[x]
+        return x
+    for nodes in ways.values():
+        r = find(nodes[0])
+        for n in nodes[1:]:
+            rn = find(n)
+            if rn != r:
+                parent[rn] = r
+    size = defaultdict(int)
+    for nodes in ways.values():
+        for n in nodes:
+            size[find(n)] += 1
+    bridged = 0
+    for _round in range(3):
+        main_root = max(size, key=size.get)
+        grid = defaultdict(list)
+        for n in coords:
+            if n in ways_of and find(n) == main_root:
+                grid[(int(coords[n][0] / 0.005), int(coords[n][1] / 0.005))].append(n)
+        best = {}
+        for n in coords:
+            if n not in ways_of:
+                continue
+            r = find(n)
+            if r == main_root or size[r] < 20:
+                continue
+            gx, gy = int(coords[n][0] / 0.005), int(coords[n][1] / 0.005)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for m in grid[(gx + dx, gy + dy)]:
+                        d = dist(coords[n], coords[m])
+                        if d < BRIDGE_M and d < best.get(r, (None, None, BRIDGE_M))[2]:
+                            best[r] = (n, m, d)
+        if not best:
+            break
+        for r, (n, m, d) in best.items():
+            ways[f"bridge{bridged}"] = [n, m]
+            ways_of[n].add(f"bridge{bridged}"); ways_of[m].add(f"bridge{bridged}")
+            parent[find(r)] = main_root
+            bridged += 1
+        size = defaultdict(int)
+        for nodes in ways.values():
+            for n in nodes:
+                size[find(n)] += 1
+    print(f"{bridged} losse netten gekoppeld")
 
     use = defaultdict(int)
     for nodes in ways.values():
