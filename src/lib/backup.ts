@@ -69,6 +69,16 @@ export function readBackup(bytes: Uint8Array): BackupFile {
   return data
 }
 
+/**
+ * Is dit een back-up van Mijn Reizen? Op inhoud, niet op naam: via WhatsApp of een downloadmap verandert de naam vaak
+ * (bijv. "…json (1).gz" of zonder ".gz"), en sommige telefoons pakken het bestand al uit tot gewone JSON.
+ */
+export async function looksLikeBackup(file: Blob): Promise<boolean> {
+  const head = new Uint8Array(await file.slice(0, 64).arrayBuffer())
+  if (head[0] === 0x1f && head[1] === 0x8b) return true // gzip (Takeout-zips beginnen met "PK")
+  return /^\s*\{\s*"app"\s*:\s*"mijn-reizen"/.test(new TextDecoder().decode(head))
+}
+
 /** Vervangt alle gegevens door die uit de back-up. */
 export async function restoreBackup(file: File): Promise<BackupFile> {
   const data = readBackup(new Uint8Array(await file.arrayBuffer()))

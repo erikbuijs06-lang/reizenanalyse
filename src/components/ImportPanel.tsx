@@ -6,7 +6,7 @@ import { demoData } from '../demo'
 import { db } from '../db'
 import type { Route, Trip, Visit } from '../types'
 import {
-  downloadBackup, lastBackupAt, markImported, requestPersistentStorage, restoreBackup, storageInfo,
+  downloadBackup, lastBackupAt, looksLikeBackup, markImported, requestPersistentStorage, restoreBackup, storageInfo,
 } from '../lib/backup'
 import { date, fmt0 } from '../lib/format'
 
@@ -45,7 +45,7 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
     try {
       for (const file of files) {
         const name = file.name.toLowerCase()
-        if (/backup.*\.json\.gz$|\.json\.gz$/.test(name)) {
+        if (/\.gz$/.test(name) || await looksLikeBackup(file)) {
           if (!confirm(`Back-up "${file.name}" terugzetten? Je huidige gegevens worden vervangen.`)) continue
           setStatus({ kind: 'busy', text: 'Back-up terugzetten…' })
           const b = await restoreBackup(file)
@@ -110,8 +110,12 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
           messages.push(`Google Tijdlijn (${format === 'android' ? 'Android' : 'iPhone'}): ${fmt0(trips.length)} verplaatsingen en ${fmt0(visits.length)} bezoeken${skipped ? ` (${skipped} overgeslagen)` : ''}.`)
         } else if (isTrackFile(name)) {
           trackSources.push(fromFile(file))
-        } else {
+        } else if ((file as File & { webkitRelativePath?: string }).webkitRelativePath || name.endsWith('.json')
+          || /\.(jpe?g|png|heic|heif|webp|tiff?|mp4|mov)$/.test(name) || file.type.startsWith('image/') || file.type.startsWith('video/')) {
+          // Foto's, en bij een gekozen map ook de bijbehorende .json-bestanden van Google Foto's
           photoSources.push(fromFile(file))
+        } else {
+          messages.push(`Ik herken "${file.name}" niet. Is het een back-up van Mijn Reizen, kies hem dan met de knop "📦 Back-up terugzetten". Open het bestand niet eerst in een andere app.`)
         }
       }
 
@@ -213,6 +217,10 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
             Bestanden kiezen
             <input type="file" multiple hidden disabled={busy}
               onChange={(e) => { handleFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+          </label>
+          <label className={`button ${busy ? 'disabled' : ''}`}>
+            📦 Back-up terugzetten
+            <input type="file" hidden disabled={busy} onChange={(e) => { handleFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
           </label>
           <label className={`button ${busy ? 'disabled' : ''}`}>
             Map met foto's kiezen
