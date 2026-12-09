@@ -41,6 +41,50 @@ export function pointInMultiPolygon(x: number, y: number, mp: MultiPolygon): boo
  * gebieden er (met hun omhullende rechthoek) in kunnen liggen. Zo hoeven we per punt maar een paar
  * gebieden echt te controleren.
  */
+/** Snel punt-in-polygoon voor grenzen met heel veel hoekpunten: de randen per horizontale strook. */
+export class FastPolygon {
+  private rings: { bands: Map<number, number[]>; holes: boolean }[][] = []
+  private readonly band = 0.02
+  constructor(multi: number[][][][]) {
+    for (const poly of multi) {
+      this.rings.push(poly.map((ring, ri) => {
+        const bands = new Map<number, number[]>()
+        for (let i = 0; i + 1 < ring.length; i++) {
+          const [x0, y0] = ring[i], [x1, y1] = ring[i + 1]
+          for (let b = Math.floor(Math.min(y0, y1) / this.band); b <= Math.floor(Math.max(y0, y1) / this.band); b++) {
+            const l = bands.get(b)
+            if (l) l.push(x0, y0, x1, y1); else bands.set(b, [x0, y0, x1, y1])
+          }
+        }
+        return { bands, holes: ri > 0 }
+      }))
+    }
+  }
+  private inRing(r: { bands: Map<number, number[]> }, x: number, y: number) {
+    const e = r.bands.get(Math.floor(y / this.band))
+    if (!e) return false
+    let inside = false
+    for (let i = 0; i < e.length; i += 4) {
+      const [x0, y0, x1, y1] = [e[i], e[i + 1], e[i + 2], e[i + 3]]
+      if ((y0 > y) !== (y1 > y) && x < ((x1 - x0) * (y - y0)) / (y1 - y0) + x0) inside = !inside
+    }
+    return inside
+  }
+  contains(x: number, y: number) {
+    for (const poly of this.rings) {
+      if (!this.inRing(poly[0], x, y)) continue
+      if (!poly.slice(1).some((h) => this.inRing(h, x, y))) return true
+    }
+    return false
+  }
+  /** Binnen het land, of binnen ±150 m ervan (kustlijnen en rivieren) */
+  near(x: number, y: number, d = 0.0015) {
+    if (this.contains(x, y)) return true
+    for (let a = 0; a < 8; a++) if (this.contains(x + Math.cos((a * Math.PI) / 4) * d * 1.5, y + Math.sin((a * Math.PI) / 4) * d)) return true
+    return false
+  }
+}
+
 export class RegionIndex<P> {
   private grid = new Map<string, number[]>()
   private bboxes: [number, number, number, number][] = []
@@ -63,13 +107,18 @@ export class RegionIndex<P> {
         }
     })
   }
+  private fast: (FastPolygon | undefined)[] = []
+  /** Snelle versie van de grens, pas gemaakt als hij nodig is */
+  private poly(idx: number) {
+    return (this.fast[idx] ??= new FastPolygon(this.features[idx].geometry.coordinates as unknown as number[][][][]))
+  }
   lookup(lng: number, lat: number): RegionFeature<P> | undefined {
     const list = this.grid.get(`${Math.floor(lng / this.cell)},${Math.floor(lat / this.cell)}`)
     if (!list) return undefined
     for (const idx of list) {
       const [x0, y0, x1, y1] = this.bboxes[idx]
       if (lng < x0 || lng > x1 || lat < y0 || lat > y1) continue
-      if (pointInMultiPolygon(lng, lat, this.features[idx].geometry.coordinates)) return this.features[idx]
+      if (this.poly(idx).contains(lng, lat)) return this.features[idx]
     }
     return undefined
   }
@@ -157,7 +206,7 @@ export function loadAdmin1For(codes: string[]): Promise<RegionFeature<Admin1Prop
     if (!p) {
       p = fetch(dataUrl(`regions/admin1/${c}.json`))
         .then((r) => (r.ok ? (r.json() as Promise<RegionCollection<Admin1Props>>) : { type: 'FeatureCollection' as const, features: [] }))
-        .then((fc) => fc.features)
+        .then((fc) => asMulti(fc.features))
         .catch(() => [])
       admin1Cache.set(c, p)
     }
@@ -173,3 +222,10 @@ export function withAdmin1(r: Regions, extra: RegionFeature<Admin1Props>[]): Reg
 
 /** Landen met een eigen regio-indeling in het compacte Europese bestand. */
 export const hasEuropeanAdmin1 = (r: Regions, code: string) => r.admin1.features.some((f) => f.properties.country === code)
+
+/** Polygon of MultiPolygon: altijd als MultiPolygon (de opzoekcode verwacht dat). */
+export function asMulti<P>(features: { type: string; properties: P; geometry: { type: string; coordinates: unknown } }[]): RegionFeature<P>[] {
+  return features.filter((f) => f.geometry).map((f) => (f.geometry.type === 'Polygon'
+    ? { ...f, geometry: { type: 'MultiPolygon', coordinates: [f.geometry.coordinates] } }
+    : f) as unknown as RegionFeature<P>)
+}

@@ -33,6 +33,12 @@ describe('grenzen en regio\'s buiten Europa', () => {
     const { keep } = await prepareRegions(chicago, regions)
     expect(chicago.every((p) => keep(p.lng, p.lat))).toBe(true)
   })
+  it('landen met een enkele Polygon-grens (bijv. Zwitserland) laten de berekening niet vastlopen', async () => {
+    // Bazel ligt vlak bij Frankrijk en Duitsland, dus deze punten worden nauwkeurig gecontroleerd
+    const basel = Array.from({ length: 30 }, (_, i) => ({ lng: 7.58 + i * 0.002, lat: 47.55, mode: 'car' }))
+    const { keep } = await prepareRegions(basel, regions)
+    expect(basel.filter((p) => keep(p.lng, p.lat)).length).toBeGreaterThan(20)
+  })
   it('laadt de regio\'s van Kazachstan en Canada', async () => {
     const pts = [{ lng: 76.9, lat: 43.25 }, { lng: -79.38, lat: 43.65 }] // Almaty, Toronto
     const { regions: r } = await prepareRegions(pts, regions)
