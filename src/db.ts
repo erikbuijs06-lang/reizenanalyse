@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import type { StreetArea } from './knowledge/streets'
-import type { MapsItem, Photo, RoadRoute, Route, Thumb, Trip, TripEdit, Visit } from './types'
+import type { JournalStep, MapsItem, Photo, RoadRoute, Route, Thumb, Trip, TripEdit, Visit } from './types'
 
 /** Alles wordt lokaal in je browser bewaard (IndexedDB). Er gaat niets naar een server. */
 class ReizenDB extends Dexie {
@@ -13,6 +13,7 @@ class ReizenDB extends Dexie {
   maps!: Table<MapsItem, string>
   edits!: Table<TripEdit, string>
   streets!: Table<StreetArea, string>
+  steps!: Table<JournalStep, string>
   constructor() {
     super('mijn-reizen')
     this.version(1).stores({ trips: 'id, source, mode, start' })
@@ -23,6 +24,7 @@ class ReizenDB extends Dexie {
     this.version(6).stores({ maps: 'id, kind, time' })
     this.version(7).stores({ edits: 'tripId' })
     this.version(8).stores({ streets: 'code' })
+    this.version(9).stores({ steps: 'id, start' })
   }
 }
 

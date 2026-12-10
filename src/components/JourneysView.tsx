@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { db } from '../db'
-import type { Photo, Trip, Visit } from '../types'
+import type { JournalStep, Photo, Trip, Visit } from '../types'
 import { useAchievementData } from '../achievements/useAchievementData'
 import type { Regions } from '../achievements/regions'
 import { detectJourneys, guessHome, type Journey } from '../journeys'
@@ -39,6 +39,19 @@ function Thumb({ photo }: { photo: Photo }) {
   )
 }
 
+/** Een stap uit Polarsteps met je beschrijving (lange teksten inklapbaar). */
+export function StepNote({ st }: { st: JournalStep }) {
+  const long = st.description.length > 280
+  return (
+    <div className="step-note">
+      <div className="small"><strong>📍 {st.name || st.place}</strong> <span className="muted">· {new Date(st.start).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' })}</span></div>
+      {st.description && (long
+        ? <details><summary className="small">{st.description.slice(0, 280)}…</summary><p className="small">{st.description}</p></details>
+        : <p className="small">{st.description}</p>)}
+    </div>
+  )
+}
+
 function ModeBar({ modes }: { modes: Map<string, number> }) {
   const total = [...modes.values()].reduce((a, b) => a + b, 0) || 1
   return (
@@ -57,10 +70,12 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap }: {
   const { data, loading, error } = useAchievementData(allTrips, dataVersion)
   const [visits, setVisits] = useState<Visit[]>([])
   const [photos, setPhotos] = useState<Photo[]>([])
+  const [steps, setSteps] = useState<JournalStep[]>([])
   const [open, setOpen] = useState<string | null>(null)
   useEffect(() => {
     db.visits.toArray().then((v) => setVisits(v as Visit[]))
     db.photos.orderBy('takenAt').toArray().then(setPhotos)
+    db.steps.orderBy('start').toArray().then(setSteps).catch(() => {})
   }, [dataVersion])
 
   const home = useMemo(() => data?.extremes.home ?? guessHome(allTrips, data?.points), [data, allTrips])
@@ -113,6 +128,7 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap }: {
                       ))}
                     </ul>
                   ) : <div className="muted small">Geen ritten (rustdag?)</div>}
+                  {steps.filter((st) => st.start >= d.start && st.start < d.start + 86400000).map((st) => <StepNote key={st.id} st={st} />)}
                   {dayPics.length > 0 && <div className="thumb-row">{dayPics.slice(0, 8).map((p) => <Thumb key={p.id} photo={p} />)}{dayPics.length > 8 && <span className="muted small">+{dayPics.length - 8}</span>}</div>}
                 </li>
               )

@@ -483,3 +483,8 @@ body.no-scroll { overflow: hidden; }
 .part-chip.on { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); color: var(--text); font-weight: 600; }
 @media (max-width: 640px) { .visit-list li { grid-template-columns: 1fr auto; } .visit-list li button { grid-column: 1 / -1; justify-self: start; } }
 .region-open { display: block; margin: 2px 0; }
+.step-text { margin-top: 6px; max-height: 220px; overflow-y: auto; font-size: .86rem; line-height: 1.45; white-space: normal; }
+.step-note { margin: 6px 0; padding: 6px 10px; border-left: 3px solid #e8590c; background: color-mix(in srgb, #e8590c 6%, transparent); border-radius: 0 8px 8px 0; }
+.step-note p { margin: 4px 0 0; white-space: pre-line; line-height: 1.45; }
+.step-note summary { cursor: pointer; color: var(--text); }
+.step-list { display: flex; flex-direction: column; gap: 4px; }

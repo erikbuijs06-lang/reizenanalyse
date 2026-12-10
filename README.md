@@ -153,6 +153,13 @@ Je kunt meerdere bestanden (bijv. per jaar) tegelijk in de app slepen. Dubbele r
 3. Optioneel ook **Maps** (voor je gelabelde plaatsen, zoals thuis en werk).
 4. Sleep de zip(s) in de app.
 
+## Je Polarsteps exporteren
+
+In de Polarsteps-app of op polarsteps.com: **Instellingen → Account/Privacy → Download je gegevens**. Je krijgt een
+e-mail met een zip. Sleep die zip in de app (of kies hem met "Bestanden kiezen"). Je stappen tellen mee als plekken waar
+je was, en je beschrijvingen staan op de kaart (laag "Polarsteps"), bij de reis op het tabblad Reizen en op de
+gebiedspagina.
+
 ## Je Google Foto's exporteren
 
 1. Ga naar https://takeout.google.com en klik op *Deselecteer alles*.

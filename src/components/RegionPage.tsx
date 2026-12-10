@@ -5,6 +5,7 @@ import type { RegionPageData } from '../knowledge/regionPage'
 import { levelOf } from '../knowledge/score'
 import { MODES, MODE_ORDER } from '../modes'
 import { date, fmt0, km } from '../lib/format'
+import { StepNote } from './JourneysView'
 
 const KIND: Record<RegionPageData['kind'], string> = { land: 'Land', regio: 'Regio', prov: 'Provincie', gem: 'Gemeente' }
 const SUB: Record<string, string> = { land: "regio's", prov: 'gemeenten' }
@@ -99,6 +100,12 @@ export default function RegionPage({ id, allTrips, dataVersion, score, onBack, o
         </ul>
         {d.visits.length > 30 && <p className="muted small">En nog {d.visits.length - 30} eerdere bezoeken.</p>}
       </section>
+      {d.steps.length > 0 && (
+        <section className="card">
+          <h2>📖 Uit je Polarsteps-dagboek <span className="muted small">{d.steps.length} {d.steps.length === 1 ? 'stap' : 'stappen'}</span></h2>
+          <div className="step-list">{d.steps.slice(0, 40).map((st) => <StepNote key={st.id} st={st} />)}</div>
+        </section>
+      )}
       {d.parts.length > 0 && (
         <section className="card">
           <h2>{SUB[d.kind][0].toUpperCase() + SUB[d.kind].slice(1)} <span className="muted small">{visited} van {d.parts.length}</span></h2>

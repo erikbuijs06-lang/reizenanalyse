@@ -10,7 +10,7 @@ export type Mode =
   | 'water'
   | 'other'
 
-export type Source = 'strava' | 'google' | 'komoot' | 'gpx' | 'ns' | 'maps' | 'manual' | 'demo'
+export type Source = 'strava' | 'google' | 'komoot' | 'gpx' | 'ns' | 'maps' | 'manual' | 'demo' | 'polarsteps'
 
 /** Eén verplaatsing of activiteit, ongeacht de bron. */
 export interface Trip {
@@ -162,4 +162,20 @@ export interface TripEdit {
   /** Deze rit is samengevoegd met de rit ervoor (id van die rit) */
   mergedInto?: string
   at: number
+}
+
+/** Een stap uit je Polarsteps-dagboek: plek, moment en wat je erover schreef. */
+export interface JournalStep {
+  id: string
+  /** Naam van de reis in Polarsteps */
+  trip: string
+  name: string
+  description: string
+  lat: number
+  lng: number
+  start: number
+  end?: number
+  /** Plaatsnaam en land zoals Polarsteps ze geeft */
+  place?: string
+  country?: string
 }

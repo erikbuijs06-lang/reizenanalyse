@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
 import { db } from '../db'
-import type { MapsItem, Mode, Photo, Trip, Visit } from '../types'
+import type { JournalStep, MapsItem, Mode, Photo, Trip, Visit } from '../types'
 import { fillThumbs } from '../lib/thumbs'
 import { aggregatePlaces } from '../lib/places'
 import { useAchievementData, useKnowledge, useRoadCoverage } from '../achievements/useAchievementData'
@@ -60,7 +60,7 @@ const SETTINGS_KEY = 'mijn-reizen:kaart'
 interface Settings { basemap: Basemap; globe: boolean; terrain: boolean; arcs: boolean; color: ColorMode; layers: Layers }
 const DEFAULT_SETTINGS: Settings = {
   basemap: 'auto', globe: false, terrain: false, arcs: true, color: 'mode',
-  layers: { routes: true, places: true, photos: true, stations: true, heat: false, regions: false, tiles: false, fog: false, unmatched: false, maps: false, knowledge: false, streets: false, motorways: false },
+  layers: { routes: true, places: true, photos: true, stations: true, heat: false, regions: false, tiles: false, fog: false, unmatched: false, maps: false, knowledge: false, streets: false, motorways: false, steps: true },
 }
 function loadSettings(): Settings {
   try {
@@ -210,6 +210,16 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   // Gebiedskennis (alleen uitrekenen als de laag aan staat)
   const knowHome = useMemo(() => ach.data ? ach.data.extremes.home ?? guessHome(allTrips, ach.data.points) : undefined, [ach.data, allTrips])
   const know = useKnowledge(allTrips, dataVersion, knowHome, layers.knowledge && !!ach.data)
+  // Polarsteps-stappen
+  const [steps, setSteps] = useState<JournalStep[]>([])
+  useEffect(() => { db.steps.orderBy('start').toArray().then(setSteps).catch(() => {}) }, [dataVersion])
+  const stepPoints = useMemo<FeatureCollection>(() => ({
+    type: 'FeatureCollection',
+    features: steps.filter((st) => year === null || new Date(st.start).getFullYear() === year)
+      .map((st, i) => ({ type: 'Feature' as const, properties: { i: steps.indexOf(st), text: st.description ? 1 : 0, n: i }, geometry: { type: 'Point' as const, coordinates: [st.lng, st.lat] } })),
+  }), [steps, year])
+  const stepsRef = useRef(steps)
+  useEffect(() => { stepsRef.current = steps }, [steps])
   // Snelwegen en N-wegen
   const roadCov = useRoadCoverage(allTrips, dataVersion, layers.motorways || focus?.kind === 'motorways')
   const motorwayShapes = useMemo<FeatureCollection>(() => ({
@@ -638,6 +648,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     for (const id of ['know-countries', 'know-admin1', 'know-gem']) add(id, { tolerance: 0.8 })
     add('streets', { tolerance: 0.3 })
     add('motorways', { tolerance: 0.4 })
+    add('steps')
     for (const id of ['arcs', 'tiles', 'fog', 'places', 'stations', 'maps-points', 'maps-areas']) add(id)
     add('routes', { promoteId: 'id', tolerance: 0.5 })
     add('photos', { cluster: true, clusterRadius: 48, clusterMaxZoom: 16, clusterProperties: { newest: ['max', ['get', 'i']] } })
@@ -665,6 +676,11 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       paint: { 'line-color': darkBase ? '#4b4b4b' : '#c4c4c4', 'line-width': mwWidth(2, 1.2) } })
     m.addLayer({ id: 'motorways-seen', type: 'line', source: 'motorways', filter: ['get', 'seen'], layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': ['case', ['get', 'a'], '#e03131', '#f59f00'], 'line-width': mwWidth(2.6, 1.8) } })
+    // Polarsteps: rondjes, met tekst iets groter
+    m.addLayer({ id: 'steps', type: 'circle', source: 'steps', paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, ['case', ['==', ['get', 'text'], 1], 4, 3], 12, ['case', ['==', ['get', 'text'], 1], 9, 6]],
+      'circle-color': '#e8590c', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2,
+    } })
     // Tegels
     m.addLayer({ id: 'tiles', type: 'fill', source: 'tiles', filter: ['!', ['has', 'max']], paint: { 'fill-color': ink, 'fill-opacity': 0.14, 'fill-outline-color': darkBase ? '#9c9c9c' : '#666666' } })
     m.addLayer({ id: 'tiles-max', type: 'line', source: 'tiles', filter: ['has', 'max'], paint: { 'line-color': ink, 'line-width': 2.5 } })
@@ -837,6 +853,16 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       popup(e.lngLat, `<span class="road-shield ${r.kind === 'A' ? 'a' : 'n'}">${esc(r.n)}</span> <strong>${fmt0(pct)}% gereden</strong><br/>
         <span class="small">${fmt0(r.seenM / 1000)} van ${fmt0(r.totalM / 1000)} km${r.first ? ` · voor het eerst op ${date(r.first)}` : ''}</span>`, '240px')
     }
+    m.on('click', 'steps', (e) => {
+      const st = stepsRef.current[e.features?.[0]?.properties?.i as number]
+      if (!st) return
+      const text = st.description.length > 700 ? `${st.description.slice(0, 700)}…` : st.description
+      popup([st.lng, st.lat], `<strong>📍 ${esc(st.name || st.place || 'Stap')}</strong><br/>
+        <span class="muted small">${date(st.start)} · ${esc(st.trip)}${st.place && st.place !== st.name ? ` · ${esc(st.place)}` : ''}</span>
+        ${text ? `<div class="step-text">${esc(text).replace(/\n/g, '<br/>')}</div>` : ''}`, '340px')
+    })
+    m.on('mouseenter', 'steps', () => (m.getCanvas().style.cursor = 'pointer'))
+    m.on('mouseleave', 'steps', () => (m.getCanvas().style.cursor = ''))
     for (const l of ['motorways-seen', 'motorways-open']) m.on('click', l, (e) => { if (!onTopOf(e, ['places', 'stations'])) roadPopup(e) })
     m.on('click', 'know-gem', knowPopup)
     m.on('click', 'know-admin1', (e) => { if (!onTopOf(e, ['know-gem'])) knowPopup(e) })
@@ -933,6 +959,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     set('know-countries', knowShapes.countries); set('know-admin1', knowShapes.admin1); set('know-gem', knowShapes.gem)
     set('streets', streetShapes)
     set('motorways', motorwayShapes)
+    set('steps', stepPoints)
     set('fog', fog)
     if (dataDirty.current || lastData.current.photos !== photoPoints || showPhotosRef.current !== layers.photos) {
       lastData.current.photos = photoPoints
@@ -959,6 +986,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     for (const l of ['know-countries', 'know-admin1', 'know-gem']) { vis(l, layers.knowledge); vis(`${l}-line`, layers.knowledge) }
     vis('streets-open', layers.streets); vis('streets-seen', layers.streets)
     vis('motorways-open', layers.motorways); vis('motorways-seen', layers.motorways)
+    vis('steps', layers.steps)
 
     // Kleur: per vervoersmiddel, per jaar, of gloed (alle routes in één warme kleur, vaak gereden = feller)
     const lineColor = (glow ? (darkBase ? '#ffb347' : '#e8590c') : color === 'year' ? yearColorExpression(years.min, years.max, darkBase) : ['get', 'color']) as ExpressionSpecification
@@ -1008,7 +1036,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         fitted.current = true
       }
     }
-  }, [fitKey, lines, arcShapes, arcs, flights, knowShapes, streetShapes, motorwayShapes, placePoints, photoPoints, stationPoints, mapsPoints, mapsAreas, regionShapes, tileShapes, fog, layers, color, years, timeEnd, styleReady, darkBase])
+  }, [fitKey, lines, arcShapes, arcs, flights, knowShapes, streetShapes, motorwayShapes, stepPoints, placePoints, photoPoints, stationPoints, mapsPoints, mapsAreas, regionShapes, tileShapes, fog, layers, color, years, timeEnd, styleReady, darkBase])
 
   // Voorbeeld van de rit die je intekent
   useEffect(() => {
@@ -1039,7 +1067,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
           }}
           color={color} onColor={(c) => update({ color: c })}
           layers={layers} onLayers={(l) => update({ layers: l as Layers })}
-          hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched > 0 || layers.unmatched} hasMaps={mapsItems.length > 0} hasStreets={streetAreas.length > 0 || layers.streets}
+          hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched > 0 || layers.unmatched} hasMaps={mapsItems.length > 0} hasStreets={streetAreas.length > 0 || layers.streets} hasSteps={steps.length > 0}
         />
         {!draw && !replay && <button className="draw-toggle" onClick={startDrawing}>✏️ Rit intekenen</button>}
         {notice && <div className="map-notice small" role="status">{notice} <button className="link small" onClick={() => setNotice(null)}>✕</button></div>}

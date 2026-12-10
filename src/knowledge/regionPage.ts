@@ -1,5 +1,5 @@
 import { db } from '../db'
-import type { Mode, Trip, Visit } from '../types'
+import type { JournalStep, Mode, Trip, Visit } from '../types'
 import { loadRegions, type RegionFeature } from '../achievements/regions'
 import { loadBestRoutes } from '../achievements/computeData'
 import { samplesFrom } from './score'
@@ -21,6 +21,8 @@ export interface RegionPageData {
   visits: { from: number; to: number; days: number; modes: string[] }[]
   /** Kilometers in het gebied per vervoer */
   kmByMode: Partial<Record<Mode, number>>
+  /** Stappen uit je Polarsteps-dagboek in dit gebied */
+  steps: JournalStep[]
 }
 
 const simplifyRing = (ring: number[][], max: number): number[] => {
@@ -97,10 +99,11 @@ export async function computeRegionPage(trips: Trip[], id: string): Promise<Regi
   for (const f of subFeatures) parts.push({ code: f.properties.code, name: f.properties.name, visited: firstIn.has(f.properties.code), first: firstIn.get(f.properties.code), rings: ringsOf(f, 300) })
   parts.sort((a, b) => Number(b.visited) - Number(a.visited) || a.name.localeCompare(b.name))
 
+  const journal = (await db.steps.orderBy('start').toArray().catch(() => [] as JournalStep[])).filter((st) => inside(st.lng, st.lat)).reverse()
   const stride = Math.max(1, Math.ceil(mine.length / 4000))
   return {
     id, kind, name: feature.properties.name, outline: ringsOf(feature, 1500), parts,
     points: mine.filter((_, i) => i % stride === 0).map((s) => [Math.round(s.lng * 1e4) / 1e4, Math.round(s.lat * 1e4) / 1e4, s.mode]),
-    days, visits: visitsOut.reverse(), kmByMode,
+    days, visits: visitsOut.reverse(), kmByMode, steps: journal,
   }
 }

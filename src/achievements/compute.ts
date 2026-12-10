@@ -101,7 +101,9 @@ export function extremes(points: SeenPoint[], visits: Visit[], labels: { text: s
   // Thuis: je gelabelde plaats "Thuis" (Google Maps), anders wat Google als thuis herkent, anders waar je de meeste tijd was.
   const places = aggregatePlaces(visits).sort((a, b) => b.hours - a.hours)
   const label = labels.find((l) => /^(thuis|home|huis)$/i.test(l.text.trim()) && l.lat != null)
-  const home = label ? { lat: label.lat!, lng: label.lng! } : places.find((p) => p.type && /HOME/.test(p.type)) ?? places[0]
+  // Zonder label of door Google herkend thuis: alleen een plek waar je in totaal minstens twee weken was
+  // (anders zou bijv. één Polarsteps-stap op vakantie "thuis" worden); daarna raadt de app thuis uit je ritten.
+  const home = label ? { lat: label.lat!, lng: label.lng! } : places.find((p) => p.type && /HOME/.test(p.type)) ?? (places[0]?.hours >= 14 * 24 ? places[0] : undefined)
   if (home) {
     e.home = { lat: home.lat, lng: home.lng }
     for (const p of points) {

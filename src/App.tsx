@@ -93,8 +93,8 @@ export default function App() {
   }
 
   async function handleClear() {
-    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits], async () => {
-      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear()])
+    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits, db.steps], async () => {
+      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear(), db.steps.clear()])
     })
     setEdits([])
     setMapsCount(0)
@@ -132,7 +132,7 @@ export default function App() {
         </div>
         {all.length > 0 && (
           <p className="muted small">
-            Bronnen: {sources.map((s) => ({ strava: 'Strava', google: 'Google Tijdlijn', komoot: 'Komoot', gpx: 'GPX-bestanden', maps: 'Google Maps (aangevinkt)', manual: 'Handmatig ingetekend', ns: 'NS / OV-chipkaart', demo: 'Demodata' })[s]).join(', ')}
+            Bronnen: {sources.map((s) => ({ strava: 'Strava', google: 'Google Tijdlijn', komoot: 'Komoot', gpx: 'GPX-bestanden', maps: 'Google Maps (aangevinkt)', manual: 'Handmatig ingetekend', ns: 'NS / OV-chipkaart', demo: 'Demodata', polarsteps: 'Polarsteps' })[s]).join(', ')}
             {deduped.removed > 0 && ` · ${fmt0(deduped.removed)} dubbele activiteiten weggelaten (bijv. Google- of Komoot-ritten die ook in Strava of NS staan)`}
           </p>
         )}

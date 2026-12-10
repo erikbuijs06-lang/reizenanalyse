@@ -59,6 +59,17 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
           const mapsFiles = entries.filter((e) => isMapsActivityFile(e.path) || isLabeledPlacesFile(e.path))
           for (const mf of mapsFiles) messages.push(await importMapsJson(JSON.parse(await mf.text()), mf.path))
           if (kind === 'maps') continue
+          // Polarsteps: stappen met je beschrijvingen en de gevolgde route
+          const { isPolarstepsZip, importPolarsteps } = await import('../importers/polarsteps')
+          if (isPolarstepsZip(entries)) {
+            setStatus({ kind: 'busy', text: 'Polarsteps inlezen…' })
+            const ps = await importPolarsteps(entries)
+            await db.steps.bulkPut(ps.steps)
+            await onImport({ trips: [], visits: ps.visits })
+            const withText = ps.steps.filter((x) => x.description).length
+            messages.push(`Polarsteps: ${fmt0(ps.trips)} ${ps.trips === 1 ? 'reis' : 'reizen'} met ${fmt0(ps.steps.length)} stappen (${fmt0(withText)} met een beschrijving) geïmporteerd. Je vindt ze op de kaart (laag "Polarsteps"), bij Reizen en op de gebiedspagina's.`)
+            continue
+          }
           if (kind === 'strava') {
             const { trips, routes, skipped } = await importStravaSources(entries, (d, t) => setStatus({ kind: 'busy', text: `Strava-routes inlezen… ${d} van ${t}` }))
             await onImport({ trips, routes })
