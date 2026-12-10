@@ -65,6 +65,7 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
             setStatus({ kind: 'busy', text: 'Polarsteps inlezen…' })
             const ps = await importPolarsteps(entries)
             await db.steps.bulkPut(ps.steps)
+            await db.visits.filter((v) => v.id.startsWith('polarsteps-loc:')).delete() // route-punten van een eerdere import
             await onImport({ trips: [], visits: ps.visits })
             const withText = ps.steps.filter((x) => x.description).length
             messages.push(`Polarsteps: ${fmt0(ps.trips)} ${ps.trips === 1 ? 'reis' : 'reizen'} met ${fmt0(ps.steps.length)} stappen (${fmt0(withText)} met een beschrijving) geïmporteerd. Je vindt ze op de kaart (laag "Polarsteps"), bij Reizen en op de gebiedspagina's.`)

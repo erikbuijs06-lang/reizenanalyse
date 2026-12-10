@@ -5,7 +5,8 @@ import type { SourceFile } from './files'
  * Polarsteps-export ("Download je gegevens" in de Polarsteps-app): een zip met per reis een map met
  *  - trip.json: de reis met al je stappen (plek, tijd, naam en je eigen beschrijving)
  *  - locations.json: de gevolgde route als losse punten met tijd
- * De stappen worden bezoeken (tellen mee voor gebieden en kennis) en dagboekregels; de route telt als plekken.
+ * Alleen de stappen worden gebruikt: als bezoek (telt mee voor gebieden en kennis) en als dagboekregel.
+ * De gevolgde route laten we weg, omdat die punten vaak niet over de weg liggen.
  */
 
 export const isPolarstepsZip = (files: SourceFile[]) =>
@@ -73,6 +74,6 @@ export async function importPolarsteps(files: SourceFile[]): Promise<{ steps: Jo
     const r = parseTrip(JSON.parse(await f.text()), folder || undefined)
     steps.push(...r.steps); visits.push(...r.visits); trips++
   }
-  for (const f of files.filter((x) => /(^|\/)locations\.json$/i.test(x.path))) visits.push(...parseLocations(JSON.parse(await f.text())))
+  // De gevolgde route (locations.json) bewust niet: die punten liggen vaak naast de weg. Alleen je stappen.
   return { steps, visits, trips }
 }
