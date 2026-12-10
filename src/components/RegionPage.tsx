@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
-import type { Mode, Trip } from '../types'
+import { useEffect, useMemo, useState } from 'react'
+import { db } from '../db'
+import type { Mode, Photo, Trip } from '../types'
 import { useRegionPage } from '../achievements/useAchievementData'
 import type { RegionPageData } from '../knowledge/regionPage'
 import { levelOf } from '../knowledge/score'
@@ -58,6 +59,12 @@ export default function RegionPage({ id, allTrips, dataVersion, score, onBack, o
   id: string; allTrips: Trip[]; dataVersion: number; score?: number; onBack: () => void; onOpenDay: (r: { from: number; to: number; label: string }) => void
 }) {
   const { data: d, error, loading } = useRegionPage(allTrips, dataVersion, id)
+  const [stepPhotos, setStepPhotos] = useState<Photo[]>([])
+  useEffect(() => {
+    const ids = new Set(d?.steps.map((s) => s.id) ?? [])
+    if (!ids.size) return
+    db.photos.filter((p) => !!p.step && ids.has(p.step)).toArray().then(setStepPhotos).catch(() => {})
+  }, [d])
   if (error) return <section className="card"><button className="link small" onClick={onBack}>← Terug</button><p className="status error">{error}</p></section>
   if (loading || !d) return <section className="card"><button className="link small" onClick={onBack}>← Terug</button><p className="muted"><span className="spinner" aria-hidden />Gebied uitzoeken…</p></section>
   const totalKm = Object.values(d.kmByMode).reduce((a, b) => a + (b ?? 0), 0)
@@ -103,7 +110,7 @@ export default function RegionPage({ id, allTrips, dataVersion, score, onBack, o
       {d.steps.length > 0 && (
         <section className="card">
           <h2>📖 Uit je Polarsteps-dagboek <span className="muted small">{d.steps.length} {d.steps.length === 1 ? 'stap' : 'stappen'}</span></h2>
-          <div className="step-list">{d.steps.slice(0, 40).map((st) => <StepNote key={st.id} st={st} />)}</div>
+          <div className="step-list">{d.steps.slice(0, 40).map((st) => <StepNote key={st.id} st={st} photos={stepPhotos} />)}</div>
         </section>
       )}
       {d.parts.length > 0 && (

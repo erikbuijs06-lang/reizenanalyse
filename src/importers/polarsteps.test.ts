@@ -25,3 +25,17 @@ describe('Polarsteps', () => {
     expect(v[0].source).toBe('polarsteps')
   })
 })
+
+describe('Polarsteps-foto\'s', async () => {
+  const { matchPhotos } = await import('./polarsteps')
+  it('koppelt foto\'s via de mapnaam aan de stap', () => {
+    const { steps } = parseTrip(trip)
+    const f = (path: string) => ({ path, text: async () => '', blob: async () => new Blob() })
+    const r = matchPhotos([f('trip/Noorwegen_999/bergen_11/photos/a.jpg'), f('trip/Noorwegen_999/bergen_11/photos/b.jpg'), f('trip/Noorwegen_999/flam_12/videos/c.mp4'), f('trip/Noorwegen_999/onbekend_77/photos/d.jpg')] as never, steps)
+    expect(r.photos).toHaveLength(3)
+    expect(r.photos[0]).toMatchObject({ source: 'polarsteps', lat: 60.39, lng: 5.32, step: 'ps:11' })
+    expect(r.photos[1].takenAt).toBe(r.photos[0].takenAt + 60000)
+    expect(r.photos[2].video).toBe(true)
+    expect(r.thumbSources.size).toBe(2)
+  })
+})

@@ -96,7 +96,7 @@ export interface Route {
 export interface Photo {
   /** Uniek: de Google Foto's-link, of anders naam + tijdstip. */
   id: string
-  source: 'google-photos' | 'folder'
+  source: 'google-photos' | 'folder' | 'polarsteps'
   takenAt: number
   lat: number
   lng: number
@@ -107,6 +107,8 @@ export interface Photo {
   album?: string
   video?: boolean
   hasThumb?: boolean
+  /** Polarsteps: bij welke stap de foto hoort */
+  step?: string
 }
 
 export interface Thumb { id: string; blob: Blob }

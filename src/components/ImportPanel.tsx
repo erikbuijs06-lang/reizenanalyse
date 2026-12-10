@@ -68,7 +68,23 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
             await db.visits.filter((v) => v.id.startsWith('polarsteps-loc:')).delete() // route-punten van een eerdere import
             await onImport({ trips: [], visits: ps.visits })
             const withText = ps.steps.filter((x) => x.description).length
-            messages.push(`Polarsteps: ${fmt0(ps.trips)} ${ps.trips === 1 ? 'reis' : 'reizen'} met ${fmt0(ps.steps.length)} stappen (${fmt0(withText)} met een beschrijving) geïmporteerd. Je vindt ze op de kaart (laag "Polarsteps"), bij Reizen en op de gebiedspagina's.`)
+            // Foto's bij de stappen, met voorbeelden
+            let made = 0
+            if (ps.photos.length) {
+              const existingThumbs = new Set(await db.thumbs.toCollection().primaryKeys())
+              await db.photos.bulkPut(ps.photos.map((ph) => ({ ...ph, hasThumb: existingThumbs.has(ph.id) || undefined })))
+              await onChanged()
+              if (thumbs && ps.thumbSources.size) {
+                const { makeThumbs } = await import('../importers/photos')
+                await makeThumbs(ps.thumbSources, async (batch) => {
+                  await db.thumbs.bulkPut(batch)
+                  await db.photos.bulkUpdate(batch.map((t) => ({ key: t.id, changes: { hasThumb: true } })))
+                  made += batch.length
+                }, (pr) => setStatus({ kind: 'busy', text: `Voorbeelden van je Polarsteps-foto's maken… ${fmt0(pr.done)} van ${fmt0(pr.total)}` }), existingThumbs)
+                await onChanged()
+              }
+            }
+            messages.push(`Polarsteps: ${fmt0(ps.trips)} ${ps.trips === 1 ? 'reis' : 'reizen'} met ${fmt0(ps.steps.length)} stappen (${fmt0(withText)} met een beschrijving)${ps.photos.length ? ` en ${fmt0(ps.photos.length)} foto's/video's` : ''} geïmporteerd. Je vindt ze op de kaart (laag "Polarsteps"), bij Reizen en op de gebiedspagina's.`)
             continue
           }
           if (kind === 'strava') {

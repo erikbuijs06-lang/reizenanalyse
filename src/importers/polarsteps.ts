@@ -1,4 +1,4 @@
-import type { JournalStep, Visit } from '../types'
+import type { JournalStep, Photo, Visit } from '../types'
 import type { SourceFile } from './files'
 
 /**
@@ -66,7 +66,39 @@ export function parseLocations(json: Raw): Visit[] {
   return out
 }
 
-export async function importPolarsteps(files: SourceFile[]): Promise<{ steps: JournalStep[]; visits: Visit[]; trips: number }> {
+const PHOTO_RE = /\.(jpe?g|png|webp|heic|heif|gif)$/i
+const VIDEO_RE = /\.(mp4|mov|m4v)$/i
+const THUMBABLE_RE = /\.(jpe?g|png|webp|gif)$/i
+
+/**
+ * Foto's en video's uit de export. Ze staan per stap in een map (bijv. "…/bergen_123456/photos/abc.jpg"); het getal in
+ * de mapnaam is de stap. De foto krijgt de plek en het moment van die stap (Polarsteps haalt de locatie vaak uit de foto zelf).
+ */
+export function matchPhotos(files: SourceFile[], steps: JournalStep[]): { photos: Photo[]; thumbSources: Map<string, SourceFile> } {
+  const byId = new Map(steps.map((s) => [s.id.replace(/^ps:/, ''), s]))
+  const photos: Photo[] = []
+  const thumbSources = new Map<string, SourceFile>()
+  const count = new Map<string, number>()
+  for (const f of files) {
+    const video = VIDEO_RE.test(f.path)
+    if (!video && !PHOTO_RE.test(f.path)) continue
+    const parts = f.path.split('/')
+    // De dichtstbijzijnde map met een stap-nummer erin
+    let step: JournalStep | undefined
+    for (let i = parts.length - 2; i >= 0 && !step; i--) {
+      for (const n of parts[i].match(/\d+/g) ?? []) { step = byId.get(n); if (step) break }
+    }
+    if (!step) continue
+    const k = count.get(step.id) ?? 0
+    count.set(step.id, k + 1)
+    const id = `ps-photo:${f.path}`
+    photos.push({ id, source: 'polarsteps', takenAt: step.start + k * 60000, lat: step.lat, lng: step.lng, name: parts[parts.length - 1], album: step.trip, video: video || undefined, step: step.id })
+    if (THUMBABLE_RE.test(f.path)) thumbSources.set(id, f)
+  }
+  return { photos, thumbSources }
+}
+
+export async function importPolarsteps(files: SourceFile[]): Promise<{ steps: JournalStep[]; visits: Visit[]; trips: number; photos: Photo[]; thumbSources: Map<string, SourceFile> }> {
   const steps: JournalStep[] = [], visits: Visit[] = []
   let trips = 0
   for (const f of files.filter((x) => /(^|\/)trip\.json$/i.test(x.path))) {
@@ -75,5 +107,5 @@ export async function importPolarsteps(files: SourceFile[]): Promise<{ steps: Jo
     steps.push(...r.steps); visits.push(...r.visits); trips++
   }
   // De gevolgde route (locations.json) bewust niet: die punten liggen vaak naast de weg. Alleen je stappen.
-  return { steps, visits, trips }
+  return { steps, visits, trips, ...matchPhotos(files, steps) }
 }

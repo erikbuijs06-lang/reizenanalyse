@@ -29,7 +29,7 @@ function countriesOf(j: Journey, r: Regions) {
   return [...seen.entries()]
 }
 
-function Thumb({ photo }: { photo: Photo }) {
+export function Thumb({ photo }: { photo: Photo }) {
   const [src, setSrc] = useState<string>()
   useEffect(() => { thumbUrl(photo.id).then(setSrc) }, [photo.id])
   return (
@@ -40,7 +40,8 @@ function Thumb({ photo }: { photo: Photo }) {
 }
 
 /** Een stap uit Polarsteps met je beschrijving (lange teksten inklapbaar). */
-export function StepNote({ st }: { st: JournalStep }) {
+export function StepNote({ st, photos = [] }: { st: JournalStep; photos?: Photo[] }) {
+  const mine = photos.filter((p) => p.step === st.id)
   const long = st.description.length > 280
   return (
     <div className="step-note">
@@ -48,6 +49,7 @@ export function StepNote({ st }: { st: JournalStep }) {
       {st.description && (long
         ? <details><summary className="small">{st.description.slice(0, 280)}…</summary><p className="small">{st.description}</p></details>
         : <p className="small">{st.description}</p>)}
+      {mine.length > 0 && <div className="thumb-row">{mine.slice(0, 8).map((p) => <Thumb key={p.id} photo={p} />)}{mine.length > 8 && <span className="muted small">+{mine.length - 8}</span>}</div>}
     </div>
   )
 }
@@ -128,7 +130,7 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap }: {
                       ))}
                     </ul>
                   ) : <div className="muted small">Geen ritten (rustdag?)</div>}
-                  {steps.filter((st) => st.start >= d.start && st.start < d.start + 86400000).map((st) => <StepNote key={st.id} st={st} />)}
+                  {steps.filter((st) => st.start >= d.start && st.start < d.start + 86400000).map((st) => <StepNote key={st.id} st={st} photos={pics} />)}
                   {dayPics.length > 0 && <div className="thumb-row">{dayPics.slice(0, 8).map((p) => <Thumb key={p.id} photo={p} />)}{dayPics.length > 8 && <span className="muted small">+{dayPics.length - 8}</span>}</div>}
                 </li>
               )

@@ -157,7 +157,7 @@ Je kunt meerdere bestanden (bijv. per jaar) tegelijk in de app slepen. Dubbele r
 
 In de Polarsteps-app of op polarsteps.com: **Instellingen → Account/Privacy → Download je gegevens**. Je krijgt een
 e-mail met een zip. Sleep die zip in de app (of kies hem met "Bestanden kiezen"). Je stappen tellen mee als plekken waar
-je was (alleen de stappen, niet de gevolgde route), en je beschrijvingen staan op de kaart (laag "Polarsteps"), bij de reis op het tabblad Reizen en op de
+je was (alleen de stappen, niet de gevolgde route), en je beschrijvingen en foto's staan op de kaart (laag "Polarsteps"), bij de reis op het tabblad Reizen en op de
 gebiedspagina.
 
 ## Je Google Foto's exporteren
