@@ -126,13 +126,13 @@ export async function findPhotos(files: SourceFile[], onProgress?: (p: PhotoImpo
   return { photos: [...photos.values()], thumbSources, withoutLocation }
 }
 
-/** Maakt een klein voorbeeld (max. 320 px) van een foto. */
+/** Maakt een voorbeeld (480 px breed: scherp genoeg voor omslagen, klein genoeg voor duizenden foto's). */
 export async function makeThumb(blob: Blob): Promise<Blob | undefined> {
   try {
-    const bmp = await createImageBitmap(blob, { resizeWidth: 320, resizeQuality: 'medium' })
-    const h = Math.round((bmp.height / bmp.width) * 320) || 320
-    const canvas = new OffscreenCanvas(320, h)
-    canvas.getContext('2d')!.drawImage(bmp, 0, 0, 320, h)
+    const bmp = await createImageBitmap(blob, { resizeWidth: 480, resizeQuality: 'medium' })
+    const h = Math.round((bmp.height / bmp.width) * 480) || 480
+    const canvas = new OffscreenCanvas(480, h)
+    canvas.getContext('2d')!.drawImage(bmp, 0, 0, 480, h)
     bmp.close()
     return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.72 })
   } catch {

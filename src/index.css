@@ -535,3 +535,16 @@ body.no-scroll { overflow: hidden; }
 .sources-table td { padding: 5px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .sources-table tr.stale td:first-child { color: #c2410c; }
 .sources-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- Rustiger beeld, grotere foto's ---------- */
+.thumb { width: 96px; height: 96px; border-radius: 10px; }
+.thumb-row { gap: 8px; }
+.journey-card { padding: 0 0 14px; overflow: hidden; gap: 6px; }
+.journey-card > :not(.card-cover) { margin: 0 14px; }
+.card-cover { height: 130px; margin: 0 0 6px !important; background: linear-gradient(135deg, #c7d2fe, #fbcfe8); }
+.card-cover.empty { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 25%, var(--surface)), color-mix(in srgb, #d0457a 20%, var(--surface))); }
+.card-cover .cover-cell { width: 100%; height: 100%; background-size: cover; background-position: center; }
+.journey-card .journey-flags { margin-top: -26px !important; position: relative; font-size: 1.3rem; text-shadow: 0 1px 4px rgba(0,0,0,.3); }
+h2 { font-size: 1.08rem; font-weight: 700; }
+.card { padding: 20px; }
+@media (max-width: 640px) { .thumb { width: 84px; height: 84px; } .card { padding: 14px; } }

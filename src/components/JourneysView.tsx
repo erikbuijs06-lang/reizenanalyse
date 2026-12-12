@@ -78,6 +78,13 @@ function Cover({ photos, title, sub }: { photos: Photo[]; title: string; sub: st
     </div>
   )
 }
+/** Omslagfoto van een reiskaartje: een foto uit het midden van de reis. */
+function CardCover({ photos, from, to }: { photos: Photo[]; from: number; to: number }) {
+  const inTrip = photos.filter((p) => p.takenAt >= from && p.takenAt <= to && p.hasThumb && !p.video)
+  if (!inTrip.length) return <div className="card-cover empty" />
+  return <div className="card-cover"><CoverImg photo={inTrip[Math.floor(inTrip.length / 2)]} /></div>
+}
+
 function CoverImg({ photo }: { photo: Photo }) {
   const [src, setSrc] = useState<string>()
   useEffect(() => { thumbUrl(photo.id).then(setSrc) }, [photo.id])
@@ -180,6 +187,7 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
               const countries = countriesOf(j, r)
               return (
                 <button key={j.id} className="journey-card" onClick={() => { setOpen(j.id); window.scrollTo({ top: 0 }) }}>
+                  <CardCover photos={photos} from={j.from} to={j.to} />
                   <div className="journey-flags">{countries.map(([c]) => flag(c)).join(' ')}</div>
                   <strong>{placeName(j.farthest, r)}</strong>
                   <span className="muted small">{date(j.from)} · {j.days.length} dagen</span>
