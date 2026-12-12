@@ -160,9 +160,11 @@ export interface AchievementInput {
   knowledge?: { scores: { kind: string; code: string; score: number }[]; streets: number[] }
   /** Snelwegen en N-wegen: aandeel gereden (0-1) en aantal snelwegen dat je (bijna) helemaal reed */
   roads?: { aShare: number; nShare: number; aComplete: number; nComplete: number }
+  /** Beklommen toppen: hoogte en eerste datum */
+  summits?: { ele?: number; first: number }[]
 }
 
-export function computeAchievements({ trips, regions, tiles, knowledge, roads }: AchievementInput): Achievement[] {
+export function computeAchievements({ trips, regions, tiles, knowledge, roads, summits }: AchievementInput): Achievement[] {
   const list: Achievement[] = []
   const sorted = trips.filter((t) => !t.virtual).sort((a, b) => a.start - b.start)
   const human = sorted.filter((t) => HUMAN_POWERED_MODES.includes(t.mode))
@@ -442,6 +444,19 @@ export function computeAchievements({ trips, regions, tiles, knowledge, roads }:
     for (const [n, title, icon] of [[25, 'Buurtkenner', '🚶'], [50, 'Wijkwijze', '🏘️'], [75, 'Stratenkenner', '🛣️'], [90, 'Wandelende plattegrond', '🗺️']] as const)
       push({ id: `straten-${n}`, category: 'Gebieden', icon, title, description: `Zie ${n}% van de straten in een gemeente (tab Kennis)`,
         achieved: bestStreets >= n, progress: { current: Math.min(bestStreets, n), target: n, unit: '%' } })
+  }
+  // --- Beklommen toppen ---
+  if (summits?.length) {
+    const byDate = [...summits].sort((a, b) => a.first - b.first)
+    for (const [n, title, icon] of [[1, 'Eerste top', '⛰️'], [10, 'Toppenjager', '🥾'], [25, 'Bergliefhebber', '🏔️'], [50, 'Toppenverzamelaar', '📒'], [100, 'Honderd toppen', '👑']] as const)
+      push({ id: `toppen-${n}`, category: 'Prestaties', icon, title, description: `Beklim ${n} ${n === 1 ? 'top' : 'verschillende toppen'}`,
+        achievedAt: byDate[n - 1]?.first, progress: { current: Math.min(summits.length, n), target: n } })
+    const top = Math.max(0, ...summits.map((s) => s.ele ?? 0))
+    for (const [m, title, icon] of [[500, 'Heuveltop', '🌄'], [1000, 'Duizender', '⛰️'], [2000, 'Hooggebergte', '🏔️'], [3000, 'Drieduizender', '🗻'], [4000, 'Vierduizender', '❄️']] as const) {
+      const hit = byDate.find((s) => (s.ele ?? 0) >= m)
+      push({ id: `hoogste-top-${m}`, series: 'hoogste-top', category: 'Prestaties', icon, title, description: `Sta op een top van ${fmtKm(m)} m of hoger`,
+        achievedAt: hit?.first, progress: { current: Math.min(top, m), target: m, unit: 'm' } })
+    }
   }
   // --- Snelwegen en N-wegen ---
   if (roads) {

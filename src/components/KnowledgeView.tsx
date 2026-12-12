@@ -11,6 +11,7 @@ import { STREETS_CONSENT_KEY, fetchStreets } from '../knowledge/streets'
 import type { KnowledgeData } from '../knowledge/computeKnowledge'
 import { decodeCompare, encodeCompare, type CompareCode } from '../knowledge/compare'
 import { EChart } from './EChart'
+import { PeaksCard } from './PeaksCard'
 import { fmt0, fmt1 } from '../lib/format'
 
 const flag = (code: string) =>
@@ -272,8 +273,8 @@ function CompareCard({ k }: { k: KnowledgeData }) {
 }
 
 /** Tab "Kennis": hoe goed ken je je gebieden, wat voor reiziger ben je, en straten ontdekken. */
-export default function KnowledgeView({ allTrips, dataVersion, dark, onShowStreets, onShowKnowledgeMap, onShowMotorways, onOpenRegion }: {
-  allTrips: Trip[]; dataVersion: number; dark: boolean; onShowStreets: (code: string) => void; onShowKnowledgeMap: () => void; onShowMotorways: () => void; onOpenRegion: (id: string, score: number) => void
+export default function KnowledgeView({ allTrips, dataVersion, dark, onShowStreets, onShowKnowledgeMap, onShowMotorways, onShowPeaks, onOpenRegion }: {
+  allTrips: Trip[]; dataVersion: number; dark: boolean; onShowStreets: (code: string) => void; onShowKnowledgeMap: () => void; onShowMotorways: () => void; onShowPeaks: () => void; onOpenRegion: (id: string, score: number) => void
 }) {
   const ach = useAchievementData(allTrips, dataVersion)
   const home = useMemo(() => ach.data ? ach.data.extremes.home ?? guessHome(allTrips, ach.data.points) : undefined, [ach.data, allTrips])
@@ -309,6 +310,7 @@ export default function KnowledgeView({ allTrips, dataVersion, dark, onShowStree
           <button className="link small" onClick={onShowKnowledgeMap}>🗺️ Bekijk als kaart</button>
         </div>
       </section>
+      <PeaksCard allTrips={allTrips} dataVersion={dataVersion} onShow={onShowPeaks} />
       <MotorwaysCard allTrips={allTrips} dataVersion={dataVersion} onShow={onShowMotorways} />
       <StreetsCard k={data} gemeenten={data.regions.filter((r) => r.kind === 'gem')} onChanged={() => setRefresh((n) => n + 1)} onShow={onShowStreets} />
       <CompareCard k={data} />

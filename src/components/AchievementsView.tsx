@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Trip } from '../types'
-import { useAchievementData, useKnowledge, useRoadCoverage } from '../achievements/useAchievementData'
+import { useAchievementData, useKnowledge, usePeaks, useRoadCoverage } from '../achievements/useAchievementData'
 import { guessHome } from '../journeys'
 import { CATEGORIES, computeAchievements, type Achievement, type Category } from '../achievements/compute'
 import type { SeenPoint } from '../achievements/points'
@@ -84,16 +84,18 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
   const home = useMemo(() => data ? data.extremes.home ?? guessHome(allTrips, data.points) : undefined, [data, allTrips])
   const know = useKnowledge(allTrips, dataVersion, home, !!data)
   const rc = useRoadCoverage(allTrips, dataVersion, !!data)
+  const pk = usePeaks(allTrips, dataVersion, !!data)
   const achievements = useMemo(
     () => computeAchievements({
       trips: allTrips, regions: data?.regions, tiles: data?.tiles,
       knowledge: know.data && { scores: know.data.regions, streets: know.data.streets.map((s) => (s.totalM ? s.seenM / s.totalM : 0)) },
+      summits: pk.data?.summits,
       roads: rc.data && {
         aShare: rc.data.totals.A.seenM / Math.max(1, rc.data.totals.A.totalM), nShare: rc.data.totals.N.seenM / Math.max(1, rc.data.totals.N.totalM),
         aComplete: rc.data.totals.A.complete, nComplete: rc.data.totals.N.complete,
       },
     }),
-    [allTrips, data, know.data, rc.data],
+    [allTrips, data, know.data, rc.data, pk.data],
   )
 
   const tierOf = useMemo(() => tiers(achievements), [achievements])

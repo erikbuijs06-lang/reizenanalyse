@@ -65,6 +65,8 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
   - tegels: kaarttegels (zoom 14) op eigen kracht en je grootste aaneengesloten vierkant
   - gemeenten per provincie, landen in volgorde van je eerste bezoek, uiterste punten, verst van huis
 - Kaartlagen **Gebieden** (bezochte gemeenten en landen) en **Tegels**
+- **Reis herbeleven** (tab Reizen → ▶ Herbeleef deze reis): de hele reis als film op volledig scherm, met dagkaartjes, je foto's en je Polarsteps-teksten
+- **Beklommen toppen** (tab Kennis): bergtoppen uit OpenStreetMap waar je tochten langs kwamen, met hoogte, datum en aantal keer; ook als kaartlaag en achievements
 - **Gebiedspagina** voor elk land, elke regio, provincie en gemeente (via Kennis of de zoekbalk): kaartje met je
   routes en bezochte deelgebieden, eerste/laatste keer, dagen, km per vervoer, je bezoeken per jaar en de deelgebieden
 - **Zoeken** ("Wanneer was ik in…?"): zoek een plaats, regio, land of rit en open die dag op de kaart

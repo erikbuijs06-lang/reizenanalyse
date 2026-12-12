@@ -17,6 +17,8 @@ export interface Layers {
   motorways: boolean
   /** Stappen uit Polarsteps, met je beschrijving */
   steps: boolean
+  /** Beklommen bergtoppen */
+  peaks: boolean
 }
 
 interface Props {
@@ -33,6 +35,7 @@ const LAYER_INFO: [keyof Layers, string, string][] = [
   ['routes', 'Routes', 'Al je verplaatsingen'],
   ['unmatched', 'Ritten zonder weg', 'Ritten waarvoor geen weg gevonden is (als stippellijn)'],
   ['photos', "Foto's", "Foto's met locatie"],
+  ['peaks', 'Toppen', 'Bergtoppen waar je tochten langs kwamen (tab Kennis → Beklommen toppen)'],
   ['steps', 'Polarsteps', 'Je stappen uit Polarsteps, met wat je erover schreef'],
   ['places', 'Plekken', 'Waar je verbleef'],
   ['stations', 'Stations', 'Waar je in- en uitcheckte'],

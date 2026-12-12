@@ -524,3 +524,9 @@ body.no-scroll { overflow: hidden; }
 .map-wrap.reliving .maplibregl-ctrl-top-right { display: none !important; }
 .map-wrap.reliving .replay-panel { top: auto; bottom: calc(18px + env(safe-area-inset-bottom)); }
 .map-wrap.reliving .relive-photo, .map-wrap.reliving .relive-note { bottom: 130px; }
+.peak-list { list-style: none; padding: 0; margin: 10px 0; }
+.peak-list li { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.peak-icon { color: #8a5a2b; font-size: 1.1rem; text-align: center; }
+.peak-ele { font-weight: 800; font-variant-numeric: tabular-nums; }
+.peaks-fetch { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin-top: 8px; }
+.peaks-fetch p { margin: 0; }

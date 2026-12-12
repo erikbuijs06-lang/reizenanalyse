@@ -5,6 +5,7 @@ import type { AchievementSummary } from './computeData'
 import type { KnowledgeData } from '../knowledge/computeKnowledge'
 import type { RoadCoverageResult } from '../knowledge/motorways'
 import type { RegionPageData } from '../knowledge/regionPage'
+import type { PeaksData } from '../knowledge/computePeaks'
 
 export interface AchievementData extends AchievementSummary {
   /** De grenzen zelf, om de gebiedenlaag te tekenen en plaatsnamen te tonen. */
@@ -19,8 +20,9 @@ let nextId = 1
 const waiting = new Map<number, { resolve: (r: any) => void; reject: (e: Error) => void }>()
 
 type Home = { lat: number; lng: number } | undefined
-type Kind = 'summary' | 'knowledge' | 'roads' | 'region'
+type Kind = 'summary' | 'knowledge' | 'roads' | 'region' | 'peaks'
 function local(kind: Kind, trips: Trip[], home: Home, region?: string): Promise<unknown> {
+  if (kind === 'peaks') return import('../knowledge/computePeaks').then((m) => m.computePeaksData(trips))
   if (kind === 'region') return import('../knowledge/regionPage').then((m) => m.computeRegionPage(trips, region!))
   if (kind === 'roads') return import('../knowledge/computeRoads').then((m) => m.computeRoadsData(trips))
   return kind === 'knowledge'
@@ -138,5 +140,26 @@ export function useRegionPage(allTrips: Trip[], dataVersion: number, id: string 
       .catch((e) => { if (!cancelled) setState({ error: e instanceof Error ? e.message : String(e), loading: false }) })
     return () => { cancelled = true }
   }, [allTrips, dataVersion, id])
+  return state
+}
+
+// ---------- Beklommen toppen ----------
+let pCache: { key: string; promise: Promise<PeaksData> } | null = null
+export function usePeaks(allTrips: Trip[], dataVersion: number, enabled = true, refresh = 0) {
+  const [state, setState] = useState<{ data?: PeaksData; error?: string; loading: boolean }>({ loading: true })
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    const key = `${dataVersion}:${allTrips.length}:${refresh}`
+    if (pCache?.key !== key) {
+      const promise = inWorker<PeaksData>(allTrips, 'peaks')
+      pCache = { key, promise }
+      promise.catch(() => { if (pCache?.promise === promise) pCache = null })
+    }
+    pCache.promise
+      .then((data) => { if (!cancelled) setState({ data, loading: false }) })
+      .catch((e) => { if (!cancelled) setState({ error: e instanceof Error ? e.message : String(e), loading: false }) })
+    return () => { cancelled = true }
+  }, [allTrips, dataVersion, enabled, refresh])
   return state
 }
