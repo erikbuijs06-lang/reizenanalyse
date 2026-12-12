@@ -181,3 +181,13 @@ export interface JournalStep {
   place?: string
   country?: string
 }
+
+/** Een plek of top op je verlanglijst. */
+export interface Wish {
+  id: string
+  name: string
+  lat: number
+  lng: number
+  note?: string
+  addedAt: number
+}

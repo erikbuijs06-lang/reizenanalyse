@@ -66,6 +66,9 @@ Een persoonlijke webapp die laat zien **waar je allemaal bent geweest en hoe**: 
   - gemeenten per provincie, landen in volgorde van je eerste bezoek, uiterste punten, verst van huis
 - Kaartlagen **Gebieden** (bezochte gemeenten en landen) en **Tegels**
 - **Reis herbeleven** (tab Reizen → ▶ Herbeleef deze reis): de hele reis als film op volledig scherm, met dagkaartjes, je foto's en je Polarsteps-teksten
+- **Verlanglijst** (tab Kennis): plekken en toppen die je nog wilt bezoeken, met suggesties uit je Google Maps-zoekopdrachten; wordt vanzelf afgevinkt
+- **Reis als verhaal**: per dag een hoofdstuk met kaartje, teksten, foto's en ritten; op te slaan als pdf
+- **Bronnenoverzicht** en **delen vanaf je telefoon**: zie per bron tot wanneer je gegevens lopen; stuur bestanden via het deelmenu naar de app
 - **Hoogteprofiel** per tocht (📈 in de pop-up): hoogte tegen afstand met de toppen erop; de kaart loopt mee
 - **Beklommen toppen** (tab Kennis): bergtoppen uit OpenStreetMap waar je tochten langs kwamen, met hoogte, datum en aantal keer; ook als kaartlaag en achievements
 - **Gebiedspagina** voor elk land, elke regio, provincie en gemeente (via Kennis of de zoekbalk): kaartje met je

@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
 import { db } from '../db'
-import type { JournalStep, MapsItem, Mode, Photo, Trip, Visit } from '../types'
+import type { JournalStep, MapsItem, Mode, Photo, Trip, Visit, Wish } from '../types'
 import { fillThumbs } from '../lib/thumbs'
 import { aggregatePlaces } from '../lib/places'
 import { useAchievementData, useKnowledge, usePeaks, useRoadCoverage } from '../achievements/useAchievementData'
@@ -52,7 +52,7 @@ interface Props {
   /** Verandert als er op een andere selectie (bijv. één reis) moet worden ingezoomd. */
   fitKey?: string
   /** Vanuit het tabblad Kennis: een laag aanzetten en erheen gaan */
-  focus?: { kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways' | 'peaks'; at: number } | { kind: 'relive'; from: number; to: number; label: string; at: number } | null
+  focus?: { kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways' | 'peaks' | 'wishes'; at: number } | { kind: 'relive'; from: number; to: number; label: string; at: number } | null
 }
 
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -62,7 +62,7 @@ const SETTINGS_KEY = 'mijn-reizen:kaart'
 interface Settings { basemap: Basemap; globe: boolean; terrain: boolean; arcs: boolean; color: ColorMode; layers: Layers }
 const DEFAULT_SETTINGS: Settings = {
   basemap: 'auto', globe: false, terrain: false, arcs: true, color: 'mode',
-  layers: { routes: true, places: true, photos: true, stations: true, heat: false, regions: false, tiles: false, fog: false, unmatched: false, maps: false, knowledge: false, streets: false, motorways: false, steps: true, peaks: false },
+  layers: { routes: true, places: true, photos: true, stations: true, heat: false, regions: false, tiles: false, fog: false, unmatched: false, maps: false, knowledge: false, streets: false, motorways: false, steps: true, peaks: false, wishes: true },
 }
 function loadSettings(): Settings {
   try {
@@ -208,7 +208,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   /** Na een stijlwissel moeten alle gegevens opnieuw in de (nieuwe) bronnen. */
   const dataDirty = useRef(true)
   const lastData = useRef<Record<string, unknown>>({})
-  const ach = useAchievementData(allTrips, dataVersion, layers.regions || layers.tiles || layers.fog || layers.knowledge)
+  const ach = useAchievementData(allTrips, dataVersion, layers.regions || layers.tiles || layers.fog || layers.knowledge || layers.wishes)
   // Gebiedskennis (alleen uitrekenen als de laag aan staat)
   const knowHome = useMemo(() => ach.data ? ach.data.extremes.home ?? guessHome(allTrips, ach.data.points) : undefined, [ach.data, allTrips])
   const know = useKnowledge(allTrips, dataVersion, knowHome, layers.knowledge && !!ach.data)
@@ -223,6 +223,21 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   }), [peaksData.data, layers.peaks])
   const peaksRef = useRef(peaksData.data)
   useEffect(() => { peaksRef.current = peaksData.data }, [peaksData.data])
+  // Verlanglijst
+  const [wishes, setWishes] = useState<Wish[]>([])
+  useEffect(() => { db.wishes.toArray().then(setWishes).catch(() => {}) }, [dataVersion, focus])
+  const wishPoints = useMemo<FeatureCollection>(() => {
+    const pts = ach.data?.points
+    return {
+      type: 'FeatureCollection',
+      features: wishes.map((w, i) => {
+        const done = pts ? pts.some((p) => Math.abs(p.lat - w.lat) < 0.009 && Math.abs(p.lng - w.lng) < 0.014) : false
+        return { type: 'Feature' as const, properties: { i, done }, geometry: { type: 'Point' as const, coordinates: [w.lng, w.lat] } }
+      }),
+    }
+  }, [wishes, ach.data])
+  const wishesRef = useRef(wishes)
+  useEffect(() => { wishesRef.current = wishes }, [wishes])
   // Polarsteps-stappen
   const [steps, setSteps] = useState<JournalStep[]>([])
   useEffect(() => { db.steps.orderBy('start').toArray().then(setSteps).catch(() => {}) }, [dataVersion])
@@ -263,7 +278,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     if (!focus || focus.at === lastFocus.current) return
     lastFocus.current = focus.at
     if (focus.kind === 'relive') return
-    const on = focus.kind === 'streets' ? { streets: true, routes: false } : focus.kind === 'motorways' ? { motorways: true, routes: false } : focus.kind === 'peaks' ? { peaks: true } : { knowledge: true, routes: false }
+    const on = focus.kind === 'streets' ? { streets: true, routes: false } : focus.kind === 'motorways' ? { motorways: true, routes: false } : focus.kind === 'peaks' ? { peaks: true } : focus.kind === 'wishes' ? { wishes: true } : { knowledge: true, routes: false }
     const kind = focus.kind
     queueMicrotask(() => {
     setSettings((cur) => {
@@ -273,7 +288,9 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     })
     setNotice(focus.kind === 'streets'
       ? 'Oranje = straten die je al zag, grijs = nog te ontdekken. Je routes staan even uit; zet ze terug via ☰ Kaart → Routes.'
-      : focus.kind === 'peaks'
+      : focus.kind === 'wishes'
+        ? 'Oranje = op je verlanglijst, groen = daar ben je al geweest.'
+        : focus.kind === 'peaks'
         ? 'Bruine stippen = bergtoppen waar je tochten langs kwamen. Tik op een top voor de naam en hoogte.'
         : focus.kind === 'motorways'
         ? 'Rood = snelwegen die je reed, geel = N-wegen die je reed, grijs = nog te rijden. Tik op een weg voor het percentage. Je routes staan even uit.'
@@ -518,7 +535,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
 
   const fitNow = (b: LngLatBoundsLike) => {
     const m = map.current
-    if (m && styleReady) { m.fitBounds(b, { padding: 30, duration: 900, maxZoom: 14 }); fitted.current = true; pendingFit.current = null }
+    // Pas inzoomen als de kaart klaar is met laden, anders onderbreekt het tekenen de beweging
+    if (m && styleReady) { fitted.current = true; pendingFit.current = null; m.once('idle', () => m.fitBounds(b, { padding: { top: 70, bottom: 110, left: 50, right: 60 }, duration: 900, maxZoom: 14 })); m.triggerRepaint() }
     else pendingFit.current = b
   }
   const focusBoundsDone = useRef(0)
@@ -529,6 +547,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     if (focus.kind === 'streets') flat = streetAreas.find((x) => x.code === focus.code)?.ways.flat() ?? []
     else if (focus.kind === 'motorways') flat = [3.3, 50.75, 7.2, 53.55]
     else if (focus.kind === 'peaks') flat = (peaksData.data?.summits ?? []).flatMap((p) => [p.lng, p.lat])
+    else if (focus.kind === 'wishes') flat = wishes.flatMap((w) => [w.lng, w.lat])
     else {
       // Waar je gebieden kent, zonder de verre uitschieters: gemeenten als je die hebt, anders regio's en landen
       const fc = knowShapes.gem.features.length ? knowShapes.gem : { type: 'FeatureCollection', features: [...knowShapes.admin1.features, ...knowShapes.countries.features] } as FeatureCollection
@@ -719,6 +738,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     add('steps')
     add('peaks')
     add('profile-cursor')
+    add('wishes')
     for (const id of ['arcs', 'tiles', 'fog', 'places', 'stations', 'maps-points', 'maps-areas']) add(id)
     add('routes', { promoteId: 'id', tolerance: 0.5 })
     add('photos', { cluster: true, clusterRadius: 48, clusterMaxZoom: 16, clusterProperties: { newest: ['max', ['get', 'i']] } })
@@ -746,6 +766,11 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       paint: { 'line-color': darkBase ? '#4b4b4b' : '#c4c4c4', 'line-width': mwWidth(2, 1.2) } })
     m.addLayer({ id: 'motorways-seen', type: 'line', source: 'motorways', filter: ['get', 'seen'], layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': ['case', ['get', 'a'], '#e03131', '#f59f00'], 'line-width': mwWidth(2.6, 1.8) } })
+    // Verlanglijst: ster (oranje = nog doen, groen = geweest)
+    m.addLayer({ id: 'wishes', type: 'circle', source: 'wishes', paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 6, 12, 11], 'circle-color': ['case', ['get', 'done'], '#2b8a3e', '#f59f00'],
+      'circle-stroke-color': '#fff', 'circle-stroke-width': 3,
+    } })
     // Stip die meeloopt met het hoogteprofiel
     m.addLayer({ id: 'profile-cursor', type: 'circle', source: 'profile-cursor', paint: { 'circle-radius': 7, 'circle-color': '#8a5a2b', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } })
     // Beklommen toppen
@@ -822,6 +847,9 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         'circle-stroke-color': darkBase ? '#191919' : '#ffffff', 'circle-stroke-width': ['case', ['==', ['get', 'kind'], 'label'], 2.5, 1],
       },
     })
+
+    // Losse plekken (toppen, Polarsteps, verlanglijst) altijd bovenop de lijnen
+    for (const l of ['peaks', 'steps', 'wishes', 'profile-cursor']) if (m.getLayer(l)) m.moveLayer(l)
 
     // ----- interactie -----
     const popup = (at: maplibregl.LngLatLike, html: string, width = '280px') => {
@@ -938,6 +966,12 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         <span class="muted small">${date(st.start)} · ${esc(st.trip)}${st.place && st.place !== st.name ? ` · ${esc(st.place)}` : ''}</span>
         ${text ? `<div class="step-text">${esc(text).replace(/\n/g, '<br/>')}</div>` : ''}`, '340px')
     })
+    m.on('click', 'wishes', (e) => {
+      const w = wishesRef.current[e.features?.[0]?.properties?.i as number]
+      if (!w) return
+      const done = e.features?.[0]?.properties?.done
+      popup([w.lng, w.lat], `<strong>${done ? '✓' : '☆'} ${esc(w.name)}</strong><br/><span class="small">${done ? 'Hier ben je al geweest' : 'Op je verlanglijst'} · sinds ${date(w.addedAt)}</span>`, '240px')
+    })
     m.on('click', 'peaks', (e) => {
       const p = peaksRef.current?.summits[e.features?.[0]?.properties?.i as number]
       if (!p) return
@@ -1043,6 +1077,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     set('motorways', motorwayShapes)
     set('steps', stepPoints)
     set('peaks', peakPoints)
+    set('wishes', wishPoints)
     set('fog', fog)
     if (dataDirty.current || lastData.current.photos !== photoPoints || showPhotosRef.current !== layers.photos) {
       lastData.current.photos = photoPoints
@@ -1071,6 +1106,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     vis('motorways-open', layers.motorways); vis('motorways-seen', layers.motorways)
     vis('steps', layers.steps)
     vis('peaks', layers.peaks)
+    vis('wishes', layers.wishes)
 
     // Kleur: per vervoersmiddel, per jaar, of gloed (alle routes in één warme kleur, vaak gereden = feller)
     const lineColor = (glow ? (darkBase ? '#ffb347' : '#e8590c') : color === 'year' ? yearColorExpression(years.min, years.max, darkBase) : ['get', 'color']) as ExpressionSpecification
@@ -1120,7 +1156,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         fitted.current = true
       }
     }
-  }, [fitKey, lines, arcShapes, arcs, flights, knowShapes, streetShapes, motorwayShapes, stepPoints, peakPoints, placePoints, photoPoints, stationPoints, mapsPoints, mapsAreas, regionShapes, tileShapes, fog, layers, color, years, timeEnd, styleReady, darkBase])
+  }, [fitKey, lines, arcShapes, arcs, flights, knowShapes, streetShapes, motorwayShapes, stepPoints, peakPoints, wishPoints, placePoints, photoPoints, stationPoints, mapsPoints, mapsAreas, regionShapes, tileShapes, fog, layers, color, years, timeEnd, styleReady, darkBase])
 
   // Voorbeeld van de rit die je intekent
   useEffect(() => {
@@ -1151,7 +1187,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
           }}
           color={color} onColor={(c) => update({ color: c })}
           layers={layers} onLayers={(l) => update({ layers: l as Layers })}
-          hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched > 0 || layers.unmatched} hasMaps={mapsItems.length > 0} hasStreets={streetAreas.length > 0 || layers.streets} hasSteps={steps.length > 0}
+          hasStations={stationList.length > 0} hasPhotos={shownPhotos.length > 0} hasPlaces={places.length > 0} hasUnmatched={hiddenUnmatched > 0 || layers.unmatched} hasMaps={mapsItems.length > 0} hasStreets={streetAreas.length > 0 || layers.streets} hasSteps={steps.length > 0} hasWishes={wishes.length > 0}
         />
         {!draw && !replay && <button className="draw-toggle" onClick={startDrawing}>✏️ Rit intekenen</button>}
         {notice && <div className="map-notice small" role="status">{notice} <button className="link small" onClick={() => setNotice(null)}>✕</button></div>}
