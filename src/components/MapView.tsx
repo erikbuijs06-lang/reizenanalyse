@@ -30,6 +30,7 @@ import { createRoot } from 'react-dom/client'
 import { flightArcs } from '../map/arcs'
 import { clearReplay, startReplay, type ReplayLeg, type ReplayStats } from '../map/replay'
 import { ReliveOverlay } from './ReliveOverlay'
+import { ElevationProfile } from './ElevationProfile'
 import { deleteManualTrip, lineLengthM, saveManualTrip, segment } from '../lib/manualRoutes'
 import { ROAD_VERSION, hasConsent, longestSegmentM, PROFILES, setConsent } from '../lib/roads'
 
@@ -211,8 +212,11 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   // Gebiedskennis (alleen uitrekenen als de laag aan staat)
   const knowHome = useMemo(() => ach.data ? ach.data.extremes.home ?? guessHome(allTrips, ach.data.points) : undefined, [ach.data, allTrips])
   const know = useKnowledge(allTrips, dataVersion, knowHome, layers.knowledge && !!ach.data)
+  // Hoogteprofiel van één tocht
+  const [profileOf, setProfileOf] = useState<{ trip: Trip; coords: [number, number][] } | null>(null)
+  const profileRef = useRef<(t: Trip) => void>(() => {})
   // Beklommen toppen
-  const peaksData = usePeaks(allTrips, dataVersion, layers.peaks || focus?.kind === 'peaks')
+  const peaksData = usePeaks(allTrips, dataVersion, layers.peaks || focus?.kind === 'peaks' || !!profileOf)
   const peakPoints = useMemo<FeatureCollection>(() => ({
     type: 'FeatureCollection',
     features: (layers.peaks ? peaksData.data?.summits ?? [] : []).map((p, i) => ({ type: 'Feature' as const, properties: { i, ele: p.ele ?? 0 }, geometry: { type: 'Point' as const, coordinates: [p.lng, p.lat] } })),
@@ -599,6 +603,16 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       })
     }
   })
+  useEffect(() => {
+    profileRef.current = (t) => {
+      const f = linesRef.current.features.find((x) => x.properties!.id === t.id)
+      if (f) setProfileOf({ trip: t, coords: f.geometry.coordinates as [number, number][] })
+    }
+  })
+  const setProfileCursor = (p?: [number, number]) => {
+    const src = map.current?.getSource('profile-cursor') as GeoJSONSource | undefined
+    src?.setData({ type: 'FeatureCollection', features: p ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }] : [] })
+  }
   const closeReplay = () => {
     stopReplayRef.current?.()
     if (map.current) clearReplay(map.current)
@@ -704,6 +718,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     add('motorways', { tolerance: 0.4 })
     add('steps')
     add('peaks')
+    add('profile-cursor')
     for (const id of ['arcs', 'tiles', 'fog', 'places', 'stations', 'maps-points', 'maps-areas']) add(id)
     add('routes', { promoteId: 'id', tolerance: 0.5 })
     add('photos', { cluster: true, clusterRadius: 48, clusterMaxZoom: 16, clusterProperties: { newest: ['max', ['get', 'i']] } })
@@ -731,6 +746,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       paint: { 'line-color': darkBase ? '#4b4b4b' : '#c4c4c4', 'line-width': mwWidth(2, 1.2) } })
     m.addLayer({ id: 'motorways-seen', type: 'line', source: 'motorways', filter: ['get', 'seen'], layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': ['case', ['get', 'a'], '#e03131', '#f59f00'], 'line-width': mwWidth(2.6, 1.8) } })
+    // Stip die meeloopt met het hoogteprofiel
+    m.addLayer({ id: 'profile-cursor', type: 'circle', source: 'profile-cursor', paint: { 'circle-radius': 7, 'circle-color': '#8a5a2b', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } })
     // Beklommen toppen
     m.addLayer({ id: 'peaks', type: 'circle', source: 'peaks', paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 3.5, 12, 8], 'circle-color': '#8a5a2b', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2,
@@ -827,7 +844,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         ${km(t.distanceM / 1000)}${t.durationS ? ` · ${duration(t.durationS)}` : ''}${t.ov?.costEur ? ` · € ${t.ov.costEur.toFixed(2).replace('.', ',')}` : ''}
         ${f?.properties?.dashed && t.mode !== 'flight' ? '<br/><span class="muted small">Alleen begin- en eindpunt bekend</span>' : ''}
         ${photoStrip(photosDuring(allPhotosRef.current, t.start, end))}
-        <div class="popup-actions"><button class="link small" data-play>▶ Afspelen</button><button class="link small" data-day>▶ Hele dag</button><button class="link small" data-edit>✏️ Bewerken</button>
+        <div class="popup-actions"><button class="link small" data-play>▶ Afspelen</button><button class="link small" data-profile>📈 Hoogteprofiel</button><button class="link small" data-day>▶ Hele dag</button><button class="link small" data-edit>✏️ Bewerken</button>
         ${t.source === 'manual' ? `<button class="link small" data-del="${esc(t.id)}">🗑️ Verwijderen</button>` : ''}</div>`, '320px')
       p?.getElement().querySelector('[data-del]')?.addEventListener('click', async () => {
         if (!confirm(`"${t.name ?? 'Deze rit'}" verwijderen?`)) return
@@ -836,6 +853,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         await onChangedRef.current?.()
       })
       p?.getElement().querySelector('[data-play]')?.addEventListener('click', () => { p.remove(); playRef.current(t, false) })
+      p?.getElement().querySelector('[data-profile]')?.addEventListener('click', () => { p.remove(); profileRef.current(t) })
       p?.getElement().querySelector('[data-day]')?.addEventListener('click', () => { p.remove(); playRef.current(t, true) })
       // Bewerken: dezelfde editor als in de tabel, in de pop-up
       p?.getElement().querySelector('[data-edit]')?.addEventListener('click', (ev) => {
@@ -1137,6 +1155,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         />
         {!draw && !replay && <button className="draw-toggle" onClick={startDrawing}>✏️ Rit intekenen</button>}
         {notice && <div className="map-notice small" role="status">{notice} <button className="link small" onClick={() => setNotice(null)}>✕</button></div>}
+        {profileOf && <ElevationProfile trip={profileOf.trip} coords={profileOf.coords} summits={peaksData.data?.summits ?? []} onHover={setProfileCursor} onClose={() => { setProfileOf(null); setProfileCursor(undefined) }} />}
         {replay && relive && <ReliveOverlay relive={relive} legIndex={replay.legIndex} photos={photos} steps={steps} />}
         {replay && (
           <div className="replay-panel">

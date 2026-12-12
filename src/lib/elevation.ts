@@ -150,3 +150,20 @@ export async function startElevation(onBatch?: () => void) {
   emit({ running: false })
   onBatch?.()
 }
+
+export interface ProfilePoint { km: number; ele: number; lng: number; lat: number }
+
+/** Hoogteprofiel langs een lijn: elke ±50-200 m een punt (afhankelijk van de lengte), max. ±800 punten. */
+export async function profileForLine(coords: [number, number][], tile = loadTile): Promise<ProfilePoint[]> {
+  let len = 0
+  for (let i = 1; i < coords.length; i++) len += haversineM(coords[i - 1][1], coords[i - 1][0], coords[i][1], coords[i][0])
+  const pts = samplePoints(coords, Math.max(50, len / 800))
+  const out: ProfilePoint[] = []
+  let km = 0
+  for (let i = 0; i < pts.length; i++) {
+    if (i) km += haversineM(pts[i - 1][1], pts[i - 1][0], pts[i][1], pts[i][0]) / 1000
+    const ele = await elevationAt(pts[i][0], pts[i][1], tile)
+    if (ele !== undefined) out.push({ km, ele, lng: pts[i][0], lat: pts[i][1] })
+  }
+  return out
+}

@@ -573,3 +573,8 @@ h2 { font-size: 1.08rem; font-weight: 700; }
   .story-day { page-break-inside: avoid; }
   .journey-cover { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+.elev-panel { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 6; background: var(--surface); border-radius: 14px; padding: 10px 14px; box-shadow: 0 8px 26px rgba(0,0,0,.22); }
+.elev-head { display: flex; gap: 10px; align-items: baseline; }
+.elev-head button { margin-left: auto; }
+.elev-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0; }
+.map-wrap:has(.elev-panel) .timeline { display: none; }
