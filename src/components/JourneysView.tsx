@@ -66,8 +66,27 @@ function ModeBar({ modes }: { modes: Map<string, number> }) {
 }
 
 /** Tab "Reizen": automatisch herkende reizen (meerdere dagen ver van huis), met een pagina per reis. */
-export default function JourneysView({ allTrips, dataVersion, onShowOnMap }: {
+/** Mozaïek van de mooiste foto's van een reis, als omslag. */
+function Cover({ photos, title, sub }: { photos: Photo[]; title: string; sub: string }) {
+  const pick = photos.filter((p) => !p.video && p.hasThumb)
+  // Verspreid over de reis kiezen in plaats van de eerste vijf
+  const chosen = pick.length <= 5 ? pick : [0, 1, 2, 3, 4].map((i) => pick[Math.floor((i * (pick.length - 1)) / 4)])
+  return (
+    <div className={`journey-cover n${chosen.length}`}>
+      {chosen.map((p) => <CoverImg key={p.id} photo={p} />)}
+      <div className="journey-cover-text"><h2>{title}</h2><div>{sub}</div></div>
+    </div>
+  )
+}
+function CoverImg({ photo }: { photo: Photo }) {
+  const [src, setSrc] = useState<string>()
+  useEffect(() => { thumbUrl(photo.id).then(setSrc) }, [photo.id])
+  return <div className="cover-cell" style={src ? { backgroundImage: `url(${src})` } : undefined} />
+}
+
+export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRelive }: {
   allTrips: Trip[]; dataVersion: number; onShowOnMap: (range: { from: number; to: number; label: string }) => void
+  onRelive: (range: { from: number; to: number; label: string }) => void
 }) {
   const { data, loading, error } = useAchievementData(allTrips, dataVersion)
   const [visits, setVisits] = useState<Visit[]>([])
@@ -97,8 +116,8 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap }: {
       <>
         <section className="card journey-detail">
           <button className="link small" onClick={() => setOpen(null)}>← Alle reizen</button>
-          <h2>🧳 {title}</h2>
-          <p className="muted">{date(sel.from)} – {date(sel.to)} · {sel.days.length} dagen · {countriesOf(sel, r).map(([c, n]) => `${flag(c)} ${n}`).join(', ')}</p>
+          <Cover photos={pics} title={title} sub={`${date(sel.from)} – ${date(sel.to)} · ${sel.days.length} dagen · ${countriesOf(sel, r).map(([c, n]) => `${flag(c)} ${n}`).join(', ')}`} />
+          <button className="relive-btn" onClick={() => onRelive({ from: sel.from, to: sel.to, label: title })}>▶ Herbeleef deze reis</button>
           <div className="tiles">
             <div className="card tile"><div className="muted small">Afgelegd</div><div className="tile-value">{km(sel.km)}</div></div>
             <div className="card tile"><div className="muted small">Verst van huis</div><div className="tile-value">{km(sel.farthest.km)}</div></div>

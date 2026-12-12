@@ -488,3 +488,39 @@ body.no-scroll { overflow: hidden; }
 .step-note p { margin: 4px 0 0; white-space: pre-line; line-height: 1.45; }
 .step-note summary { cursor: pointer; color: var(--text); }
 .step-list { display: flex; flex-direction: column; gap: 4px; }
+
+/* ---------- Reis herbeleven ---------- */
+.relive-day { position: absolute; left: 16px; top: 16px; z-index: 5; padding: 12px 18px; border-radius: 14px; color: #fff;
+  background: linear-gradient(135deg, rgba(17,24,39,.82), rgba(76,29,149,.72)); backdrop-filter: blur(6px); box-shadow: 0 8px 24px rgba(0,0,0,.25);
+  animation: relive-in .7s cubic-bezier(.2, 1.2, .4, 1) both; max-width: 60%; }
+.relive-daynr { font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; opacity: .8; }
+.relive-date { font-size: 1.25rem; font-weight: 800; letter-spacing: -.01em; }
+.relive-place { font-size: .95rem; opacity: .92; }
+.relive-photo { position: absolute; right: 16px; bottom: 110px; z-index: 5; width: min(240px, 42%); aspect-ratio: 4/3; border-radius: 14px; overflow: hidden;
+  border: 4px solid #fff; box-shadow: 0 10px 28px rgba(0,0,0,.35); transform: rotate(2deg); animation: relive-pop .6s cubic-bezier(.2, 1.3, .4, 1) both; background: #ddd; }
+.relive-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.relive-noimg { display: grid; place-items: center; height: 100%; font-size: 2rem; }
+.relive-count { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,.55); color: #fff; font-size: .72rem; padding: 1px 6px; border-radius: 999px; }
+.relive-note { position: absolute; left: 16px; bottom: 110px; z-index: 5; width: min(320px, 50%); padding: 10px 14px; border-radius: 12px; background: var(--surface);
+  border-left: 4px solid #e8590c; box-shadow: 0 8px 22px rgba(0,0,0,.2); animation: relive-in .6s ease both; font-size: .86rem; }
+.relive-note p { margin: 4px 0 0; line-height: 1.4; }
+@keyframes relive-in { from { opacity: 0; transform: translateY(-10px) } to { opacity: 1; transform: none } }
+@keyframes relive-pop { from { opacity: 0; transform: scale(.85) rotate(-4deg) } to { opacity: 1; transform: rotate(2deg) } }
+@media (max-width: 640px) { .relive-photo { bottom: 150px; width: 46%; } .relive-note { display: none; } .relive-day { max-width: 80%; } }
+.journey-cover { position: relative; display: grid; gap: 3px; height: 260px; border-radius: 14px; overflow: hidden; margin: 10px 0 12px;
+  background: linear-gradient(135deg, #1f4fd8, #7c3aed 60%, #d0457a); grid-template-columns: repeat(6, 1fr); grid-template-rows: 1fr 1fr; }
+.journey-cover .cover-cell { background-size: cover; background-position: center; background-color: rgba(255,255,255,.08); }
+.journey-cover.n1 .cover-cell { grid-column: 1 / -1; grid-row: 1 / -1; }
+.journey-cover.n2 .cover-cell { grid-column: span 3; grid-row: 1 / -1; }
+.journey-cover.n3 .cover-cell:first-child { grid-column: span 4; grid-row: 1 / -1; } .journey-cover.n3 .cover-cell { grid-column: span 2; }
+.journey-cover.n4 .cover-cell { grid-column: span 3; }
+.journey-cover.n5 .cover-cell:first-child { grid-column: span 4; grid-row: 1 / -1; } .journey-cover.n5 .cover-cell { grid-column: span 1; }
+.journey-cover-text { position: absolute; inset: auto 0 0 0; padding: 40px 18px 14px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
+.journey-cover-text h2 { font-size: 1.7rem; margin: 0; letter-spacing: -.02em; }
+.relive-btn { display: block; width: 100%; padding: 12px; margin-bottom: 12px; border: 0; border-radius: 12px; font-weight: 700; font-size: 1.05rem; color: #fff;
+  background: linear-gradient(135deg, #e8590c, #d0457a); box-shadow: 0 6px 18px rgba(208,69,122,.3); cursor: pointer; }
+.relive-btn:hover { filter: brightness(1.05); }
+.map-wrap.reliving .map-panel, .map-wrap.reliving .timeline, .map-wrap.reliving .map-notice, .map-wrap.reliving .draw-toggle,
+.map-wrap.reliving .maplibregl-ctrl-top-right { display: none !important; }
+.map-wrap.reliving .replay-panel { top: auto; bottom: calc(18px + env(safe-area-inset-bottom)); }
+.map-wrap.reliving .relive-photo, .map-wrap.reliving .relive-note { bottom: 130px; }

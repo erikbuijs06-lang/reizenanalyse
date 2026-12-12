@@ -29,6 +29,7 @@ import { TripEditor } from './TripEditor'
 import { createRoot } from 'react-dom/client'
 import { flightArcs } from '../map/arcs'
 import { clearReplay, startReplay, type ReplayLeg, type ReplayStats } from '../map/replay'
+import { ReliveOverlay } from './ReliveOverlay'
 import { deleteManualTrip, lineLengthM, saveManualTrip, segment } from '../lib/manualRoutes'
 import { ROAD_VERSION, hasConsent, longestSegmentM, PROFILES, setConsent } from '../lib/roads'
 
@@ -50,7 +51,7 @@ interface Props {
   /** Verandert als er op een andere selectie (bijv. één reis) moet worden ingezoomd. */
   fitKey?: string
   /** Vanuit het tabblad Kennis: een laag aanzetten en erheen gaan */
-  focus?: { kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways'; at: number } | null
+  focus?: { kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways'; at: number } | { kind: 'relive'; from: number; to: number; label: string; at: number } | null
 }
 
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -585,7 +586,43 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     stopReplayRef.current?.()
     if (map.current) clearReplay(map.current)
     setReplay(null)
+    setRelive(null)
   }
+
+  // ---------- reis herbeleven ----------
+  const [relive, setRelive] = useState<{ from: number; label: string; legs: ReplayLeg[] } | null>(null)
+  const reliveStarted = useRef(0)
+  // Herbeleven gaat op volledig scherm: kaart opnieuw op maat
+  useEffect(() => { const t = setTimeout(() => map.current?.resize(), 60); return () => clearTimeout(t) }, [relive])
+  useEffect(() => {
+    if (focus?.kind !== 'relive' || reliveStarted.current === focus.at || !styleReady || !map.current) return
+    const feats = lines.features.filter((f) => (f.properties!.t as number) >= focus.from && (f.properties!.t as number) <= focus.to)
+      .sort((a, b) => (a.properties!.t as number) - (b.properties!.t as number))
+    let legs: ReplayLeg[] = feats.map((f) => {
+      const trip = tripByIdRef.current.get(f.properties!.id as string)
+      return { coords: f.geometry.coordinates as [number, number][], color: f.properties!.color as string, label: trip ? `${MODES[trip.mode].emoji} ${trip.name || trip.subtype}` : '', start: f.properties!.t as number }
+    })
+    // Alleen Polarsteps-stappen (geen ritten): de camera vliegt van stap naar stap, zonder lijn ertussen
+    if (!legs.length) {
+      const st = steps.filter((x) => x.start >= focus.from && x.start <= focus.to)
+      legs = st.slice(1).map((x, i) => ({ coords: [[st[i].lng, st[i].lat], [x.lng, x.lat]] as [number, number][], color: 'rgba(0,0,0,0)', label: `📍 ${x.name || x.place || ''}`, start: x.start }))
+    }
+    if (!legs.length) return
+    reliveStarted.current = focus.at
+    const m = map.current
+    stopReplayRef.current?.()
+    clearReplay(m)
+    const dayKey = (t: number) => new Date(t).toDateString()
+    const startLegs = legs
+    requestAnimationFrame(() => {
+      setRelive({ from: focus.from, label: focus.label, legs: startLegs })
+      setReplay({ label: startLegs[0].label, legIndex: 0, legs: startLegs.length, doneM: 0, totalM: 0, at: startLegs[0].start, progress: 0, done: false })
+    })
+    stopReplayRef.current = startReplay(m, legs, (st) => setReplay({ ...st, done: false }), () => {
+      stopReplayRef.current = null
+      setReplay((r) => (r ? { ...r, progress: 1, doneM: r.totalM, done: true } : r))
+    }, { maxS: Math.min(150, 20 + legs.length * 5), perLegZoom: true, pauseBefore: (i) => (dayKey(legs[i].start) !== dayKey(legs[i - 1].start) ? 2600 : 0) })
+  }, [focus, lines, styleReady, steps])
 
   useEffect(() => {
     tripByIdRef.current = tripById; placeByKeyRef.current = placeByKey
@@ -1054,7 +1091,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
 
   return (
     <section className="card map-card">
-      <div className={`map-wrap ${draw ? 'drawing' : ''}`} ref={wrap}>
+      <div className={`map-wrap ${draw ? 'drawing' : ''} ${relive ? 'reliving pseudo-fs' : ''}`} ref={wrap}>
         <div ref={container} className="map" />
         <MapControls
           basemap={settings.basemap} onBasemap={(b) => update({ basemap: b })}
@@ -1071,6 +1108,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         />
         {!draw && !replay && <button className="draw-toggle" onClick={startDrawing}>✏️ Rit intekenen</button>}
         {notice && <div className="map-notice small" role="status">{notice} <button className="link small" onClick={() => setNotice(null)}>✕</button></div>}
+        {replay && relive && <ReliveOverlay relive={relive} legIndex={replay.legIndex} photos={photos} steps={steps} />}
         {replay && (
           <div className="replay-panel">
             <div className="replay-title">{replay.label}{replay.legs > 1 && <span className="muted"> · rit {replay.legIndex + 1} van {replay.legs}</span>}</div>

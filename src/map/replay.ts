@@ -53,14 +53,23 @@ const angleDiff = (a: number, b: number) => ((b - a + 540) % 360) - 180
  * Speelt ritten af zoals een filmpje: een stip trekt een gloeiend spoor over de kaart en de camera vliegt mee,
  * schuin van achteren. Geeft een functie terug om te stoppen.
  */
-export function startReplay(m: MLMap, legs: ReplayLeg[], onStats: (s: ReplayStats) => void, onEnd: () => void): () => void {
+export interface ReplayOptions {
+  /** Maximale speelduur in seconden (standaard 45) */
+  maxS?: number
+  /** Per rit een eigen zoomniveau (voor reizen met korte en lange ritten) */
+  perLegZoom?: boolean
+  /** Pauze (ms) vóór rit i, bijv. bij een nieuwe dag; de camera vliegt dan naar het volgende begin */
+  pauseBefore?: (i: number) => number
+}
+
+export function startReplay(m: MLMap, legs: ReplayLeg[], onStats: (s: ReplayStats) => void, onEnd: () => void, opts: ReplayOptions = {}): () => void {
   legs = legs.filter((l) => l.coords.length > 1)
   if (!legs.length) { onEnd(); return () => {} }
   const cums = legs.map((l) => cumulative(l.coords))
   const lens = cums.map((c) => c[c.length - 1])
   const totalM = lens.reduce((a, b) => a + b, 0)
   // Elke rit krijgt speeltijd naar lengte, maar minstens 4 s; samen tussen 10 en 45 seconden.
-  const totalS = Math.min(45, Math.max(10, 8 + legs.length * 4))
+  const totalS = Math.min(opts.maxS ?? 45, Math.max(10, 8 + legs.length * 4))
   const weights = lens.map((l) => 0.25 / legs.length + (0.75 * l) / Math.max(1, totalM))
   const legMs = weights.map((w) => w * totalS * 1000)
 
@@ -83,6 +92,14 @@ export function startReplay(m: MLMap, legs: ReplayLeg[], onStats: (s: ReplayStat
   const bounds = all.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(all[0], all[0]))
   const overview = m.cameraForBounds(bounds, { padding: 60 })
   const followZoom = Math.min(15.5, (overview?.zoom ?? 10) + 1.6)
+  // Per rit: inzoomen zo dat de rit ongeveer in beeld past
+  const legZoom = legs.map((l) => {
+    if (!opts.perLegZoom) return followZoom
+    const b = l.coords.reduce((acc, c) => acc.extend(c), new maplibregl.LngLatBounds(l.coords[0], l.coords[0]))
+    return Math.min(14.5, (m.cameraForBounds(b, { padding: 80 })?.zoom ?? followZoom) + 1.3)
+  })
+  let zoom = legZoom[0]
+  let pauseUntil = 0
   const startPitch = m.getPitch(), startBearing = m.getBearing()
 
   let stopped = false
@@ -115,12 +132,14 @@ export function startReplay(m: MLMap, legs: ReplayLeg[], onStats: (s: ReplayStat
   }
 
   // Openingsshot: naar het begin vliegen
-  m.flyTo({ center: legs[0].coords[0], zoom: followZoom, pitch: 55, bearing, duration: 1600, essential: true })
+  m.flyTo({ center: legs[0].coords[0], zoom: legZoom[0], pitch: 55, bearing, duration: 1600, essential: true })
   const begin = () => {
     if (stopped) return
     legStart = performance.now()
     const frame = (now: number) => {
       if (stopped) return
+      // Pauze tussen twee dagen: de camera vliegt intussen (easeTo) naar het volgende begin
+      if (now < pauseUntil) { legStart = now; raf = requestAnimationFrame(frame); return }
       const l = legs[leg], cum = cums[leg]
       const f = Math.min(1, (now - legStart) / legMs[leg])
       // Rustig optrekken en afremmen per rit
@@ -133,12 +152,23 @@ export function startReplay(m: MLMap, legs: ReplayLeg[], onStats: (s: ReplayStat
       // Camera kijkt een stukje vooruit en draait langzaam mee
       const ahead = pointAt(l.coords, cum, Math.min(lens[leg], d + Math.max(150, lens[leg] * 0.05))).at
       if (ahead[0] !== at[0] || ahead[1] !== at[1]) bearing += angleDiff(bearing, bearingOf(at, ahead)) * 0.04
-      m.jumpTo({ center: at, bearing, pitch: 55, zoom: followZoom })
+      zoom += (legZoom[leg] - zoom) * 0.05
+      m.jumpTo({ center: at, bearing, pitch: 55, zoom })
       onStats({ label: l.label, legIndex: leg, legs: legs.length, doneM: doneBefore(leg) + d, totalM, at: l.start, progress: (doneBefore(leg) + d) / Math.max(1, totalM) })
       if (f >= 1) {
         if (leg === legs.length - 1) return finish(true)
         leg++
         legStart = now
+        const pause = opts.pauseBefore?.(leg) ?? 0
+        const next = legs[leg].coords[0]
+        const gapKm = cumulative([at, next])[1] / 1000
+        if (pause > 0 || gapKm > 2) {
+          const ms = Math.max(pause, 900)
+          pauseUntil = now + ms
+          zoom = legZoom[leg]
+          m.easeTo({ center: next, zoom, bearing, pitch: 55, duration: ms * 0.8 })
+          onStats({ label: legs[leg].label, legIndex: leg, legs: legs.length, doneM: doneBefore(leg), totalM, at: legs[leg].start, progress: doneBefore(leg) / Math.max(1, totalM) })
+        }
       }
       raf = requestAnimationFrame(frame)
     }

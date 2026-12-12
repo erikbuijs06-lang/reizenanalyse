@@ -32,7 +32,7 @@ export default function App() {
   const dark = useDarkMode()
   const [view, setView] = useState<'stats' | 'map' | 'journeys' | 'knowledge' | 'ov' | 'maps' | 'achievements' | 'region'>('stats')
   const [regionPage, setRegionPage] = useState<{ id: string; score?: number; back: typeof view } | null>(null)
-  const [mapFocus, setMapFocus] = useState<{ kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways'; at: number } | null>(null)
+  const [mapFocus, setMapFocus] = useState<{ kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways'; at: number } | { kind: 'relive'; from: number; to: number; label: string; at: number } | null>(null)
   // Een reis op de kaart tonen: alleen ritten in die periode
   const [wrappedYear, setWrappedYear] = useState<number | null>(null)
   const [mapRange, setMapRange] = useState<{ from: number; to: number; label: string; day?: boolean } | null>(null)
@@ -192,7 +192,8 @@ export default function App() {
             </Suspense>
           ) : view === 'journeys' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
-              <JourneysView allTrips={all} dataVersion={dataVersion} onShowOnMap={(r) => { setMapRange(r); setView('map') }} />
+              <JourneysView allTrips={all} dataVersion={dataVersion} onShowOnMap={(r) => { setMapRange(r); setView('map') }}
+                onRelive={(r) => { setMapRange(r); setMapFocus({ kind: 'relive', ...r, at: Date.now() }); setView('map') }} />
             </Suspense>
           ) : view === 'region' && regionPage ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
