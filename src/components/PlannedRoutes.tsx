@@ -58,7 +58,7 @@ export function PlannedRoutes({ routes: rawRoutes, labels, trips, onChanged }: P
   return (
     <section className="card">
       <div className="card-head">
-        <h2>🧭 Je opgevraagde routes <span className="muted small">vink aan wat je echt hebt gereden</span></h2>
+        <h2>Je opgevraagde routes <span className="muted small">vink aan wat je echt hebt gereden</span></h2>
       </div>
       <p className="small muted" style={{ marginTop: 0 }}>
         Een aangevinkte route wordt een rit over de echte weg (of het spoor) en telt mee in je statistieken, kaart en achievements.

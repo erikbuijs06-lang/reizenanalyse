@@ -7,6 +7,7 @@ import { journeyTitle, placeName } from '../lib/placeName'
 import { detectJourneys, guessHome, withPolarsteps, type Journey } from '../journeys'
 import { MODES, MODE_ORDER } from '../modes'
 import { date, fmt0, km } from '../lib/format'
+import { RouteSketch } from './RouteSketch'
 import { thumbUrl } from '../lib/thumbs'
 
 const flag = (code: string) =>
@@ -59,13 +60,14 @@ function ModeBar({ modes }: { modes: Map<string, number> }) {
 
 /** Tab "Reizen": automatisch herkende reizen (meerdere dagen ver van huis), met een pagina per reis. */
 /** Mozaïek van de mooiste foto's van een reis, als omslag. */
-export function Cover({ photos, title, sub }: { photos: Photo[]; title: string; sub: string }) {
+export function Cover({ photos, title, sub, journey }: { photos: Photo[]; title: string; sub: string; journey?: Journey }) {
   const pick = photos.filter((p) => !p.video && p.hasThumb)
   // Verspreid over de reis kiezen in plaats van de eerste vijf
   const chosen = pick.length <= 5 ? pick : [0, 1, 2, 3, 4].map((i) => pick[Math.floor((i * (pick.length - 1)) / 4)])
   return (
-    <div className={`journey-cover n${chosen.length}`}>
+    <div className={`journey-cover n${chosen.length} ${chosen.length ? '' : 'sketch'}`}>
       {chosen.map((p) => <CoverImg key={p.id} photo={p} />)}
+      {!chosen.length && journey && <RouteSketch points={journey.points} days={journey.days.map((d) => d.far)} far={journey.farthest} />}
       <div className="journey-cover-text"><h2>{title}</h2><div>{sub}</div></div>
     </div>
   )
@@ -94,9 +96,9 @@ function DayMap({ lines, context, points }: { lines: [number, number][][]; conte
 }
 
 /** Omslagfoto van een reiskaartje: een foto uit het midden van de reis. */
-function CardCover({ photos, from, to }: { photos: Photo[]; from: number; to: number }) {
-  const inTrip = photos.filter((p) => p.takenAt >= from && p.takenAt <= to && p.hasThumb && !p.video)
-  if (!inTrip.length) return <div className="card-cover empty" />
+function CardCover({ photos, journey }: { photos: Photo[]; journey: Journey }) {
+  const inTrip = photos.filter((p) => p.takenAt >= journey.from && p.takenAt <= journey.to && p.hasThumb && !p.video)
+  if (!inTrip.length) return <div className="card-cover empty"><RouteSketch points={journey.points} days={journey.days.map((d) => d.far)} far={journey.farthest} /></div>
   return <div className="card-cover"><CoverImg photo={inTrip[Math.floor(inTrip.length / 2)]} /></div>
 }
 
@@ -158,7 +160,7 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
       <>
         <section className="card journey-detail">
           <button className="link small" onClick={() => setOpen(null)}>← Alle reizen</button>
-          <Cover photos={pics} title={title} sub={`${date(sel.from)} – ${date(sel.to)} · ${sel.days.length} dagen · ${countriesOf(sel, r).map(([c, n]) => `${flag(c)} ${n}`).join(', ')}`} />
+          <Cover photos={pics} journey={sel} title={title} sub={`${date(sel.from)} – ${date(sel.to)} · ${sel.days.length} dagen · ${countriesOf(sel, r).map(([c, n]) => `${flag(c)} ${n}`).join(', ')}`} />
           <button className="relive-btn" onClick={() => onRelive({ from: sel.from, to: sel.to, label: title })}>▶ Herbeleef deze reis</button>
           <div className="tiles">
             <div className="card tile"><div className="muted small">Afgelegd</div><div className="tile-value">{km(sel.km)}</div></div>
@@ -238,7 +240,7 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
               const countries = countriesOf(j, r)
               return (
                 <button key={j.id} className="journey-card" onClick={() => { setOpen(j.id); window.scrollTo({ top: 0 }) }}>
-                  <CardCover photos={photos} from={j.from} to={j.to} />
+                  <CardCover photos={photos} journey={j} />
                   <div className="journey-flags">{countries.map(([c]) => flag(c)).join(' ')}</div>
                   <strong>{journeyTitle(j, r)}</strong>
                   <span className="muted small">{date(j.from)} · {j.days.length} dagen</span>

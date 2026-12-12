@@ -29,15 +29,15 @@ export function PeaksCard({ allTrips, dataVersion, onShow }: { allTrips: Trip[];
     setBusy(null)
     setRefresh((n) => n + 1)
   }
-  if (error) return <section className="card"><h2>⛰️ Beklommen toppen</h2><p className="status error">{error}</p></section>
-  if (loading || !data) return <section className="card"><h2>⛰️ Beklommen toppen</h2><p className="muted small"><span className="spinner" aria-hidden />Toppen zoeken in je tochten…</p></section>
+  if (error) return <section className="card"><h2>Beklommen toppen</h2><p className="status error">{error}</p></section>
+  if (loading || !data) return <section className="card"><h2>Beklommen toppen</h2><p className="muted small"><span className="spinner" aria-hidden />Toppen zoeken in je tochten…</p></section>
   if (!data.tiles) return null
   const s = data.summits
   const highest = s[0]
   const shown = all ? s : s.slice(0, 12)
   return (
     <section className="card peaks-card">
-      <div className="card-head"><h2>⛰️ Beklommen toppen</h2>{s.length > 0 && <button className="link small" onClick={onShow}>🗺️ Op de kaart</button>}</div>
+      <div className="card-head"><h2>Beklommen toppen</h2>{s.length > 0 && <button className="link small" onClick={onShow}>🗺️ Op de kaart</button>}</div>
       {s.length > 0 && (
         <div className="tiles">
           <div className="card tile"><div className="muted small">Toppen</div><div className="tile-value">{fmt0(s.length)}</div><div className="muted small">{fmt0(s.reduce((a, x) => a + x.count, 0))} keer bovenop</div></div>

@@ -109,7 +109,7 @@ export default function RegionPage({ id, allTrips, dataVersion, score, onBack, o
       </section>
       {d.steps.length > 0 && (
         <section className="card">
-          <h2>📖 Uit je Polarsteps-dagboek <span className="muted small">{d.steps.length} {d.steps.length === 1 ? 'stap' : 'stappen'}</span></h2>
+          <h2>Uit je Polarsteps-dagboek <span className="muted small">{d.steps.length} {d.steps.length === 1 ? 'stap' : 'stappen'}</span></h2>
           <div className="step-list">{d.steps.slice(0, 40).map((st) => <StepNote key={st.id} st={st} photos={stepPhotos} />)}</div>
         </section>
       )}

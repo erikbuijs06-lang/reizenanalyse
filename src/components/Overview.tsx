@@ -11,6 +11,7 @@ import { largeUrl, thumbUrl } from '../lib/thumbs'
 import { Medal } from './Medal'
 import { OnThisDay } from './OnThisDay'
 import { Icon, type IconName } from './Icon'
+import { RouteSketch } from './RouteSketch'
 import { date, fmt0, km } from '../lib/format'
 
 type Go = 'map' | 'journeys' | 'knowledge' | 'achievements' | 'stats'
@@ -47,10 +48,10 @@ function HeroPhotos({ photos }: { photos: Photo[] }) {
   return <>{urls.map((u, n) => <div key={u} className={`hero-photo ${n === i ? 'on' : ''}`} style={{ backgroundImage: `url(${u})` }} />)}</>
 }
 
-function CardPhoto({ photo }: { photo?: Photo }) {
+function CardPhoto({ photo }: { photo: Photo }) {
   const [src, setSrc] = useState<string>()
-  useEffect(() => { if (photo) thumbUrl(photo.id).then(setSrc) }, [photo])
-  return <div className={`trip-card-photo ${src ? '' : 'empty'}`} style={src ? { backgroundImage: `url(${src})` } : undefined} />
+  useEffect(() => { thumbUrl(photo.id).then(setSrc) }, [photo])
+  return <div className="trip-card-photo" style={src ? { backgroundImage: `url(${src})` } : undefined} />
 }
 
 /** Startpagina: je laatste reis groot, je reizen om doorheen te bladeren, dit jaar, op deze dag en je medailles. */
@@ -93,16 +94,22 @@ export default function Overview({ allTrips, dataVersion, onOpenJourney, onReliv
   return (
     <div className="overview">
       {latest ? (
-        <section className={`cover-hero ${heroPhotos.length ? '' : 'no-photo'}`}>
-          <HeroPhotos photos={heroPhotos} />
-          <div className="hero-shade" />
-          <div className="hero-body">
-            <div className="hero-kicker">Je laatste reis</div>
-            <h2 className="hero-title">{titleOf(latest)}</h2>
-            <div className="hero-meta">{range(latest.from, latest.to)} · {latest.days.length} dagen{latest.km >= 1 ? ` · ${km(latest.km)}` : ''}</div>
-            <div className="hero-actions">
-              <button className="btn-light" onClick={() => onRelive({ from: latest.from, to: latest.to, label: titleOf(latest) })}><Icon name="play" size={18} /> Herbeleef</button>
-              <button className="btn-glass" onClick={() => onOpenJourney(latest.id)}><Icon name="book" size={18} /> Lees het verhaal</button>
+        <section className="latest">
+          <div className="latest-media">
+            {heroPhotos.length ? <HeroPhotos photos={heroPhotos} /> : <RouteSketch points={latest.points} days={latest.days.map((d) => d.far)} far={latest.farthest} />}
+          </div>
+          <div className="latest-body">
+            <p className="latest-label">Laatste reis</p>
+            <h2 className="latest-title">{titleOf(latest)}</h2>
+            <p className="latest-meta">{range(latest.from, latest.to)}</p>
+            <dl className="latest-facts">
+              <div><dt>dagen</dt><dd>{latest.days.length}</dd></div>
+              {latest.km >= 1 && <div><dt>kilometer</dt><dd>{fmt0(latest.km)}</dd></div>}
+              {latest.photos > 0 && <div><dt>foto's</dt><dd>{fmt0(latest.photos)}</dd></div>}
+            </dl>
+            <div className="latest-actions">
+              <button className="btn-primary" onClick={() => onRelive({ from: latest.from, to: latest.to, label: titleOf(latest) })}><Icon name="play" size={16} /> Herbeleef</button>
+              <button className="btn-text" onClick={() => onOpenJourney(latest.id)}>Lees het verhaal</button>
             </div>
           </div>
         </section>
@@ -110,13 +117,13 @@ export default function Overview({ allTrips, dataVersion, onOpenJourney, onReliv
 
       {journeys.length > 1 && (
         <section className="ov-section">
-          <div className="ov-head"><h2>Je reizen</h2><button className="link-arrow" onClick={() => onGo('journeys')}>Alle {journeys.length} <Icon name="arrow" size={16} /></button></div>
+          <div className="ov-head"><h2>Eerdere reizen</h2><button className="btn-text" onClick={() => onGo('journeys')}>Alle {journeys.length} reizen</button></div>
           <div className="trip-rail">
             {journeys.slice(1, 13).map((j) => {
               const pics = spread(photosOf(j), 1)
               return (
                 <button key={j.id} className="trip-card" onClick={() => onOpenJourney(j.id)}>
-                  <CardPhoto photo={pics[0]} />
+                  {pics[0] ? <CardPhoto photo={pics[0]} /> : <div className="trip-card-photo"><RouteSketch points={j.points} days={j.days.map((d) => d.far)} far={j.farthest} /></div>}
                   <div className="trip-card-text">
                     <strong>{titleOf(j)}</strong>
                     <span>{range(j.from, j.to)}</span>
@@ -130,7 +137,7 @@ export default function Overview({ allTrips, dataVersion, onOpenJourney, onReliv
       )}
 
       <section className="ov-section">
-        <div className="ov-head"><h2>{year} in cijfers</h2><button className="link-arrow" onClick={() => onWrapped(year)}><Icon name="gift" size={16} /> Jouw jaar in beeld</button></div>
+        <div className="ov-head"><h2>{year} in cijfers</h2><button className="btn-text" onClick={() => onWrapped(year)}>Jaaroverzicht afspelen</button></div>
         <div className="ov-stats">
           <div><span className="ov-num">{fmt0(review.km)}</span><span className="ov-unit">kilometer</span></div>
           <div><span className="ov-num">{fmt0(review.activeDays)}</span><span className="ov-unit">dagen onderweg</span></div>
@@ -143,7 +150,7 @@ export default function Overview({ allTrips, dataVersion, onOpenJourney, onReliv
 
       {recent.length > 0 && (
         <section className="ov-section">
-          <div className="ov-head"><h2>Laatst behaald</h2><button className="link-arrow" onClick={() => onGo('achievements')}>Alle prestaties <Icon name="arrow" size={16} /></button></div>
+          <div className="ov-head"><h2>Laatst behaald</h2><button className="btn-text" onClick={() => onGo('achievements')}>Alle prestaties</button></div>
           <div className="ov-medals">
             {recent.map((a) => (
               <div key={a.id} className="ov-medal"><Medal icon={a.icon} tier={tierOf.get(a.id) ?? 'silver'} size={56} /><strong>{a.title}</strong><span>{date(a.achievedAt!)}</span></div>
@@ -153,15 +160,15 @@ export default function Overview({ allTrips, dataVersion, onOpenJourney, onReliv
       )}
 
       <section className="ov-section">
-        <div className="ov-head"><h2>Ontdekken</h2></div>
-        <div className="ov-explore">
+        <div className="ov-head"><h2>Verder kijken</h2></div>
+        <ul className="ov-explore">
           {explore.map((e) => (
-            <button key={e.title} onClick={() => onGo(e.to)}>
-              <span className="ov-explore-icon"><Icon name={e.icon} size={22} /></span>
-              <strong>{e.title}</strong><span>{e.sub}</span>
-            </button>
+            <li key={e.title}><button onClick={() => onGo(e.to)}>
+              <Icon name={e.icon} size={20} />
+              <span><strong>{e.title}</strong><span>{e.sub}</span></span>
+            </button></li>
           ))}
-        </div>
+        </ul>
       </section>
     </div>
   )

@@ -127,7 +127,7 @@ export default function MapsHistoryView({ year, allTrips, dark, dataVersion, onC
 
       {labels.length > 0 && (
         <section className="card">
-          <div className="card-head"><h2>🏷️ Gelabelde plaatsen</h2></div>
+          <div className="card-head"><h2>Gelabelde plaatsen</h2></div>
           <p className="small muted">Deze gebruikt de app voor "thuis" (bijv. bij Verst van huis) en ze staan op de kaart.</p>
           <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>{labels.map((l) => <li key={l.id}><strong>{l.text}</strong>{l.address ? ` · ${l.address}` : ''}</li>)}</ul>
         </section>

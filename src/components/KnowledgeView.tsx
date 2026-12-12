@@ -123,7 +123,7 @@ function StreetsCard({ k, gemeenten, onChanged, onShow }: {
   }
   return (
     <section className="card">
-      <div className="card-head"><h2>🛣️ Straten ontdekken</h2><span className="muted small">Hoeveel van de straten in een gemeente heb je al gezien?</span></div>
+      <div className="card-head"><h2>Straten ontdekken</h2><span className="muted small">Hoeveel van de straten in een gemeente heb je al gezien?</span></div>
       {k.streets.length > 0 && (
         <ul className="streets-list">
           {k.streets.map((s) => {
@@ -171,15 +171,15 @@ function MotorwaysCard({ allTrips, dataVersion, onShow }: { allTrips: Trip[]; da
   const [sort, setSort] = useState<'pct' | 'nr'>('pct')
   const [q, setQ] = useState('')
   const [all, setAll] = useState(false)
-  if (error) return <section className="card"><h2>🛣️ Snelwegen en N-wegen</h2><p className="status error">{error}</p></section>
-  if (loading || !data) return <section className="card"><h2>🛣️ Snelwegen en N-wegen</h2><p className="muted small"><span className="spinner" aria-hidden />Uitrekenen welke wegen je reed…</p></section>
+  if (error) return <section className="card"><h2>Snelwegen en N-wegen</h2><p className="status error">{error}</p></section>
+  if (loading || !data) return <section className="card"><h2>Snelwegen en N-wegen</h2><p className="muted small"><span className="spinner" aria-hidden />Uitrekenen welke wegen je reed…</p></section>
   const pct = (r: { seenM: number; totalM: number }) => (r.totalM ? (r.seenM / r.totalM) * 100 : 0)
   const list = data.roads.filter((r) => r.kind === kind && (!q || r.n.toLowerCase().includes(q.toLowerCase().replace(/\s/g, ''))))
     .sort((a, b) => sort === 'nr' ? parseInt(a.n.slice(1)) - parseInt(b.n.slice(1)) : pct(b) - pct(a) || parseInt(a.n.slice(1)) - parseInt(b.n.slice(1)))
   const driven = list.filter((r) => r.seenM > 0).length
   return (
     <section className="card">
-      <div className="card-head"><h2>🛣️ Snelwegen en N-wegen</h2><button className="link small" onClick={onShow}>🗺️ Toon op kaart</button></div>
+      <div className="card-head"><h2>Snelwegen en N-wegen</h2><button className="link small" onClick={onShow}>🗺️ Toon op kaart</button></div>
       <div className="road-totals">
         {(['A', 'N'] as const).map((k) => {
           const t = data.totals[k]
@@ -234,7 +234,7 @@ function CompareCard({ k }: { k: KnowledgeData }) {
   const wins = rows.filter((r) => r.me > r.them).length
   return (
     <section className="card">
-      <div className="card-head"><h2>🤝 Vergelijk met een vriend</h2><span className="muted small">Wie kent Duitsland beter?</span></div>
+      <div className="card-head"><h2>Vergelijk met een vriend</h2><span className="muted small">Wie kent Duitsland beter?</span></div>
       <div className="compare-grid">
         <div>
           <label className="small">Je naam (staat in je code)
@@ -295,7 +295,7 @@ export default function KnowledgeView({ allTrips, dataVersion, dark, onShowStree
       <ProfileCard p={data.profile} dark={dark} />
       <section className="card">
         <div className="card-head">
-          <h2>🎓 Hoe goed ken je…</h2>
+          <h2>Hoe goed ken je…</h2>
           <div className="segmented" role="group" aria-label="Soort gebied">
             {kinds.map((x) => <button key={x} aria-pressed={kind === x} onClick={() => { setKind(x); setAll(false) }}>{KIND_LABEL[x]}</button>)}
           </div>

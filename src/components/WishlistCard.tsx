@@ -39,7 +39,7 @@ export function WishlistCard({ allTrips, dataVersion, onShow }: { allTrips: Trip
   const open = wishes.filter((w) => !status(w)), done = wishes.filter((w) => status(w))
   return (
     <section className="card wish-card">
-      <div className="card-head"><h2>⭐ Verlanglijst</h2>{wishes.length > 0 && <button className="link small" onClick={onShow}>🗺️ Op de kaart</button>}</div>
+      <div className="card-head"><h2>Verlanglijst</h2>{wishes.length > 0 && <button className="link small" onClick={onShow}>🗺️ Op de kaart</button>}</div>
       <form className="wish-add" onSubmit={(e) => { e.preventDefault(); if (text.trim()) add(text.trim()) }}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Plek of top toevoegen, bijv. Lofoten of Matterhorn" aria-label="Plek toevoegen" />
         <button disabled={!consent || busy || !text.trim()}>{busy ? 'Zoeken…' : 'Toevoegen'}</button>

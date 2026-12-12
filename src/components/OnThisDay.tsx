@@ -32,7 +32,7 @@ export function OnThisDay({ trips, dataVersion }: { trips: Trip[]; dataVersion: 
 
   return (
     <section className="card" ref={ref}>
-      <div className="card-head"><h2>📅 Op deze dag <span className="muted small">{today.toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })}</span></h2></div>
+      <div className="card-head"><h2>Op deze dag <span className="muted small">{today.toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })}</span></h2></div>
       <div className="otd">
         {years.map(([y, v]) => {
           const ago = today.getFullYear() - y
