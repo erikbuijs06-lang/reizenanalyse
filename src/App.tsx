@@ -9,7 +9,6 @@ import { fmt0, fmt1, fmt2, km } from './lib/format'
 import { date } from './lib/format'
 import { ImportPanel } from './components/ImportPanel'
 import { BackupReminder } from './components/BackupReminder'
-import { OnThisDay } from './components/OnThisDay'
 import { RoadMatchPanel } from './components/RoadMatchPanel'
 import { ElevationPanel } from './components/ElevationPanel'
 import { DistanceOverTime, ModeSplit, WeekHeatmap, YearComparison } from './components/Charts'
@@ -24,13 +23,19 @@ const MapsHistoryView = lazy(() => import('./components/MapsHistoryView'))
 const JourneysView = lazy(() => import('./components/JourneysView'))
 const KnowledgeView = lazy(() => import('./components/KnowledgeView'))
 const RegionPage = lazy(() => import('./components/RegionPage'))
+const Overview = lazy(() => import('./components/Overview'))
 const Wrapped = lazy(() => import('./components/Wrapped').then((m) => ({ default: m.Wrapped })))
 
 export default function App() {
   const [trips, setTrips] = useState<Trip[] | null>(null)
   const [filters, setFilters] = useState<Filters>({ year: null, modes: new Set(MODE_ORDER), includeVirtual: true })
   const dark = useDarkMode()
-  const [view, setView] = useState<'stats' | 'map' | 'journeys' | 'knowledge' | 'ov' | 'maps' | 'achievements' | 'region'>('stats')
+  const [view, setViewRaw] = useState<'overview' | 'stats' | 'map' | 'journeys' | 'knowledge' | 'ov' | 'maps' | 'achievements' | 'region'>('overview')
+  /** Van tabblad wisselen: bovenaan de pagina beginnen */
+  const setView = (v: typeof view) => { setViewRaw(v); if (v !== view) window.scrollTo({ top: 0 }) }
+  const [dataOpen, setDataOpen] = useState(false)
+  /** Reis die het reizen-tabblad meteen openklapt (vanaf het overzicht) */
+  const [openJourney, setOpenJourney] = useState<{ id: string; at: number } | null>(null)
   const [regionPage, setRegionPage] = useState<{ id: string; score?: number; back: typeof view } | null>(null)
   const [mapFocus, setMapFocus] = useState<{ kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways' | 'peaks' | 'wishes'; at: number } | { kind: 'relive'; from: number; to: number; label: string; at: number } | null>(null)
   // Een reis op de kaart tonen: alleen ritten in die periode
@@ -127,41 +132,48 @@ export default function App() {
     setFilters({ ...filters, modes: next })
   }
 
+  const hasData = all.length > 0 || photoCount > 0 || mapsCount > 0
+  const sourceNames = sources.map((s) => ({ strava: 'Strava', google: 'Google Tijdlijn', komoot: 'Komoot', gpx: 'GPX-bestanden', maps: 'Google Maps (aangevinkt)', manual: 'Handmatig ingetekend', ns: 'NS / OV-chipkaart', demo: 'Demodata', polarsteps: 'Polarsteps' })[s]).join(', ')
+
   if (trips === null) return <main className="app"><p className="muted">Laden…</p></main>
 
   return (
     <main className={`app view-${view}`}>
       <header className="top">
         <div className="brand">
-          <h1>🗺️ Mijn Reizen</h1>
-          <span className="muted">Waar je allemaal bent geweest, en hoe.</span>
+          <h1><span aria-hidden>🗺️</span> Mijn Reizen</h1>
+          {!hasData && <span className="muted">Waar je allemaal bent geweest, en hoe.</span>}
         </div>
-        {all.length > 0 && (
-          <p className="muted small">
-            Bronnen: {sources.map((s) => ({ strava: 'Strava', google: 'Google Tijdlijn', komoot: 'Komoot', gpx: 'GPX-bestanden', maps: 'Google Maps (aangevinkt)', manual: 'Handmatig ingetekend', ns: 'NS / OV-chipkaart', demo: 'Demodata', polarsteps: 'Polarsteps' })[s]).join(', ')}
-            {deduped.removed > 0 && ` · ${fmt0(deduped.removed)} dubbele activiteiten weggelaten (bijv. Google- of Komoot-ritten die ook in Strava of NS staan)`}
-          </p>
-        )}
+        {hasData && <Search allTrips={all} dataVersion={dataVersion} onOpen={(r) => { setMapFocus(null); setMapRange({ ...r, day: true }); setView('map') }} onOpenRegion={(id) => { setRegionPage({ id, back: view }); setView('region') }} />}
+        {hasData && <button className="data-btn" onClick={() => setDataOpen(true)} title={`Bronnen: ${sourceNames}${deduped.removed > 0 ? ` · ${fmt0(deduped.removed)} dubbele activiteiten weggelaten` : ''}`}><span aria-hidden>＋</span><span className="data-btn-label"> Gegevens</span></button>}
       </header>
 
-      <ImportPanel hasData={all.length > 0 || photoCount > 0 || mapsCount > 0} onImport={handleImport} onChanged={handleChanged} onClear={handleClear} hiddenCount={edits.filter((e) => e.hidden).length} />
-      <BackupReminder hasData={all.length > 0 || photoCount > 0 || mapsCount > 0} dataVersion={dataVersion} />
+      <ImportPanel hasData={hasData} open={dataOpen} onOpenChange={setDataOpen} onImport={handleImport} onChanged={handleChanged} onClear={handleClear} hiddenCount={edits.filter((e) => e.hidden).length} />
+      <BackupReminder hasData={hasData} dataVersion={dataVersion} />
+      {wrappedYear !== null && (
+        <Suspense fallback={null}><Wrapped allTrips={all} dataVersion={dataVersion} year={wrappedYear} onClose={() => setWrappedYear(null)} /></Suspense>
+      )}
 
-      {(all.length > 0 || photoCount > 0 || mapsCount > 0) && (
+      {hasData && (
         <>
-          <Search allTrips={all} dataVersion={dataVersion} onOpen={(r) => { setMapFocus(null); setMapRange({ ...r, day: true }); setView('map') }} onOpenRegion={(id) => { setRegionPage({ id, back: view }); setView('region') }} />
           <div className="sticky-bar">
           <nav className="tabs" role="tablist">
-            <button role="tab" aria-selected={view === 'stats'} onClick={() => setView('stats')}><span className="tab-ico" aria-hidden>📊</span><span className="tab-label">Statistieken</span></button>
+            <button role="tab" aria-selected={view === 'overview'} onClick={() => setView('overview')}><span className="tab-ico" aria-hidden>🏠</span><span className="tab-label">Overzicht</span></button>
             <button role="tab" aria-selected={view === 'map'} onClick={() => setView('map')}><span className="tab-ico" aria-hidden>🗺️</span><span className="tab-label">Kaart</span></button>
-            <button role="tab" aria-selected={view === 'journeys'} onClick={() => setView('journeys')}><span className="tab-ico" aria-hidden>🧳</span><span className="tab-label">Reizen</span></button>
-            <button role="tab" aria-selected={view === 'knowledge'} onClick={() => setView('knowledge')}><span className="tab-ico" aria-hidden>🎓</span><span className="tab-label">Kennis</span></button>
-            {hasOv && <button role="tab" aria-selected={view === 'ov'} onClick={() => setView('ov')}><span className="tab-ico" aria-hidden>🚆</span><span className="tab-label">OV</span></button>}
-            {mapsCount > 0 && <button role="tab" aria-selected={view === 'maps'} onClick={() => setView('maps')}><span className="tab-ico" aria-hidden>🔎</span><span className="tab-label">Maps</span></button>}
-            <button role="tab" aria-selected={view === 'achievements'} onClick={() => setView('achievements')}><span className="tab-ico" aria-hidden>🏆</span><span className="tab-label">Achievements</span></button>
+            <button role="tab" aria-selected={view === 'journeys'} onClick={() => { setOpenJourney(null); setView('journeys') }}><span className="tab-ico" aria-hidden>🧳</span><span className="tab-label">Reizen</span></button>
+            <button role="tab" aria-selected={view === 'knowledge' || view === 'region'} onClick={() => setView('knowledge')}><span className="tab-ico" aria-hidden>🧭</span><span className="tab-label">Ontdekken</span></button>
+            <button role="tab" aria-selected={view === 'achievements'} onClick={() => setView('achievements')}><span className="tab-ico" aria-hidden>🏆</span><span className="tab-label">Prestaties</span></button>
+            <button role="tab" aria-selected={view === 'stats' || view === 'ov' || view === 'maps'} onClick={() => setView('stats')}><span className="tab-ico" aria-hidden>📊</span><span className="tab-label">Statistiek</span></button>
           </nav>
+          {(view === 'stats' || view === 'ov' || view === 'maps') && (hasOv || mapsCount > 0) && (
+            <div className="segmented subnav" role="tablist" aria-label="Soort statistiek">
+              <button role="tab" aria-pressed={view === 'stats'} onClick={() => setView('stats')}>Alles</button>
+              {hasOv && <button role="tab" aria-pressed={view === 'ov'} onClick={() => setView('ov')}>🚆 OV</button>}
+              {mapsCount > 0 && <button role="tab" aria-pressed={view === 'maps'} onClick={() => setView('maps')}>🔎 Google Maps</button>}
+            </div>
+          )}
 
-          {view !== 'achievements' && view !== 'journeys' && view !== 'knowledge' && view !== 'region' && !(view === 'map' && mapRange) && <div className="filters" role="toolbar" aria-label="Filters">
+          {(view === 'stats' || view === 'ov' || view === 'maps' || view === 'map') && !(view === 'map' && mapRange) && <div className="filters" role="toolbar" aria-label="Filters">
             <select value={filters.year ?? ''} onChange={(e) => setFilters({ ...filters, year: e.target.value ? +e.target.value : null })} aria-label="Jaar">
               <option value="">Alle jaren</option>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -184,7 +196,15 @@ export default function App() {
           </div>}
           </div>
 
-          {view === 'maps' ? (
+          {view === 'overview' ? (
+            <Suspense fallback={<p className="card muted">Laden…</p>}>
+              <Overview allTrips={all} dataVersion={dataVersion}
+                onOpenJourney={(id) => { setOpenJourney({ id, at: Date.now() }); setView('journeys') }}
+                onRelive={(r) => { setMapRange(r); setMapFocus({ kind: 'relive', ...r, at: Date.now() }); setView('map') }}
+                onWrapped={(y) => setWrappedYear(y)}
+                onGo={(to) => { if (to === 'map') { setMapRange(null); setMapFocus(null) } setView(to) }} />
+            </Suspense>
+          ) : view === 'maps' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
               <MapsHistoryView year={filters.year} allTrips={all} dark={dark} dataVersion={dataVersion} onChanged={handleChanged} />
             </Suspense>
@@ -194,7 +214,7 @@ export default function App() {
             </Suspense>
           ) : view === 'journeys' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
-              <JourneysView allTrips={all} dataVersion={dataVersion} onShowOnMap={(r) => { setMapRange(r); setView('map') }}
+              <JourneysView key={openJourney?.at ?? 'reizen'} initialOpen={openJourney?.id} allTrips={all} dataVersion={dataVersion} onShowOnMap={(r) => { setMapRange(r); setView('map') }}
                 onRelive={(r) => { setMapRange(r); setMapFocus({ kind: 'relive', ...r, at: Date.now() }); setView('map') }} />
             </Suspense>
           ) : view === 'region' && regionPage ? (
@@ -235,9 +255,6 @@ export default function App() {
             <p className="card muted">Geen activiteiten met deze filters.</p>
           ) : (
             <>
-              {wrappedYear !== null && (
-                <Suspense fallback={null}><Wrapped allTrips={all} dataVersion={dataVersion} year={wrappedYear} onClose={() => setWrappedYear(null)} /></Suspense>
-              )}
               <section className="tiles">
                 <Tile label="Afstand" value={km(tot.distanceKm)} />
                 <Tile label="Tijd onderweg" value={`${fmt0(tot.hours)} uur`} sub={`${fmt1(tot.hours / 24)} dagen`} />
@@ -256,7 +273,6 @@ export default function App() {
               </section>
 
               <ElevationPanel dataVersion={dataVersion} onBatch={handleChanged} />
-              <OnThisDay trips={all} dataVersion={dataVersion} />
               <DistanceOverTime trips={filtered} dark={dark} />
               <div className="two-col">
                 <ModeSplit trips={filtered} dark={dark} />

@@ -14,6 +14,9 @@ import { stampImport } from '../lib/sources'
 
 interface Props {
   hasData: boolean
+  /** Venster open (alleen als er al gegevens zijn) */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   onImport: (
     data: { trips: Trip[]; visits?: Visit[]; routes?: Route[] },
     replaceSource?: Trip['source'],
@@ -28,14 +31,15 @@ interface Props {
 
 type Status = { kind: 'ok' | 'error' | 'busy'; text: string } | null
 
-export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount = 0 }: Props) {
+export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount = 0, open = false, onOpenChange }: Props) {
   const [status, setStatusRaw] = useState<Status>(null)
   const [dragging, setDragging] = useState(false)
   const [thumbs, setThumbs] = useState(true)
-  const [open, setOpen] = useState(false)
+  const setOpen = useCallback((o: boolean) => onOpenChange?.(o), [onOpenChange])
   const busy = status?.kind === 'busy'
   // Tijdens een import het vak openklappen en daarna open laten, zodat je het resultaat ziet.
-  const setStatus = useCallback((s: Status) => { if (s?.kind === 'busy') setOpen(true); setStatusRaw(s) }, [])
+  // Vanaf het welkomstscherm niet openklappen: na de eerste import kom je meteen in de app.
+  const setStatus = useCallback((s: Status) => { if (s?.kind === 'busy' && hasData) setOpen(true); setStatusRaw(s) }, [setOpen, hasData])
 
   /** Verwerkt een willekeurige verzameling bestanden: Strava, Google Tijdlijn, Google Foto's, mappen met foto's of een back-up. */
   const handleFiles = useCallback(async (files: File[]) => {
@@ -250,7 +254,15 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
       history.replaceState(null, '', location.pathname)
       if (files.length) { setOpen(true); handleFiles(files) }
     })().catch(() => {})
-  }, [handleFiles])
+  }, [handleFiles, setOpen])
+
+  // Esc sluit het venster
+  useEffect(() => {
+    if (!open || !hasData) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, hasData, setOpen])
 
   const body = (
     <>
@@ -295,12 +307,31 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
     </>
   )
 
-  if (!hasData) return <section className="card import">{body}</section>
+  if (!hasData) return (
+    <section className="welcome">
+      <div className="welcome-hero">
+        <h2>Al je reizen op één plek</h2>
+        <p>Haal je routes, plekken en foto's binnen uit de apps die je al gebruikt. Mijn Reizen maakt er een kaart, reisverhalen en statistieken van, helemaal in je eigen browser.</p>
+        <ol className="welcome-steps">
+          <li><span>1</span><div><strong>Exporteer je gegevens</strong><small>Strava, Google Tijdlijn, Polarsteps, Komoot, NS of Google Foto's</small></div></li>
+          <li><span>2</span><div><strong>Sleep ze hieronder in</strong><small>Zip-bestanden mogen gewoon heel blijven</small></div></li>
+          <li><span>3</span><div><strong>Herbeleef je reizen</strong><small>Op de kaart, met je foto's en verhalen</small></div></li>
+        </ol>
+      </div>
+      <div className="card import">{body}</div>
+    </section>
+  )
+  // Met gegevens: een venster dat via „＋ Gegevens” opent. Het blijft altijd bestaan, zodat een import doorloopt als je het sluit.
   return (
-    <details className="card import-details" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary>Gegevens importeren, back-up en opslag</summary>
-      <div className="import">{body}</div>
-    </details>
+    <div className={`sheet-backdrop ${open ? 'open' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) setOpen(false) }} aria-hidden={!open}>
+      <div className="sheet card" role="dialog" aria-modal="true" aria-label="Gegevens">
+        <div className="sheet-head">
+          <h2>Gegevens</h2>
+          <button className="icon-btn" onClick={() => setOpen(false)} aria-label="Sluiten">✕</button>
+        </div>
+        <div className="import">{body}</div>
+      </div>
+    </div>
   )
 }
 

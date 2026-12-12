@@ -152,7 +152,7 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
       )}
       <section className="card hero">
         <div>
-          <div className="muted small">Achievements</div>
+          <div className="muted small">Prestaties</div>
           <div className="hero-value">{series.filter((x) => x.current).length} <span className="muted">/ {series.length}</span></div>
           <Progress value={done.length} max={achievements.length} label="Medailles behaald" />
           <div className="muted small">{done.length} van {achievements.length} medailles · {series.filter((x) => !x.next).length} helemaal voltooid</div>

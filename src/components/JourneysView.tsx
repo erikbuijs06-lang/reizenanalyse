@@ -3,6 +3,7 @@ import { db } from '../db'
 import type { JournalStep, Photo, Trip, Visit } from '../types'
 import { useAchievementData } from '../achievements/useAchievementData'
 import type { Regions } from '../achievements/regions'
+import { placeName } from '../lib/placeName'
 import { detectJourneys, guessHome, withPolarsteps, type Journey } from '../journeys'
 import { MODES, MODE_ORDER } from '../modes'
 import { date, fmt0, km } from '../lib/format'
@@ -10,15 +11,6 @@ import { thumbUrl } from '../lib/thumbs'
 
 const flag = (code: string) =>
   /^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : '🏳️'
-
-function placeName(p: { lat: number; lng: number }, r: Regions) {
-  const g = r.gemeenten.lookupNear(p.lng, p.lat, 0.02)
-  if (g) return g.properties.name
-  const a = r.admin1.lookupNear(p.lng, p.lat, 0.05)
-  const c = r.countries.lookupNear(p.lng, p.lat)
-  if (a && c) return `${a.properties.name}, ${c.properties.name}`
-  return c?.properties.name ?? 'onbekend'
-}
 
 function countriesOf(j: Journey, r: Regions) {
   const seen = new Map<string, string>()
@@ -67,7 +59,7 @@ function ModeBar({ modes }: { modes: Map<string, number> }) {
 
 /** Tab "Reizen": automatisch herkende reizen (meerdere dagen ver van huis), met een pagina per reis. */
 /** Mozaïek van de mooiste foto's van een reis, als omslag. */
-function Cover({ photos, title, sub }: { photos: Photo[]; title: string; sub: string }) {
+export function Cover({ photos, title, sub }: { photos: Photo[]; title: string; sub: string }) {
   const pick = photos.filter((p) => !p.video && p.hasThumb)
   // Verspreid over de reis kiezen in plaats van de eerste vijf
   const chosen = pick.length <= 5 ? pick : [0, 1, 2, 3, 4].map((i) => pick[Math.floor((i * (pick.length - 1)) / 4)])
@@ -114,15 +106,17 @@ function CoverImg({ photo }: { photo: Photo }) {
   return <div className="cover-cell" style={src ? { backgroundImage: `url(${src})` } : undefined} />
 }
 
-export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRelive }: {
+export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRelive, initialOpen }: {
   allTrips: Trip[]; dataVersion: number; onShowOnMap: (range: { from: number; to: number; label: string }) => void
   onRelive: (range: { from: number; to: number; label: string }) => void
+  /** Meteen deze reis openen (vanaf het overzicht) */
+  initialOpen?: string | null
 }) {
   const { data, loading, error } = useAchievementData(allTrips, dataVersion)
   const [visits, setVisits] = useState<Visit[]>([])
   const [photos, setPhotos] = useState<Photo[]>([])
   const [steps, setSteps] = useState<JournalStep[]>([])
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(initialOpen ?? null)
   useEffect(() => {
     db.visits.toArray().then((v) => setVisits(v as Visit[]))
     db.photos.orderBy('takenAt').toArray().then(setPhotos)
