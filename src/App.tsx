@@ -36,6 +36,7 @@ export default function App() {
   /** Van tabblad wisselen: bovenaan de pagina beginnen */
   const setView = (v: typeof view) => { setViewRaw(v); if (v !== view) window.scrollTo({ top: 0 }) }
   const [dataOpen, setDataOpen] = useState(false)
+  const [backupStale, setBackupStale] = useState(false)
   /** Reis die het reizen-tabblad meteen openklapt (vanaf het overzicht) */
   const [openJourney, setOpenJourney] = useState<{ id: string; at: number } | null>(null)
   const [regionPage, setRegionPage] = useState<{ id: string; score?: number; back: typeof view } | null>(null)
@@ -47,6 +48,7 @@ export default function App() {
   const [dataVersion, setDataVersion] = useState(0)
   /** Telt op als er nieuwe wegen zijn gevonden, zodat de kaart ze laat zien. */
   const [roadsVersion, setRoadsVersion] = useState(0)
+  useEffect(() => { import('./lib/backup').then(({ backupIsStale }) => setBackupStale(backupIsStale(Date.now()))) }, [dataVersion, dataOpen])
 
   const [photoCount, setPhotoCount] = useState(0)
   /** Je eigen aanpassingen aan ritten (vervoer, naam, verbergen, samenvoegen) */
@@ -147,11 +149,11 @@ export default function App() {
           {!hasData && <span className="muted">Waar je allemaal bent geweest, en hoe.</span>}
         </div>
         {hasData && <Search allTrips={all} dataVersion={dataVersion} onOpen={(r) => { setMapFocus(null); setMapRange({ ...r, day: true }); setView('map') }} onOpenRegion={(id) => { setRegionPage({ id, back: view }); setView('region') }} />}
-        {hasData && <button className="data-btn" onClick={() => setDataOpen(true)} title={`Bronnen: ${sourceNames}${deduped.removed > 0 ? ` · ${fmt0(deduped.removed)} dubbele activiteiten weggelaten` : ''}`}><Icon name="plus" size={18} /><span className="data-btn-label">Gegevens</span></button>}
+        {hasData && <button className="data-btn" onClick={() => setDataOpen(true)} title={`Bronnen: ${sourceNames}${deduped.removed > 0 ? ` · ${fmt0(deduped.removed)} dubbele activiteiten weggelaten` : ''}`}><Icon name="plus" size={18} /><span className="data-btn-label">Gegevens</span>{backupStale && <span className="data-btn-dot" aria-label="Nog geen recente back-up" />}</button>}
       </header>
 
       <ImportPanel hasData={hasData} open={dataOpen} onOpenChange={setDataOpen} onImport={handleImport} onChanged={handleChanged} onClear={handleClear} hiddenCount={edits.filter((e) => e.hidden).length} />
-      <BackupReminder hasData={hasData} dataVersion={dataVersion} />
+      {view === 'overview' && <BackupReminder hasData={hasData} dataVersion={dataVersion} />}
       {wrappedYear !== null && (
         <Suspense fallback={null}><Wrapped allTrips={all} dataVersion={dataVersion} year={wrappedYear} onClose={() => setWrappedYear(null)} /></Suspense>
       )}

@@ -202,7 +202,7 @@ function MotorwaysCard({ allTrips, dataVersion, onShow }: { allTrips: Trip[]; da
       </div>
       <p className="muted small">{driven} van de {list.length} {kind === 'A' ? 'snelwegen' : 'N-wegen'} heb je (deels) gereden. Een stuk telt als je er met de auto of bus langs kwam.</p>
       <ul className="road-list">
-        {(all ? list : list.slice(0, 15)).map((r) => (
+        {(all || q ? list : list.filter((r) => r.seenM > 0).slice(0, 15)).map((r) => (
           <li key={r.n} className={pct(r) >= 90 ? 'done' : r.seenM ? '' : 'none'}>
             <RoadShield n={r.n} />
             <span className="road-bar"><span className={r.kind === 'A' ? 'fill-a' : 'fill-n'} style={{ width: `${pct(r)}%` }} /></span>
@@ -211,7 +211,7 @@ function MotorwaysCard({ allTrips, dataVersion, onShow }: { allTrips: Trip[]; da
           </li>
         ))}
       </ul>
-      {list.length > 15 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Minder tonen' : `Alle ${list.length} tonen`}</button>}
+      {!q && list.length > Math.min(15, driven) && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Alleen gereden wegen' : `Ook de ${list.length - Math.min(15, driven)} andere tonen`}</button>}
     </section>
   )
 }

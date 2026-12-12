@@ -119,6 +119,8 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
   const { regions, extremes, tiles, regionsData } = data
   const done = achievements.filter((a) => a.achieved)
   const recent = [...done].filter((a) => a.achievedAt).sort((a, b) => b.achievedAt! - a.achievedAt!).slice(0, 4)
+  const almost = achievements.filter((a) => !a.achieved && a.progress.target > 0 && a.progress.current / a.progress.target >= 0.75)
+    .sort((a, b) => b.progress.current / b.progress.target - a.progress.current / a.progress.target).slice(0, 4)
   const rank = (x: SeriesAchievement) => (x.current ? x.levels.indexOf(x.current) + 1 : 0)
   const frac = (x: SeriesAchievement) => (x.next ? x.next.progress.current / x.next.progress.target : 1)
   const shown = series.filter((x) => category === 'all' || x.category === category)
@@ -152,11 +154,23 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
       )}
       <section className="card hero">
         <div>
-          <div className="muted small">Prestaties</div>
-          <div className="hero-value">{series.filter((x) => x.current).length} <span className="muted">/ {series.length}</span></div>
+          <div className="muted small">Medailles behaald</div>
+          <div className="hero-value">{done.length} <span className="muted">van {achievements.length}</span></div>
           <Progress value={done.length} max={achievements.length} label="Medailles behaald" />
-          <div className="muted small">{done.length} van {achievements.length} medailles · {series.filter((x) => !x.next).length} helemaal voltooid</div>
+          <div className="muted small">Verdeeld over {series.length} reeksen: in {series.filter((x) => x.current).length} heb je er minstens één, {series.filter((x) => !x.next).length} heb je helemaal af.</div>
         </div>
+        {almost.length > 0 && (
+          <div className="recent">
+            <div className="muted small">Bijna binnen</div>
+            <div className="recent-list">
+              {almost.map((a) => (
+                <span key={a.id} className="recent-item" title={a.description}>
+                  <Medal icon={a.icon} tier={tierOf.get(a.id) ?? 'bronze'} size={22} /> {a.title} <span className="muted small">nog {fmt0(a.progress.target - a.progress.current)}{a.progress.unit ? ` ${a.progress.unit}` : ''}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
         {recent.length > 0 && (
           <div className="recent">
             <div className="muted small">Laatst behaald</div>

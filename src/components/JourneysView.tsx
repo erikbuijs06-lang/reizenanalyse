@@ -182,6 +182,25 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
             <button className="link small no-print" onClick={() => window.print()}>🖨️ Opslaan als pdf / afdrukken</button>
           </div>
           {sel.days.map((d, i) => {
+            // Rustige dagen (geen ritten, stappen of foto's) achter elkaar: samen één korte regel
+            const quiet = (k: number) => {
+              const x = sel.days[k]
+              if (!x || x.trips.length) return false
+              const e = x.start + 86400000
+              return !pics.some((p) => p.takenAt >= x.start && p.takenAt < e) && !steps.some((st) => st.start >= x.start && st.start < e)
+            }
+            if (quiet(i)) {
+              if (i > 0 && quiet(i - 1)) return null
+              let j = i
+              while (quiet(j + 1)) j++
+              const where = placeName(d.far, r)
+              return (
+                <article key={d.key} className="story-day quiet">
+                  <span className="story-daynr">{j > i ? `Dag ${i + 1}–${j + 1}` : `Dag ${i + 1}`}</span>
+                  <p>{j > i ? `${j - i + 1} rustige dagen` : 'Een rustige dag'}{where !== 'onbekend' ? ` in ${where}` : ''}, zonder ritten.</p>
+                </article>
+              )
+            }
             const end = d.start + 86400000
             const dayPics = pics.filter((p) => p.takenAt >= d.start && p.takenAt < end)
             const daySteps = steps.filter((st) => st.start >= d.start && st.start < end)
@@ -205,7 +224,6 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
                         {d.trips.map((t) => <li key={t.id}>{MODES[t.mode].emoji} {t.name || t.subtype} <span className="muted">· {km(t.distanceM / 1000)} · {new Date(t.start).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</span></li>)}
                       </ul>
                     )}
-                    {!d.trips.length && !daySteps.length && <p className="muted small">Een rustige dag, zonder ritten.</p>}
                   </div>
                 </div>
                 {loose.length > 0 && <div className="story-photos">{loose.slice(0, 12).map((p) => <Thumb key={p.id} photo={p} />)}{loose.length > 12 && <span className="muted small">+{loose.length - 12}</span>}</div>}

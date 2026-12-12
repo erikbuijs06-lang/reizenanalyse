@@ -123,3 +123,10 @@ export async function storageInfo() {
   ])
   return { trips, visits, photos, thumbs, persisted, usedBytes: estimate?.usage }
 }
+
+/** Nog nooit een back-up, nieuwe gegevens sinds de laatste, of langer dan een maand geleden. */
+export function backupIsStale(now: number) {
+  const last = lastBackupAt()
+  const imported = lastImportAt()
+  return !last || (imported !== undefined && imported > last) || now - last > 30 * 86400000
+}

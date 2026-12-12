@@ -6,13 +6,23 @@ import { computeAchievements } from '../achievements/compute'
 import { tiers } from '../achievements/tiers'
 import { detectJourneys, guessHome, withPolarsteps, type Journey } from '../journeys'
 import { yearReview } from '../wrapped'
-import { journeyTitle } from '../lib/placeName'
+import { journeyTitle, placeName } from '../lib/placeName'
 import { largeUrl, thumbUrl } from '../lib/thumbs'
 import { Medal } from './Medal'
 import { OnThisDay } from './OnThisDay'
 import { Icon, type IconName } from './Icon'
 import { RouteSketch } from './RouteSketch'
-import { date, fmt0, km } from '../lib/format'
+import { date, fmt0, fmt1, km } from '../lib/format'
+import { change, findInsights, sameTimeLastYear, type Insight } from '../lib/insights'
+
+const INSIGHT_ICON: Record<Insight['kind'], IconName> = { 'trend-up': 'trend-up', 'trend-down': 'trend-down', routine: 'repeat', peak: 'chart', shift: 'swap' }
+
+/** Klein verschil met vorig jaar onder een getal. */
+function Delta({ now, before }: { now: number; before?: number }) {
+  const c = before === undefined ? undefined : change(now, before)
+  if (c === undefined) return null
+  return <span className={`ov-delta ${c > 0 ? 'up' : c < 0 ? 'down' : ''}`}>{c > 0 ? '▲' : c < 0 ? '▼' : '='} {Math.abs(c)}% <span>t.o.v. vorig jaar</span></span>
+}
 
 type Go = 'map' | 'journeys' | 'knowledge' | 'achievements' | 'stats'
 
@@ -82,6 +92,38 @@ export default function Overview({ allTrips, dataVersion, onOpenJourney, onReliv
   const achievements = useMemo(() => (data ? computeAchievements({ trips: allTrips, regions: data.regions, tiles: data.tiles }) : []), [allTrips, data])
   const review = useMemo(() => yearReview(allTrips, year, { regions: data?.regions, achievements, journeys }), [allTrips, year, data, achievements, journeys])
   const tierOf = useMemo(() => tiers(achievements), [achievements])
+  const [now] = useState(() => Date.now())
+  // Vergelijken met vorig jaar: tot dezelfde datum als het dit jaar is, anders het hele vorige jaar
+  const before = useMemo(() => {
+    const cut = year === new Date(now).getFullYear() ? sameTimeLastYear(now).lastTo : new Date(year - 1, 11, 31, 23, 59).getTime()
+    const r = yearReview(allTrips.filter((t) => t.start <= cut), year - 1, { journeys: journeys.filter((j) => j.from <= cut) })
+    return r.km > 0 ? r : undefined
+  }, [allTrips, journeys, year, now])
+  const insights = useMemo(() => {
+    const out = findInsights(allTrips, now)
+    const { thisFrom, lastFrom, lastTo } = sameTimeLastYear(now)
+    // Dagen op reis (ver van huis), vergeleken met vorig jaar rond deze tijd
+    const daysIn = (from: number, to: number) => journeys.reduce((a, j) => a + j.days.filter((d) => d.start >= from && d.start <= to).length, 0)
+    const a = daysIn(thisFrom, now), b = daysIn(lastFrom, lastTo)
+    if (a + b >= 5 && a !== b) out.push({ key: 'away', kind: a > b ? 'trend-up' : 'trend-down', weight: 1.2, text: `Je was dit jaar ${a} ${a === 1 ? 'dag' : 'dagen'} op reis, ver van huis. Vorig jaar rond deze tijd waren dat er ${b}.` })
+    // Waar je buiten je woonplaats de meeste tijd doorbrengt (uit je Google-bezoeken)
+    if (data && home) {
+      const homeName = placeName(home, data.regionsData)
+      const hours = new Map<string, number>()
+      for (const v of visits) {
+        if (v.start < thisFrom || v.lat == null) continue
+        const n = placeName({ lat: v.lat, lng: v.lng }, data.regionsData)
+        if (n === homeName || n === 'onbekend') continue
+        hours.set(n, (hours.get(n) ?? 0) + (v.end - v.start) / 3600000)
+      }
+      const top = [...hours].filter(([, h]) => h >= 10).sort((x, y) => y[1] - x[1]).slice(0, 3)
+      if (top.length) out.push({ key: 'places', kind: 'routine', weight: 1.1, text: `Buiten ${homeName} was je dit jaar het meest in ${top.map(([n, h]) => `${n} (${fmt0(h)} uur)`).join(', ').replace(/, ([^,]*)$/, ' en $1')}.` })
+    }
+    return out.sort((x, y) => y.weight - x.weight).slice(0, 5)
+  }, [allTrips, now, journeys, data, home, visits])
+  // Bijna binnen: medailles waar je dichtbij zit
+  const almost = achievements.filter((a) => !a.achieved && a.progress.target > 0 && a.progress.current / a.progress.target >= 0.75)
+    .sort((a, b) => b.progress.current / b.progress.target - a.progress.current / a.progress.target).slice(0, 4)
   const recent = achievements.filter((a) => a.achieved && a.achievedAt).sort((a, b) => b.achievedAt! - a.achievedAt!).slice(0, 6)
 
   const explore: { icon: IconName; title: string; sub: string; to: Go }[] = [
@@ -138,13 +180,45 @@ export default function Overview({ allTrips, dataVersion, onOpenJourney, onReliv
 
       <section className="ov-section">
         <div className="ov-head"><h2>{year} in cijfers</h2><button className="btn-text" onClick={() => onWrapped(year)}>Jaaroverzicht afspelen</button></div>
+        {before && <p className="ov-note">Vergeleken met {year - 1}{year === new Date(now).getFullYear() ? ' tot dezelfde datum' : ''}.</p>}
         <div className="ov-stats">
-          <div><span className="ov-num">{fmt0(review.km)}</span><span className="ov-unit">kilometer</span></div>
-          <div><span className="ov-num">{fmt0(review.activeDays)}</span><span className="ov-unit">dagen onderweg</span></div>
-          <div><span className="ov-num">{fmt0(review.journeys.length)}</span><span className="ov-unit">{review.journeys.length === 1 ? 'reis' : 'reizen'}</span></div>
+          <div><span className="ov-num">{fmt0(review.km)}</span><span className="ov-unit">kilometer</span><Delta now={review.km} before={before?.km} /></div>
+          <div><span className="ov-num">{fmt0(review.activeDays)}</span><span className="ov-unit">dagen onderweg</span><Delta now={review.activeDays} before={before?.activeDays} /></div>
+          <div><span className="ov-num">{fmt0(review.journeys.length)}</span><span className="ov-unit">{review.journeys.length === 1 ? 'reis' : 'reizen'}</span>{before && <span className="ov-delta">vorig jaar {before.journeys.length}</span>}</div>
           <div><span className="ov-num">{fmt0(review.newCountries.length + review.newGemeenten.length)}</span><span className="ov-unit">nieuwe gebieden</span></div>
         </div>
       </section>
+
+      {insights.length > 0 && (
+        <section className="ov-section">
+          <div className="ov-head"><h2>Wat opvalt</h2><button className="btn-text" onClick={() => onGo('stats')}>Naar de statistiek</button></div>
+          <ul className="insights">
+            {insights.map((i) => <li key={i.key} className={`insight ${i.kind}`}><Icon name={INSIGHT_ICON[i.kind]} size={20} /><span>{i.text}</span></li>)}
+          </ul>
+        </section>
+      )}
+
+      {almost.length > 0 && (
+        <section className="ov-section">
+          <div className="ov-head"><h2>Bijna binnen</h2><button className="btn-text" onClick={() => onGo('achievements')}>Alle prestaties</button></div>
+          <ul className="almost">
+            {almost.map((a) => {
+              const left = a.progress.target - a.progress.current
+              const unit = a.progress.unit ? ` ${a.progress.unit}` : ''
+              return (
+                <li key={a.id}>
+                  <Medal icon={a.icon} tier={tierOf.get(a.id) ?? 'bronze'} size={40} />
+                  <div>
+                    <strong>{a.title}</strong>
+                    <span>Nog {left >= 10 ? fmt0(left) : fmt1(left)}{unit} · {fmt0(a.progress.current)} van {fmt0(a.progress.target)}{unit}</span>
+                    <div className="almost-bar"><span style={{ width: `${Math.min(100, (a.progress.current / a.progress.target) * 100)}%` }} /></div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
 
       <OnThisDay trips={allTrips} dataVersion={dataVersion} />
 

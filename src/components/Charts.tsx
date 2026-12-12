@@ -35,10 +35,14 @@ const MONTH_NAMES = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'se
 export function DistanceOverTime({ trips, dark }: { trips: Trip[]; dark: boolean }) {
   const multiYear = new Set(trips.map((t) => new Date(t.start).getFullYear())).size > 1
   const [unit, setUnit] = useState<'month' | 'year'>('month')
+  // Vliegen zet de schaal op zijn kop (een vlucht is zo duizend km): standaard weglaten
+  const hasFlights = trips.some((t) => t.mode === 'flight')
+  const [withFlights, setWithFlights] = useState(false)
+  const shown = useMemo(() => (withFlights ? trips : trips.filter((t) => t.mode !== 'flight')), [trips, withFlights])
   const effective = multiYear ? unit : 'month'
   const option = useMemo<EChartsOption>(() => {
     const { c, common, tooltip, axis } = base(dark)
-    const { periods, series } = byPeriod(trips, effective)
+    const { periods, series } = byPeriod(shown, effective)
     const label = (p: string) => (effective === 'year' ? p : `${MONTH_NAMES[+p.slice(5) - 1]} ${p.slice(2, 4)}`)
     return {
       ...common,
@@ -59,12 +63,15 @@ export function DistanceOverTime({ trips, dark }: { trips: Trip[]; dark: boolean
         barMaxWidth: 28,
       })),
     }
-  }, [trips, dark, effective])
+  }, [shown, dark, effective])
 
   return (
     <section className="card">
       <div className="card-head">
         <h2>Kilometers per {effective === 'year' ? 'jaar' : 'maand'}</h2>
+        {hasFlights && (
+          <label className="chip"><input type="checkbox" checked={withFlights} onChange={(e) => setWithFlights(e.target.checked)} /> Met vliegen</label>
+        )}
         {multiYear && (
           <div className="segmented" role="group" aria-label="Periode">
             <button aria-pressed={unit === 'month'} onClick={() => setUnit('month')}>Maand</button>

@@ -13,6 +13,10 @@ const PATHS = {
   arrow: 'M5 12h14M13 6l6 6-6 6',
   gift: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.5-3-5-3-5-1s3 1 5 1zm0 0c1.5-3 5-3 5-1s-3 1-5 1z',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
+  'trend-up': 'M3 17l6-6 4 4 8-8M15 7h6v6',
+  'trend-down': 'M3 7l6 6 4-4 8 8M15 17h6v-6',
+  repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3',
+  swap: 'M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
   sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
 } as const
 export type IconName = keyof typeof PATHS
