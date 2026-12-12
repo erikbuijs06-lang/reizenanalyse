@@ -219,16 +219,19 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
   for (const j of journeys) { const y = new Date(j.from).getFullYear(); byYear.set(y, [...(byYear.get(y) ?? []), j]) }
   return (
     <>
-      <section className="card hero">
+      <section className="journeys-head">
         <div>
-          <div className="muted small">Reizen</div>
-          <div className="hero-value">{journeys.length}</div>
-          <div className="muted small">{fmt0(journeys.reduce((s, j) => s + j.days.length, 0))} dagen op pad · {km(journeys.reduce((s, j) => s + j.km, 0))}</div>
+          <h2>Je reizen</h2>
+          <p className="small">Automatisch herkend: minstens twee dagen achter elkaar meer dan 75 km van huis.</p>
         </div>
-        <p className="muted small" style={{ maxWidth: 420 }}>Automatisch herkend: minstens twee dagen achter elkaar meer dan 75 km van huis.</p>
+        <div className="journeys-total">
+          <div><strong>{journeys.length}</strong><span>reizen</span></div>
+          <div><strong>{fmt0(journeys.reduce((s, j) => s + j.days.length, 0))}</strong><span>dagen op pad</span></div>
+          <div><strong>{fmt0(journeys.reduce((s, j) => s + j.km, 0))}</strong><span>kilometer</span></div>
+        </div>
       </section>
       {[...byYear.entries()].map(([y, js]) => (
-        <section key={y} className="card">
+        <section key={y} className="journey-year">
           <h2>{y}</h2>
           <div className="journey-grid">
             {js.map((j) => {

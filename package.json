@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.2",
     "@garmin/fitsdk": "^21.223.0",
     "@zip.js/zip.js": "^2.25.1",
     "dexie": "^4.4.7",

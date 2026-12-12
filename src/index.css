@@ -618,29 +618,9 @@ h2 { font-size: 1.08rem; font-weight: 700; }
   .story-text { font-size: 1rem; }
 }
 
-/* ---------- Overzicht ---------- */
-.overview { display: flex; flex-direction: column; gap: 14px; }
-.ov-kicker { font-size: .74rem; letter-spacing: .12em; text-transform: uppercase; color: #d0457a; font-weight: 700; }
-.ov-hero .journey-cover { height: 300px; }
-.ov-actions { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-bottom: 6px; }
-.ov-actions .relive-btn { margin: 0; }
-.ov-secondary { border-radius: 12px; font-weight: 700; }
-.ov-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.ov-stats > div { display: flex; flex-direction: column; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 5%, var(--surface)); border: 1px solid var(--border); }
-.ov-num { font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.ov-medals { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
-.ov-medal { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 8px; }
-.ov-explore { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-.ov-explore button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 14px; border-radius: 14px; }
-.ov-explore button > span:first-child { font-size: 1.6rem; }
-.ov-explore button:hover { box-shadow: 0 6px 18px rgba(0,0,0,.08); transform: translateY(-1px); }
-@media (max-width: 640px) { .ov-stats { grid-template-columns: repeat(2, 1fr); } .ov-actions { grid-template-columns: 1fr; } .ov-hero .journey-cover { height: 220px; } }
-
 /* ---------- Bovenbalk: merk · zoeken · gegevens ---------- */
 .top { flex-direction: row; align-items: center; gap: 14px; flex-wrap: nowrap; }
 .top .brand { flex: none; }
-.top h1 { white-space: nowrap; background: linear-gradient(90deg, #d0457a, #6a5cff); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.top h1 span { color: initial; -webkit-text-fill-color: initial; }
 .top .search { flex: 1; min-width: 0; max-width: 560px; margin-left: auto; }
 .data-btn { flex: none; display: inline-flex; align-items: center; gap: 2px; font-weight: 700; padding: 9px 14px; border-radius: 12px;
   background: var(--accent); color: #fff; border: 0; box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); }
@@ -692,7 +672,6 @@ h2 { font-size: 1.08rem; font-weight: 700; }
 .overview .card, .welcome .card { border-radius: 18px; }
 @media print { .data-btn, .sheet-backdrop { display: none !important; } }
 .top .search { border: 0; padding: 0; background: none; box-shadow: none; }
-@media (min-width: 900px) { .ov-explore { grid-template-columns: repeat(4, 1fr); } }
 
 /* ---------- Herbeleven: momenten op volledig scherm ---------- */
 .relive-daykm { margin-top: 4px; font-size: .85rem; font-weight: 700; color: #ffd6e5; }
@@ -765,3 +744,151 @@ h2 { font-size: 1.08rem; font-weight: 700; }
 .story-end-actions button.primary { background: #fff; color: #111; }
 @media (max-width: 640px) { .story-label { display: none; } .story-bar { bottom: calc(14px + env(safe-area-inset-bottom)); } }
 @media (max-width: 640px) { .story-end-stats strong { font-size: 1.3rem; } .story-end h2 { font-size: 1.5rem; } }
+
+/* =====================================================================
+   Vormgeving 2.0 — warm reismagazine: zandkleurige achtergrond, inktzwarte tekst,
+   koraal als accent, serif-koppen en je eigen foto's in de hoofdrol.
+   ===================================================================== */
+:root {
+  --bg: #f6f2ec; --surface: #ffffff; --text: #1f1c19; --text-2: #776f66; --border: #e9e2d8;
+  --accent: #e0553a; --accent-2: #1f4f5c; --radius: 18px;
+  --shadow: 0 1px 2px rgba(60, 40, 20, .04), 0 8px 24px rgba(60, 40, 20, .06);
+  --serif: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #14120f; --surface: #1e1b18; --text: #f1ece6; --text-2: #a39a90; --border: #2f2a25; --accent: #ff7a59; --accent-2: #7cc3d1; --shadow: none; }
+}
+body { background: var(--bg); }
+.card { border: 0; box-shadow: var(--shadow); }
+h1, h2, .hero-title, .journey-cover-text h2, .story-end h2, .relive-date, .moment-title, .welcome-hero h2 { font-family: var(--serif); font-weight: 600; letter-spacing: -.01em; }
+h2 { font-size: 1.2rem; }
+.icon { display: block; flex: none; }
+
+/* Bovenbalk */
+.top h1 { font-size: 1.6rem; color: var(--text); white-space: nowrap; }
+.top h1::before { content: ''; display: inline-block; width: .55em; height: .55em; border-radius: 50%; background: var(--accent); margin-right: .35em; vertical-align: .08em; }
+.data-btn { gap: 6px; background: var(--text); color: var(--bg); box-shadow: none; border-radius: 999px; padding: 9px 16px 9px 12px; }
+.top .search input { border-radius: 999px; border-color: transparent; background: var(--surface); padding-left: 16px; }
+
+/* Tabbladen: rustig, met lijn-iconen */
+.tabs { gap: 2px; border-bottom: 1px solid var(--border); }
+.tabs button { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--text-2); }
+.tabs button .tab-ico { margin: 0; }
+.tabs button[aria-selected='true'] { color: var(--text); border-bottom-color: var(--accent); }
+.tabs button[aria-selected='true'] .tab-ico { color: var(--accent); }
+@media (max-width: 640px) {
+  .tabs { background: color-mix(in srgb, var(--surface) 94%, transparent); border-top: 1px solid var(--border); }
+  .tabs button { flex-direction: column; gap: 3px; font-size: .66rem; }
+  .tabs button[aria-selected='true'] { background: none; color: var(--accent); }
+  .top h1 { font-size: 1.25rem; }
+}
+.segmented { border-radius: 999px; }
+.segmented button[aria-pressed='true'] { background: var(--text); color: var(--bg); }
+.chip { border-radius: 999px; }
+
+/* ---------- Overzicht ---------- */
+.overview { display: flex; flex-direction: column; gap: 34px; }
+.ov-section { display: flex; flex-direction: column; gap: 14px; }
+.ov-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ov-head h2 { font-size: clamp(1.35rem, 2.6vw, 1.75rem); margin: 0; }
+.link-arrow { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 4px 0; font-weight: 700; color: var(--accent); font-size: .92rem; }
+.link-arrow:hover { text-decoration: underline; }
+
+.cover-hero { position: relative; overflow: hidden; border-radius: 26px; min-height: clamp(380px, 62vh, 620px); display: flex; align-items: flex-end; color: #fff;
+  background: radial-gradient(120% 120% at 0% 0%, #f08a5d 0%, #b83b5e 40%, #2b2e6e 100%); box-shadow: 0 18px 50px rgba(40, 20, 10, .18); }
+.hero-photo { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transform: scale(1.06);
+  transition: opacity 1.6s ease, transform 8s linear; }
+.hero-photo.on { opacity: 1; transform: scale(1); }
+.hero-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.15) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,.25) 55%, rgba(0,0,0,.72) 100%); }
+.cover-hero.no-photo .hero-shade { background: linear-gradient(transparent 40%, rgba(0,0,0,.25)); }
+.hero-body { position: relative; padding: clamp(22px, 4vw, 44px); width: 100%; }
+.hero-kicker { font-size: .76rem; letter-spacing: .18em; text-transform: uppercase; font-weight: 700; opacity: .85; }
+.hero-title { font-size: clamp(2.2rem, 6vw, 4.2rem); line-height: 1.02; margin: 8px 0 10px; color: #fff; text-shadow: 0 2px 20px rgba(0,0,0,.25); }
+.hero-meta { font-size: 1.02rem; opacity: .92; margin-bottom: 22px; }
+.hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn-light, .btn-glass { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; padding: 13px 22px; font-weight: 700; font-size: 1rem; min-height: 48px; }
+.btn-light { background: #fff; color: #1f1c19; }
+.btn-light:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(0,0,0,.25); }
+.btn-glass { background: rgba(255,255,255,.18); color: #fff; backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.35); }
+.btn-glass:hover { background: rgba(255,255,255,.28); }
+
+.trip-rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 270px); gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory;
+  padding: 2px 2px 10px; margin: 0 -2px; scrollbar-width: thin; }
+.trip-card { scroll-snap-align: start; position: relative; display: block; padding: 0; border: 0; border-radius: 20px; overflow: hidden; aspect-ratio: 4 / 5;
+  background: var(--surface); text-align: left; color: #fff; box-shadow: var(--shadow); transition: transform .2s; }
+.trip-card:hover { transform: translateY(-3px); }
+.trip-card-photo { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.trip-card-photo.empty { background: linear-gradient(150deg, #f3a683, #c0476b 55%, #3c3f86); }
+.trip-card-text { position: absolute; inset: auto 0 0 0; padding: 50px 16px 16px; display: flex; flex-direction: column; gap: 2px;
+  background: linear-gradient(transparent, rgba(0,0,0,.75)); }
+.trip-card-text strong { font-family: var(--serif); font-size: 1.3rem; font-weight: 600; line-height: 1.15; }
+.trip-card-text span { font-size: .84rem; opacity: .9; }
+
+.ov-stats { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
+.ov-stats > div { display: flex; flex-direction: column; gap: 2px; padding: 20px 22px; }
+.ov-stats > div + div { border-left: 1px solid var(--border); }
+.ov-num { font-family: var(--serif); font-size: clamp(1.7rem, 3.4vw, 2.5rem); font-weight: 600; line-height: 1.05; font-variant-numeric: lining-nums tabular-nums; }
+.ov-unit { color: var(--text-2); font-size: .88rem; }
+
+.ov-medals { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(140px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+.ov-medal { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 18px 10px 14px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.ov-medal strong { font-size: .9rem; line-height: 1.25; }
+.ov-medal span { font-size: .8rem; color: var(--text-2); }
+
+.ov-explore { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.ov-explore button { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 18px; border: 0; border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--shadow); color: var(--text); transition: transform .2s; }
+.ov-explore button:hover { transform: translateY(-2px); }
+.ov-explore button strong { font-size: 1rem; margin-top: 8px; }
+.ov-explore button span:last-child { color: var(--text-2); font-size: .86rem; }
+.ov-explore-icon { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.ov-explore button:nth-child(2) .ov-explore-icon { color: var(--accent-2); background: color-mix(in srgb, var(--accent-2) 12%, transparent); }
+.ov-explore button:nth-child(3) .ov-explore-icon { color: #b7791f; background: color-mix(in srgb, #d69e2e 14%, transparent); }
+.ov-explore button:nth-child(4) .ov-explore-icon { color: #6b46c1; background: color-mix(in srgb, #805ad5 12%, transparent); }
+
+@media (max-width: 820px) { .ov-explore { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 640px) {
+  .overview { gap: 26px; }
+  .cover-hero { margin: -4px -10px 0; border-radius: 0 0 26px 26px; min-height: 72vh; }
+  .hero-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .btn-light, .btn-glass { justify-content: center; padding: 12px 10px; font-size: .95rem; }
+  .ov-stats { grid-template-columns: 1fr 1fr; }
+  .ov-stats > div:nth-child(3) { border-left: 0; }
+  .ov-stats > div:nth-child(n+3) { border-top: 1px solid var(--border); }
+  .ov-stats > div { padding: 16px; }
+  .trip-rail { grid-auto-columns: 72%; margin: 0 -10px; padding: 2px 10px 10px; scroll-padding: 0 10px; }
+  .ov-explore button { padding: 14px; }
+}
+
+/* Reizen-tabblad: foto's groter, rustiger kaartjes */
+.journey-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.journey-card { border: 0; border-radius: 20px; box-shadow: var(--shadow); padding-bottom: 16px; }
+.journey-card > strong { font-family: var(--serif); font-size: 1.25rem; font-weight: 600; }
+.card-cover { height: 190px; }
+.journey-cover { border-radius: 20px; height: 340px; }
+.journey-cover-text h2 { font-size: clamp(1.8rem, 4vw, 2.6rem); }
+
+/* Op deze dag, welkom */
+.otd-year strong { font-family: var(--serif); font-size: 1.1rem; font-weight: 600; }
+.welcome-hero { background: radial-gradient(120% 140% at 0% 0%, #f08a5d 0%, #b83b5e 45%, #2b2e6e 100%); }
+.welcome-steps li > span { color: #b83b5e; }
+.relive-btn { background: linear-gradient(90deg, var(--accent), #c2416b); }
+
+/* Reizen-tabblad */
+.journeys-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 6px 2px 0; }
+.journeys-head h2 { font-size: clamp(1.8rem, 4vw, 2.6rem); margin: 0; }
+.journeys-head p { margin: 4px 0 0; color: var(--text-2); }
+.journeys-head .journeys-total { display: flex; gap: 22px; }
+.journeys-total div { display: flex; flex-direction: column; }
+.journeys-total strong { font-family: var(--serif); font-size: 1.6rem; font-weight: 600; line-height: 1.1; }
+.journeys-total span { color: var(--text-2); font-size: .82rem; }
+.journey-year { display: flex; flex-direction: column; gap: 12px; }
+.journey-year > h2 { font-size: 1.5rem; margin: 10px 0 0; }
+@media (max-width: 640px) {
+  /* Knoppen van de omslag moeten boven de tabbalk blijven */
+  .cover-hero { min-height: min(58vh, 520px); }
+  .hero-title { font-size: clamp(2rem, 9vw, 2.8rem); }
+  .hero-meta { margin-bottom: 16px; }
+}
+.card-cover.empty { background: linear-gradient(150deg, #f3a683, #c0476b 55%, #3c3f86); }
+.btn-light, .btn-glass { white-space: nowrap; } @media (max-width: 640px) { .btn-light, .btn-glass { font-size: .9rem; gap: 6px; } }

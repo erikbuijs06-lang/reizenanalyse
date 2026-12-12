@@ -14,6 +14,7 @@ import { ElevationPanel } from './components/ElevationPanel'
 import { DistanceOverTime, ModeSplit, WeekHeatmap, YearComparison } from './components/Charts'
 import { RecordsTable, TripsTable } from './components/Tables'
 import { Search } from './components/Search'
+import { Icon } from './components/Icon'
 
 // De kaart is een groot onderdeel: pas laden als je hem opent.
 const MapView = lazy(() => import('./components/MapView'))
@@ -141,11 +142,11 @@ export default function App() {
     <main className={`app view-${view}`}>
       <header className="top">
         <div className="brand">
-          <h1><span aria-hidden>🗺️</span> Mijn Reizen</h1>
+          <h1>Mijn Reizen</h1>
           {!hasData && <span className="muted">Waar je allemaal bent geweest, en hoe.</span>}
         </div>
         {hasData && <Search allTrips={all} dataVersion={dataVersion} onOpen={(r) => { setMapFocus(null); setMapRange({ ...r, day: true }); setView('map') }} onOpenRegion={(id) => { setRegionPage({ id, back: view }); setView('region') }} />}
-        {hasData && <button className="data-btn" onClick={() => setDataOpen(true)} title={`Bronnen: ${sourceNames}${deduped.removed > 0 ? ` · ${fmt0(deduped.removed)} dubbele activiteiten weggelaten` : ''}`}><span aria-hidden>＋</span><span className="data-btn-label"> Gegevens</span></button>}
+        {hasData && <button className="data-btn" onClick={() => setDataOpen(true)} title={`Bronnen: ${sourceNames}${deduped.removed > 0 ? ` · ${fmt0(deduped.removed)} dubbele activiteiten weggelaten` : ''}`}><Icon name="plus" size={18} /><span className="data-btn-label">Gegevens</span></button>}
       </header>
 
       <ImportPanel hasData={hasData} open={dataOpen} onOpenChange={setDataOpen} onImport={handleImport} onChanged={handleChanged} onClear={handleClear} hiddenCount={edits.filter((e) => e.hidden).length} />
@@ -158,12 +159,12 @@ export default function App() {
         <>
           <div className="sticky-bar">
           <nav className="tabs" role="tablist">
-            <button role="tab" aria-selected={view === 'overview'} onClick={() => setView('overview')}><span className="tab-ico" aria-hidden>🏠</span><span className="tab-label">Overzicht</span></button>
-            <button role="tab" aria-selected={view === 'map'} onClick={() => setView('map')}><span className="tab-ico" aria-hidden>🗺️</span><span className="tab-label">Kaart</span></button>
-            <button role="tab" aria-selected={view === 'journeys'} onClick={() => { setOpenJourney(null); setView('journeys') }}><span className="tab-ico" aria-hidden>🧳</span><span className="tab-label">Reizen</span></button>
-            <button role="tab" aria-selected={view === 'knowledge' || view === 'region'} onClick={() => setView('knowledge')}><span className="tab-ico" aria-hidden>🧭</span><span className="tab-label">Ontdekken</span></button>
-            <button role="tab" aria-selected={view === 'achievements'} onClick={() => setView('achievements')}><span className="tab-ico" aria-hidden>🏆</span><span className="tab-label">Prestaties</span></button>
-            <button role="tab" aria-selected={view === 'stats' || view === 'ov' || view === 'maps'} onClick={() => setView('stats')}><span className="tab-ico" aria-hidden>📊</span><span className="tab-label">Statistiek</span></button>
+            <button role="tab" aria-selected={view === 'overview'} onClick={() => setView('overview')}><span className="tab-ico"><Icon name="home" size={22} /></span><span className="tab-label">Overzicht</span></button>
+            <button role="tab" aria-selected={view === 'map'} onClick={() => setView('map')}><span className="tab-ico"><Icon name="map" size={22} /></span><span className="tab-label">Kaart</span></button>
+            <button role="tab" aria-selected={view === 'journeys'} onClick={() => { setOpenJourney(null); setView('journeys') }}><span className="tab-ico"><Icon name="suitcase" size={22} /></span><span className="tab-label">Reizen</span></button>
+            <button role="tab" aria-selected={view === 'knowledge' || view === 'region'} onClick={() => setView('knowledge')}><span className="tab-ico"><Icon name="compass" size={22} /></span><span className="tab-label">Ontdekken</span></button>
+            <button role="tab" aria-selected={view === 'achievements'} onClick={() => setView('achievements')}><span className="tab-ico"><Icon name="trophy" size={22} /></span><span className="tab-label">Prestaties</span></button>
+            <button role="tab" aria-selected={view === 'stats' || view === 'ov' || view === 'maps'} onClick={() => setView('stats')}><span className="tab-ico"><Icon name="chart" size={22} /></span><span className="tab-label">Statistiek</span></button>
           </nav>
           {(view === 'stats' || view === 'ov' || view === 'maps') && (hasOv || mapsCount > 0) && (
             <div className="segmented subnav" role="tablist" aria-label="Soort statistiek">
