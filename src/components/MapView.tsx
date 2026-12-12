@@ -28,8 +28,9 @@ import { DrawPanel, type DrawState } from './DrawPanel'
 import { TripEditor } from './TripEditor'
 import { createRoot } from 'react-dom/client'
 import { flightArcs } from '../map/arcs'
-import { clearReplay, startReplay, type ReplayLeg, type ReplayStats } from '../map/replay'
-import { ReliveOverlay } from './ReliveOverlay'
+import { clearReplay, dimRoutes, playSegment, startReplay, type ReplayLeg, type ReplayStats } from '../map/replay'
+import { StoryCard } from './StoryCard'
+import { buildStory, momentMs, routeHop, type StoryMoment } from '../map/story'
 import { ElevationProfile } from './ElevationProfile'
 import { deleteManualTrip, lineLengthM, saveManualTrip, segment } from '../lib/manualRoutes'
 import { ROAD_VERSION, hasConsent, longestSegmentM, PROFILES, setConsent } from '../lib/roads'
@@ -639,40 +640,86 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     setRelive(null)
   }
 
-  // ---------- reis herbeleven ----------
+  // ---------- reis herbeleven (als verhaal) ----------
   const [relive, setRelive] = useState<{ from: number; label: string; legs: ReplayLeg[] } | null>(null)
+  const [story, setStory] = useState<{ day?: { nr: number; day: number; place: string }; moment?: StoryMoment; progress: number; paused: boolean; step: number; total: number; label: string; done?: boolean } | null>(null)
+  const storyCtl = useRef<{ cancelled: boolean; stop?: () => void; next?: () => void; paused: boolean }>({ cancelled: false, paused: false })
   const reliveStarted = useRef(0)
   // Herbeleven gaat op volledig scherm: kaart opnieuw op maat
   useEffect(() => { const t = setTimeout(() => map.current?.resize(), 60); return () => clearTimeout(t) }, [relive])
   useEffect(() => {
-    if (focus?.kind !== 'relive' || reliveStarted.current === focus.at || !styleReady || !map.current) return
+    // Pas beginnen als routes en foto's geladen zijn (die komen tegelijk binnen)
+    if (focus?.kind !== 'relive' || reliveStarted.current === focus.at || !styleReady || !map.current || !routes) return
     const feats = lines.features.filter((f) => (f.properties!.t as number) >= focus.from && (f.properties!.t as number) <= focus.to)
-      .sort((a, b) => (a.properties!.t as number) - (b.properties!.t as number))
-    let legs: ReplayLeg[] = feats.map((f) => {
+    const legs: ReplayLeg[] = feats.map((f) => {
       const trip = tripByIdRef.current.get(f.properties!.id as string)
       return { coords: f.geometry.coordinates as [number, number][], color: f.properties!.color as string, label: trip ? `${MODES[trip.mode].emoji} ${trip.name || trip.subtype}` : '', start: f.properties!.t as number }
     })
-    // Alleen Polarsteps-stappen (geen ritten): de camera vliegt van stap naar stap, zonder lijn ertussen
-    if (!legs.length) {
-      const st = steps.filter((x) => x.start >= focus.from && x.start <= focus.to)
-      legs = st.slice(1).map((x, i) => ({ coords: [[st[i].lng, st[i].lat], [x.lng, x.lat]] as [number, number][], color: 'rgba(0,0,0,0)', label: `📍 ${x.name || x.place || ''}`, start: x.start }))
-    }
-    if (!legs.length) return
+    const events = buildStory(focus.from, focus.to, legs, steps, photos)
+    if (!events.some((e) => e.type !== 'day')) return
     reliveStarted.current = focus.at
     const m = map.current
+    const ctl = { cancelled: false, paused: false } as { cancelled: boolean; stop?: () => void; next?: () => void; paused: boolean }
+    storyCtl.current = ctl
     stopReplayRef.current?.()
     clearReplay(m)
-    const dayKey = (t: number) => new Date(t).toDateString()
-    const startLegs = legs
-    requestAnimationFrame(() => {
-      setRelive({ from: focus.from, label: focus.label, legs: startLegs })
-      setReplay({ label: startLegs[0].label, legIndex: 0, legs: startLegs.length, doneM: 0, totalM: 0, at: startLegs[0].start, progress: 0, done: false })
-    })
-    stopReplayRef.current = startReplay(m, legs, (st) => setReplay({ ...st, done: false }), () => {
-      stopReplayRef.current = null
-      setReplay((r) => (r ? { ...r, progress: 1, doneM: r.totalM, done: true } : r))
-    }, { maxS: Math.min(150, 20 + legs.length * 5), perLegZoom: true, pauseBefore: (i) => (dayKey(legs[i].start) !== dayKey(legs[i - 1].start) ? 2600 : 0) })
-  }, [focus, lines, styleReady, steps])
+    const label = focus.label
+    const total = events.length
+    const roadsOk = hasConsent()
+    requestAnimationFrame(() => { setRelive({ from: focus.from, label, legs }); setStory({ progress: 0, paused: false, step: 0, total, label }) })
+    ;(async () => {
+      dimRoutes(m, true)
+      const keep: { coords: [number, number][]; color: string }[] = []
+      for (let i = 0; i < events.length && !ctl.cancelled; i++) {
+        const ev = events[i]
+        setStory((s) => s && { ...s, step: i, moment: undefined, progress: 0 })
+        if (ev.type === 'day') {
+          setStory((s) => s && { ...s, day: { nr: ev.nr, day: ev.day, place: ev.place } })
+          await new Promise((r) => setTimeout(r, 900))
+        } else if (ev.type === 'move' || ev.type === 'hop') {
+          let segLegs = ev.type === 'move' ? ev.legs : []
+          if (ev.type === 'hop') {
+            const r = await routeHop(ev.from, ev.to, roadsOk)
+            const color = r.mode === 'flight' ? MODES.flight.color.light : r.mode === 'water' ? MODES.water.color.light : MODES.car.color.light
+            segLegs = [{ coords: r.coords, color, label: ev.label, start: ev.t }]
+          }
+          if (ctl.cancelled) break
+          await playSegment(m, segLegs, () => {}, { perLegZoom: true, maxS: 6 + segLegs.length * 5, keep: [...keep] }, (stop) => { ctl.stop = stop })
+          keep.push(...segLegs.map((l) => ({ coords: l.coords, color: l.color })))
+        } else {
+          // Stilstaan bij een moment: inzoomen en de grote kaart tonen tot de tijd om is of je op Volgende drukt
+          m.flyTo({ center: [ev.moment.lng, ev.moment.lat], zoom: Math.max(m.getZoom(), 12), pitch: 45, duration: 1400, essential: true,
+            offset: window.innerWidth > 640 ? [-Math.min(260, window.innerWidth * 0.2), 0] : [0, -window.innerHeight * 0.22] })
+          const duration = momentMs(ev.moment)
+          setStory((s) => s && { ...s, moment: ev.moment, progress: 0 })
+          await new Promise<void>((resolve) => {
+            let left = duration
+            const tick = setInterval(() => {
+              if (ctl.cancelled) { clearInterval(tick); resolve(); return }
+              if (!ctl.paused) left -= 100
+              setStory((s) => s && { ...s, progress: 1 - left / duration, paused: ctl.paused })
+              if (left <= 0) { clearInterval(tick); resolve() }
+            }, 100)
+            ctl.next = () => { clearInterval(tick); resolve() }
+          })
+        }
+      }
+      if (!ctl.cancelled) {
+        // Slotbeeld: de hele reis in beeld
+        const all = keep.flatMap((k) => k.coords)
+        if (all.length) m.fitBounds(all.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(all[0], all[0])), { padding: 80, pitch: 0, bearing: 0, duration: 2000 })
+        setStory((s) => s && { ...s, moment: undefined, done: true, progress: 1 })
+      }
+    })()
+  }, [focus, lines, styleReady, steps, photos, routes])
+  const stopStory = () => {
+    storyCtl.current.cancelled = true
+    storyCtl.current.stop?.()
+    storyCtl.current.next?.()
+    if (map.current) { clearReplay(map.current); dimRoutes(map.current, false) }
+    setStory(null)
+    setRelive(null)
+  }
 
   useEffect(() => {
     tripByIdRef.current = tripById; placeByKeyRef.current = placeByKey
@@ -1192,7 +1239,25 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         {!draw && !replay && <button className="draw-toggle" onClick={startDrawing}>✏️ Rit intekenen</button>}
         {notice && <div className="map-notice small" role="status">{notice} <button className="link small" onClick={() => setNotice(null)}>✕</button></div>}
         {profileOf && <ElevationProfile trip={profileOf.trip} coords={profileOf.coords} summits={peaksData.data?.summits ?? []} onHover={setProfileCursor} onClose={() => { setProfileOf(null); setProfileCursor(undefined) }} />}
-        {replay && relive && <ReliveOverlay relive={relive} legIndex={replay.legIndex} photos={photos} steps={steps} />}
+        {story && relive && (
+          <>
+            {story.day && (
+              <div className="relive-day" key={story.day.day}>
+                <div className="relive-daynr">Dag {story.day.nr}</div>
+                <div className="relive-date">{new Date(story.day.day).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+                {story.day.place && <div className="relive-place">{story.day.place}</div>}
+              </div>
+            )}
+            {story.moment && <StoryCard m={story.moment} progress={story.progress} paused={story.paused}
+              onPause={() => { storyCtl.current.paused = !storyCtl.current.paused; setStory((s) => s && { ...s, paused: storyCtl.current.paused }) }}
+              onNext={() => storyCtl.current.next?.()} />}
+            <div className="story-bar">
+              <span className="small">{story.done ? `✨ ${story.label}` : story.label}</span>
+              <span className="story-prog"><span style={{ width: `${((story.step + 1) / story.total) * 100}%` }} /></span>
+              <button onClick={stopStory}>{story.done ? 'Sluiten' : '■ Stoppen'}</button>
+            </div>
+          </>
+        )}
         {replay && (
           <div className="replay-panel">
             <div className="replay-title">{replay.label}{replay.legs > 1 && <span className="muted"> · rit {replay.legIndex + 1} van {replay.legs}</span>}</div>

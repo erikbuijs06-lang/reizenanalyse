@@ -1,5 +1,5 @@
 import { haversineM } from './lib/geo'
-import type { Mode, Photo, Trip, Visit } from './types'
+import type { JournalStep, Mode, Photo, Trip, Visit } from './types'
 
 /** Een reis: aaneengesloten dagen ver van huis. */
 export interface Journey {
@@ -14,6 +14,8 @@ export interface Journey {
   /** Alle bekende plekken (begin/eind van ritten, bezoeken), om landen en plaatsen te bepalen */
   points: { lat: number; lng: number }[]
   photos: number
+  /** Eigen naam, bijv. van de reis in Polarsteps */
+  name?: string
 }
 
 export interface JourneyDay {
@@ -133,4 +135,40 @@ export function guessHome(trips: Trip[], extraPoints: { lat: number; lng: number
   let best: { n: number; lat: number; lng: number } | undefined
   for (const c of cells.values()) if (!best || c.n > best.n) best = c
   return best && best.n >= 5 ? { lat: best.lat / best.n, lng: best.lng / best.n } : undefined
+}
+
+/**
+ * Reizen uit Polarsteps: die zijn al een reis, met een naam. Overlapt er een herkende reis, dan krijgt die de
+ * Polarsteps-naam; anders wordt de Polarsteps-reis een eigen reis (ook zonder ritten of bekend thuis).
+ */
+export function withPolarsteps(journeys: Journey[], steps: JournalStep[], trips: Trip[], photos: Photo[] = [], home?: { lat: number; lng: number }): Journey[] {
+  const byTrip = new Map<string, JournalStep[]>()
+  for (const s of steps) (byTrip.get(s.trip) ?? byTrip.set(s.trip, []).get(s.trip)!).push(s)
+  const out = journeys.map((j) => ({ ...j }))
+  for (const [name, list] of byTrip) {
+    list.sort((a, b) => a.start - b.start)
+    const from = dayStart(dayKey(list[0].start)), to = dayStart(nextKey(dayKey(list[list.length - 1].start))) - 1
+    const overlap = out.find((j) => j.from <= to && j.to >= from)
+    if (overlap) { overlap.name ??= name; overlap.from = Math.min(overlap.from, from); overlap.to = Math.max(overlap.to, to); continue }
+    const inRange = trips.filter((t) => !t.virtual && t.start >= from && t.start <= to)
+    const days: JourneyDay[] = []
+    for (let k = dayKey(from); dayStart(k) <= to; k = nextKey(k)) {
+      const dayTrips = inRange.filter((t) => dayKey(t.start) === k)
+      const daySteps = list.filter((s) => dayKey(s.start) === k)
+      const far = daySteps[0] ?? (dayTrips[0]?.endLat != null ? { lat: dayTrips[0].endLat!, lng: dayTrips[0].endLng! } : list[0])
+      days.push({ key: k, start: dayStart(k), trips: dayTrips, maxKm: 1, far: { lat: far.lat, lng: far.lng } })
+    }
+    const modes = new Map<Mode, number>()
+    for (const t of inRange) modes.set(t.mode, (modes.get(t.mode) ?? 0) + t.distanceM / 1000)
+    const kmFrom = (p: { lat: number; lng: number }) => (home ? haversineM(home.lat, home.lng, p.lat, p.lng) / 1000 : 0)
+    const farthest = list.reduce((a, b) => (kmFrom(b) > kmFrom(a) ? b : a))
+    out.push({
+      id: `ps:${name}`, name, from, to, days, trips: inRange, modes,
+      km: inRange.reduce((a, t) => a + t.distanceM / 1000, 0),
+      farthest: { lat: farthest.lat, lng: farthest.lng, km: kmFrom(farthest) },
+      points: list.map((s) => ({ lat: s.lat, lng: s.lng })),
+      photos: photos.filter((p) => p.takenAt >= from && p.takenAt <= to).length,
+    })
+  }
+  return out.sort((a, b) => b.from - a.from)
 }

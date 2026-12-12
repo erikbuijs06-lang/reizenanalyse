@@ -3,7 +3,7 @@ import { db } from '../db'
 import type { JournalStep, Photo, Trip, Visit } from '../types'
 import { useAchievementData } from '../achievements/useAchievementData'
 import type { Regions } from '../achievements/regions'
-import { detectJourneys, guessHome, type Journey } from '../journeys'
+import { detectJourneys, guessHome, withPolarsteps, type Journey } from '../journeys'
 import { MODES, MODE_ORDER } from '../modes'
 import { date, fmt0, km } from '../lib/format'
 import { thumbUrl } from '../lib/thumbs'
@@ -130,7 +130,7 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
   }, [dataVersion])
 
   const home = useMemo(() => data?.extremes.home ?? guessHome(allTrips, data?.points), [data, allTrips])
-  const journeys = useMemo(() => detectJourneys(allTrips, visits, home, photos, data?.points), [allTrips, visits, home, photos, data])
+  const journeys = useMemo(() => withPolarsteps(detectJourneys(allTrips, visits, home, photos, data?.points), steps, allTrips, photos, home), [allTrips, visits, home, photos, data, steps])
   // Lijnen van de ritten in de geopende reis (over de weg gelegd als dat er is, anders je eigen route)
   const [geom, setGeom] = useState<Map<string, number[]>>(new Map())
   useEffect(() => {
@@ -151,14 +151,14 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
 
   if (error) return <p className="card status error">{error}</p>
   if (loading || !data) return <p className="card muted">Reizen zoeken…</p>
-  if (!home) return <p className="card muted">Ik weet nog niet waar je woont. Importeer je Google Tijdlijn of label "Thuis" in Google Maps, dan herken ik je reizen.</p>
+  if (!home && !journeys.length) return <p className="card muted">Ik weet nog niet waar je woont. Importeer je Google Tijdlijn of label "Thuis" in Google Maps, dan herken ik je reizen.</p>
   if (!journeys.length) return <p className="card muted">Nog geen reizen gevonden: dat zijn minstens twee dagen achter elkaar meer dan 75 km van huis.</p>
 
   const r = data.regionsData
   const sel = journeys.find((j) => j.id === open)
   const journeyLines = sel ? dayLines(sel.trips) : []
   if (sel) {
-    const title = placeName(sel.farthest, r)
+    const title = sel.name ?? placeName(sel.farthest, r)
     const pics = photos.filter((p) => p.takenAt >= sel.from && p.takenAt <= sel.to)
     return (
       <>
@@ -243,7 +243,7 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
                 <button key={j.id} className="journey-card" onClick={() => { setOpen(j.id); window.scrollTo({ top: 0 }) }}>
                   <CardCover photos={photos} from={j.from} to={j.to} />
                   <div className="journey-flags">{countries.map(([c]) => flag(c)).join(' ')}</div>
-                  <strong>{placeName(j.farthest, r)}</strong>
+                  <strong>{j.name ?? placeName(j.farthest, r)}</strong>
                   <span className="muted small">{date(j.from)} · {j.days.length} dagen</span>
                   <ModeBar modes={j.modes} />
                   <span className="small">{km(j.km)}{j.photos ? ` · 📷 ${fmt0(j.photos)}` : ''}</span>

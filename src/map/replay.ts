@@ -60,6 +60,12 @@ export interface ReplayOptions {
   perLegZoom?: boolean
   /** Pauze (ms) vóór rit i, bijv. bij een nieuwe dag; de camera vliegt dan naar het volgende begin */
   pauseBefore?: (i: number) => number
+  /** Deel van een groter verhaal: geen dimmen/herstellen en geen eindshot (doet de aanroeper) */
+  segment?: boolean
+  /** Eerder afgelegde stukken die als spoor moeten blijven staan */
+  keep?: { coords: P[]; color: string }[]
+  /** Snelheid: speelduur per rit vermenigvuldigen (1 = normaal) */
+  pace?: number
 }
 
 export function startReplay(m: MLMap, legs: ReplayLeg[], onStats: (s: ReplayStats) => void, onEnd: () => void, opts: ReplayOptions = {}): () => void {
@@ -71,7 +77,7 @@ export function startReplay(m: MLMap, legs: ReplayLeg[], onStats: (s: ReplayStat
   // Elke rit krijgt speeltijd naar lengte, maar minstens 4 s; samen tussen 10 en 45 seconden.
   const totalS = Math.min(opts.maxS ?? 45, Math.max(10, 8 + legs.length * 4))
   const weights = lens.map((l) => 0.25 / legs.length + (0.75 * l) / Math.max(1, totalM))
-  const legMs = weights.map((w) => w * totalS * 1000)
+  const legMs = weights.map((w) => w * totalS * 1000 * (opts.pace ?? 1))
 
   for (const id of ['replay-trail', 'replay-head']) {
     if (!m.getSource(id)) m.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
@@ -83,7 +89,7 @@ export function startReplay(m: MLMap, legs: ReplayLeg[], onStats: (s: ReplayStat
   }
   // Andere routes even naar de achtergrond
   const dimmed: [string, unknown][] = []
-  for (const l of ['routes-solid', 'routes-dashed']) {
+  if (!opts.segment) for (const l of ['routes-solid', 'routes-dashed']) {
     if (m.getLayer(l)) { dimmed.push([l, m.getPaintProperty(l, 'line-opacity')]); m.setPaintProperty(l, 'line-opacity', 0.15) }
   }
 
@@ -110,6 +116,7 @@ export function startReplay(m: MLMap, legs: ReplayLeg[], onStats: (s: ReplayStat
   const trail = (upTo: number, partial: P[]) => ({
     type: 'FeatureCollection' as const,
     features: [
+      ...(opts.keep ?? []).map((l) => ({ type: 'Feature' as const, properties: { color: l.color }, geometry: { type: 'LineString' as const, coordinates: l.coords } })),
       ...legs.slice(0, upTo).map((l) => ({ type: 'Feature' as const, properties: { color: l.color }, geometry: { type: 'LineString' as const, coordinates: l.coords } })),
       ...(partial.length > 1 ? [{ type: 'Feature' as const, properties: { color: legs[upTo].color }, geometry: { type: 'LineString' as const, coordinates: partial } }] : []),
     ],
@@ -120,7 +127,10 @@ export function startReplay(m: MLMap, legs: ReplayLeg[], onStats: (s: ReplayStat
     stopped = true
     cancelAnimationFrame(raf)
     for (const [l, v] of dimmed) if (m.getLayer(l)) m.setPaintProperty(l, 'line-opacity', v as number)
-    if (natural) {
+    if (natural && opts.segment) {
+      // Deel van een verhaal: spoor laten staan, de aanroeper gaat verder
+      ;(m.getSource('replay-trail') as GeoJSONSource | undefined)?.setData(trail(legs.length, []))
+    } else if (natural) {
       // Eindshot: de hele route in beeld, het spoor blijft nog even staan
       m.fitBounds(bounds, { padding: 60, pitch: 0, bearing: 0, duration: 1800 })
     } else {
@@ -132,7 +142,7 @@ export function startReplay(m: MLMap, legs: ReplayLeg[], onStats: (s: ReplayStat
   }
 
   // Openingsshot: naar het begin vliegen
-  m.flyTo({ center: legs[0].coords[0], zoom: legZoom[0], pitch: 55, bearing, duration: 1600, essential: true })
+  m.flyTo({ center: legs[0].coords[0], zoom: legZoom[0], pitch: 55, bearing, duration: opts.segment ? 1100 : 1600, essential: true })
   const begin = () => {
     if (stopped) return
     legStart = performance.now()
@@ -182,4 +192,17 @@ export function startReplay(m: MLMap, legs: ReplayLeg[], onStats: (s: ReplayStat
 export function clearReplay(m: MLMap) {
   for (const id of ['replay-head', 'replay-line', 'replay-glow']) if (m.getLayer(id)) m.removeLayer(id)
   for (const id of ['replay-trail', 'replay-head']) if (m.getSource(id)) m.removeSource(id)
+}
+
+/** Een stuk van een verhaal afspelen en wachten tot het klaar is (of gestopt). */
+export function playSegment(m: MLMap, legs: ReplayLeg[], onStats: (s: ReplayStats) => void, opts: ReplayOptions, register: (stop: () => void) => void): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = startReplay(m, legs, onStats, resolve, { ...opts, segment: true })
+    register(() => { stop(); resolve() })
+  })
+}
+
+/** Lijnen dimmen of terugzetten tijdens een verhaal. */
+export function dimRoutes(m: MLMap, on: boolean) {
+  for (const l of ['routes-solid', 'routes-dashed']) if (m.getLayer(l)) m.setPaintProperty(l, 'line-opacity', on ? 0.12 : l === 'routes-dashed' ? 0.65 : 0.8)
 }
