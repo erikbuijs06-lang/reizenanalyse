@@ -78,6 +78,29 @@ function Cover({ photos, title, sub }: { photos: Photo[]; title: string; sub: st
     </div>
   )
 }
+/** Kaartje van één dag: de hele reis vaag, die dag duidelijk, en je Polarsteps-stappen als stip. */
+function DayMap({ lines, context, points }: { lines: [number, number][][]; context: [number, number][][]; points: [number, number][] }) {
+  const all = lines.length ? lines.flat() : points.length ? points : context.flat()
+  if (!all.length) return <div className="story-map empty" />
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const [x, y] of all) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
+  const pad = Math.max(x1 - x0, y1 - y0, 0.02) * 0.15
+  x0 -= pad; x1 += pad; y0 -= pad; y1 += pad
+  const k = Math.cos((((y0 + y1) / 2) * Math.PI) / 180)
+  const w = (x1 - x0) * k, h = y1 - y0, size = Math.max(w, h)
+  const W = 300, H = 220, s = Math.min(W / size, H / size)
+  const ox = (W - w * s) / 2, oy = (H - h * s) / 2
+  const pt = ([x, y]: [number, number]) => `${(ox + (x - x0) * k * s).toFixed(1)},${(oy + (y1 - y) * s).toFixed(1)}`
+  const path = (l: [number, number][]) => `M${l.map(pt).join('L')}`
+  return (
+    <svg className="story-map" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Kaartje van deze dag">
+      {context.map((l, i) => <path key={`c${i}`} d={path(l)} className="ctx" />)}
+      {lines.map((l, i) => <path key={i} d={path(l)} className="day" />)}
+      {points.map((p, i) => { const [cx, cy] = pt(p).split(','); return <circle key={i} cx={cx} cy={cy} r={4} className="stop" /> })}
+    </svg>
+  )
+}
+
 /** Omslagfoto van een reiskaartje: een foto uit het midden van de reis. */
 function CardCover({ photos, from, to }: { photos: Photo[]; from: number; to: number }) {
   const inTrip = photos.filter((p) => p.takenAt >= from && p.takenAt <= to && p.hasThumb && !p.video)
@@ -108,6 +131,23 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
 
   const home = useMemo(() => data?.extremes.home ?? guessHome(allTrips, data?.points), [data, allTrips])
   const journeys = useMemo(() => detectJourneys(allTrips, visits, home, photos, data?.points), [allTrips, visits, home, photos, data])
+  // Lijnen van de ritten in de geopende reis (over de weg gelegd als dat er is, anders je eigen route)
+  const [geom, setGeom] = useState<Map<string, number[]>>(new Map())
+  useEffect(() => {
+    const j = journeys.find((x) => x.id === open)
+    if (!j) return
+    const ids = j.trips.map((t) => t.id)
+    Promise.all([db.roads.bulkGet(ids), db.routes.bulkGet(ids)]).then(([roads, routes]) => {
+      const m = new Map<string, number[]>()
+      ids.forEach((id, i) => { const c = roads[i]?.coords ?? routes[i]?.coords; if (c && c.length >= 4) m.set(id, c) })
+      setGeom(m)
+    })
+  }, [open, journeys])
+  const dayLines = (trips: Trip[]): [number, number][][] => trips.flatMap((t) => {
+    const c = geom.get(t.id)
+    if (c) { const out: [number, number][] = []; for (let i = 0; i + 1 < c.length; i += 2) out.push([c[i], c[i + 1]]); return [out] }
+    return t.startLat != null && t.endLat != null && t.mode !== 'flight' ? [[[t.startLng!, t.startLat], [t.endLng!, t.endLat!]] as [number, number][]] : []
+  })
 
   if (error) return <p className="card status error">{error}</p>
   if (loading || !data) return <p className="card muted">Reizen zoeken…</p>
@@ -116,6 +156,7 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
 
   const r = data.regionsData
   const sel = journeys.find((j) => j.id === open)
+  const journeyLines = sel ? dayLines(sel.trips) : []
   if (sel) {
     const title = placeName(sel.farthest, r)
     const pics = photos.filter((p) => p.takenAt >= sel.from && p.takenAt <= sel.to)
@@ -139,29 +180,42 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
             <button onClick={() => onShowOnMap({ from: sel.from, to: sel.to, label: title })}>🗺️ Toon op de kaart</button>
           </div>
         </section>
-        <section className="card">
-          <h2>Dag voor dag</h2>
-          <ol className="journey-days">
-            {sel.days.map((d, i) => {
-              const dayPics = pics.filter((p) => p.takenAt >= d.start && p.takenAt < d.start + 86400000)
-              return (
-                <li key={d.key}>
-                  <div className="journey-day-head">
-                    <strong>Dag {i + 1}</strong> <span className="muted">{date(d.start)} · {d.maxKm === 0 ? (i === 0 ? "heenreis" : "terugreis") : placeName(d.far, r)}</span>
+        <section className="card story">
+          <div className="card-head">
+            <h2>Het verhaal, dag voor dag</h2>
+            <button className="link small no-print" onClick={() => window.print()}>🖨️ Opslaan als pdf / afdrukken</button>
+          </div>
+          {sel.days.map((d, i) => {
+            const end = d.start + 86400000
+            const dayPics = pics.filter((p) => p.takenAt >= d.start && p.takenAt < end)
+            const daySteps = steps.filter((st) => st.start >= d.start && st.start < end)
+            const stepPhotoIds = new Set(pics.filter((p) => p.step && daySteps.some((st) => st.id === p.step)).map((p) => p.id))
+            const loose = dayPics.filter((p) => !stepPhotoIds.has(p.id))
+            const dayKm = d.trips.reduce((a, t) => a + t.distanceM / 1000, 0)
+            const place = daySteps[0]?.name || (d.maxKm === 0 ? (i === 0 ? 'Heenreis' : 'Terugreis') : placeName(d.far, r))
+            return (
+              <article key={d.key} className="story-day">
+                <header className="story-day-head">
+                  <span className="story-daynr">Dag {i + 1}</span>
+                  <h3>{place}</h3>
+                  <span className="muted small">{new Date(d.start).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}{dayKm ? ` · ${km(dayKm)}` : ''}{d.trips.length ? ` · ${[...new Set(d.trips.map((t) => MODES[t.mode].emoji))].join(' ')}` : ''}</span>
+                </header>
+                <div className="story-body">
+                  <DayMap lines={dayLines(d.trips)} context={journeyLines} points={daySteps.map((st) => [st.lng, st.lat] as [number, number])} />
+                  <div className="story-text">
+                    {daySteps.map((st) => <StepNote key={st.id} st={st} photos={pics} />)}
+                    {d.trips.length > 0 && (
+                      <ul className="story-trips small">
+                        {d.trips.map((t) => <li key={t.id}>{MODES[t.mode].emoji} {t.name || t.subtype} <span className="muted">· {km(t.distanceM / 1000)} · {new Date(t.start).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</span></li>)}
+                      </ul>
+                    )}
+                    {!d.trips.length && !daySteps.length && <p className="muted small">Een rustige dag, zonder ritten.</p>}
                   </div>
-                  {d.trips.length ? (
-                    <ul className="small">
-                      {d.trips.map((t) => (
-                        <li key={t.id}>{MODES[t.mode].emoji} {t.name || t.subtype} · {km(t.distanceM / 1000)} <span className="muted">{new Date(t.start).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</span></li>
-                      ))}
-                    </ul>
-                  ) : <div className="muted small">Geen ritten (rustdag?)</div>}
-                  {steps.filter((st) => st.start >= d.start && st.start < d.start + 86400000).map((st) => <StepNote key={st.id} st={st} photos={pics} />)}
-                  {dayPics.length > 0 && <div className="thumb-row">{dayPics.slice(0, 8).map((p) => <Thumb key={p.id} photo={p} />)}{dayPics.length > 8 && <span className="muted small">+{dayPics.length - 8}</span>}</div>}
-                </li>
-              )
-            })}
-          </ol>
+                </div>
+                {loose.length > 0 && <div className="story-photos">{loose.slice(0, 12).map((p) => <Thumb key={p.id} photo={p} />)}{loose.length > 12 && <span className="muted small">+{loose.length - 12}</span>}</div>}
+              </article>
+            )
+          })}
         </section>
       </>
     )

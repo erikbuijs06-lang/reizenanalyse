@@ -548,3 +548,28 @@ body.no-scroll { overflow: hidden; }
 h2 { font-size: 1.08rem; font-weight: 700; }
 .card { padding: 20px; }
 @media (max-width: 640px) { .thumb { width: 84px; height: 84px; } .card { padding: 14px; } }
+
+/* ---------- Reisverhaal ---------- */
+.story-day { padding: 18px 0; border-top: 1px solid var(--border); break-inside: avoid; }
+.story-day-head { margin-bottom: 10px; }
+.story-daynr { font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: #d0457a; font-weight: 700; }
+.story-day-head h3 { margin: 2px 0; font-size: 1.35rem; letter-spacing: -.01em; }
+.story-body { display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: start; }
+.story-map { width: 100%; height: auto; border-radius: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); border: 1px solid var(--border); }
+.story-map.empty { aspect-ratio: 300/220; }
+.story-map .ctx { fill: none; stroke: var(--text-2); stroke-opacity: .25; stroke-width: 1.5; stroke-linejoin: round; }
+.story-map .day { fill: none; stroke: #d0457a; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.story-map .stop { fill: #e8590c; stroke: #fff; stroke-width: 2; }
+.story-trips { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; gap: 3px; }
+.story-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 12px; }
+.story-photos .thumb { width: 100%; height: auto; aspect-ratio: 1; }
+@media (max-width: 640px) { .story-body { grid-template-columns: 1fr; } }
+/* Afdrukken / pdf: alleen het verhaal */
+@media print {
+  body { background: #fff; }
+  .top, .import-details, .banner, .search, .sticky-bar, .tabs, .app-version, .no-print, .relive-btn, .journey-detail > .link, .journey-detail .import-actions { display: none !important; }
+  .card { box-shadow: none !important; border: 0 !important; padding: 0 !important; }
+  .app { padding: 0 !important; max-width: none; }
+  .story-day { page-break-inside: avoid; }
+  .journey-cover { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
