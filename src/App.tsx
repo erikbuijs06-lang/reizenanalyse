@@ -163,7 +163,7 @@ export default function App() {
           <div className="sticky-bar">
           <nav className="tabs" role="tablist">
             <button role="tab" aria-selected={view === 'overview'} onClick={() => setView('overview')}><span className="tab-ico"><Icon name="home" size={22} /></span><span className="tab-label">Overzicht</span></button>
-            <button role="tab" aria-selected={view === 'map'} onClick={() => setView('map')}><span className="tab-ico"><Icon name="map" size={22} /></span><span className="tab-label">Kaart</span></button>
+            <button role="tab" aria-selected={view === 'map'} onClick={() => { setMapRange(null); setMapFocus(null); setView('map') }}><span className="tab-ico"><Icon name="map" size={22} /></span><span className="tab-label">Kaart</span></button>
             <button role="tab" aria-selected={view === 'journeys'} onClick={() => { setOpenJourney(null); setView('journeys') }}><span className="tab-ico"><Icon name="suitcase" size={22} /></span><span className="tab-label">Reizen</span></button>
             <button role="tab" aria-selected={view === 'knowledge' || view === 'region'} onClick={() => setView('knowledge')}><span className="tab-ico"><Icon name="compass" size={22} /></span><span className="tab-label">Ontdekken</span></button>
             <button role="tab" aria-selected={view === 'achievements'} onClick={() => setView('achievements')}><span className="tab-ico"><Icon name="trophy" size={22} /></span><span className="tab-label">Prestaties</span></button>
