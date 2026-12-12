@@ -74,3 +74,13 @@ describe('dedupe', () => {
     expect(dedupe([{ ...strava, virtual: true }, googleSame]).removed).toBe(0)
   })
 })
+
+describe('ontdubbelen met eigen ritten', async () => {
+  const { dedupe } = await import('./stats')
+  it('een zelf ingetekende rit gaat voor een overlappende Google-rit', () => {
+    const base = { mode: 'car', subtype: '', durationS: 3600, elapsedS: 3600, distanceM: 50000 }
+    const g = { ...base, id: 'g', source: 'google', start: 1_000_000 } as never
+    const m = { ...base, id: 'm', source: 'manual', start: 1_000_000 + 300_000 } as never
+    expect(dedupe([g, m]).trips.map((t) => t.id)).toEqual(['m'])
+  })
+})

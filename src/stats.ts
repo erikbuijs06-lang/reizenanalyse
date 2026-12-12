@@ -9,7 +9,8 @@ export interface Filters {
 }
 
 /** Bronnen met nauwkeurige gegevens (GPS of exacte stations): die winnen van Google Tijdlijn als ze tegelijk plaatsvonden. */
-const PRECISE_SOURCES = new Set<Trip['source']>(['strava', 'komoot', 'gpx', 'ns'])
+// Bronnen die nauwkeuriger zijn dan Google Tijdlijn (ook wat je zelf intekent of aanvinkt)
+const PRECISE_SOURCES = new Set<Trip['source']>(['strava', 'komoot', 'gpx', 'ns', 'manual', 'maps'])
 
 /**
  * Verwijdert Google-segmenten die voor minstens de helft overlappen met een Strava-/Komoot-activiteit of NS-reis.

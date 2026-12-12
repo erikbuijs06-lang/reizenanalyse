@@ -212,7 +212,13 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
           : 'Geen foto\'s gevonden in deze bestanden.'
       }
       const existingThumbs = new Set(await db.thumbs.toCollection().primaryKeys())
-      await db.photos.bulkPut(photos.map((p) => ({ ...p, hasThumb: existingThumbs.has(p.id) || undefined })))
+      // Dubbele foto's (zelfde foto uit een andere bron) niet nog een keer opslaan
+      const { newPhotos } = await import('../lib/photoDedupe')
+      const fresh = newPhotos(photos, await db.photos.toArray())
+      const dupes = photos.length - fresh.length
+      const freshIds = new Set(fresh.map((p) => p.id))
+      for (const id of [...thumbSources.keys()]) if (!freshIds.has(id)) thumbSources.delete(id)
+      await db.photos.bulkPut(fresh.map((p) => ({ ...p, hasThumb: existingThumbs.has(p.id) || undefined })))
       stampImport('photos')
       await onChanged()
       let made = 0
@@ -224,7 +230,7 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
         }, (p) => setStatus({ kind: 'busy', text: `Voorbeeldfoto's maken… ${fmt0(p.done)} van ${fmt0(p.total)} (je kunt de app al gebruiken)` }), existingThumbs)
         await onChanged()
       }
-      return `${fmt0(photos.length)} foto's met locatie geïmporteerd${made ? `, ${fmt0(made)} voorbeelden gemaakt` : ''}${withoutLocation ? ` (${fmt0(withoutLocation)} zonder locatie overgeslagen)` : ''}.`
+      return `${fmt0(fresh.length)} foto's met locatie geïmporteerd${dupes ? ` (${fmt0(dupes)} stonden er al in via een andere bron)` : ''}${made ? `, ${fmt0(made)} voorbeelden gemaakt` : ''}${withoutLocation ? ` (${fmt0(withoutLocation)} zonder locatie overgeslagen)` : ''}.`
     }
   }, [onImport, onChanged, thumbs, setStatus])
 
