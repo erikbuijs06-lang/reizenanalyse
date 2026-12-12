@@ -35,6 +35,8 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
   const [status, setStatusRaw] = useState<Status>(null)
   const [dragging, setDragging] = useState(false)
   const [thumbs, setThumbs] = useState(true)
+  /** Reisfoto's ook in hoge kwaliteit bewaren (voor volledig scherm bij herbeleven) */
+  const [large, setLarge] = useState(true)
   const setOpen = useCallback((o: boolean) => onOpenChange?.(o), [onOpenChange])
   const busy = status?.kind === 'busy'
   // Tijdens een import het vak openklappen en daarna open laten, zodat je het resultaat ziet.
@@ -83,11 +85,14 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
               await onChanged()
               if (thumbs && ps.thumbSources.size) {
                 const { makeThumbs } = await import('../importers/photos')
+                // Polarsteps-foto's zijn allemaal reisfoto's: allemaal ook in hoge kwaliteit
+                const haveLarge = new Set(await db.large.toCollection().primaryKeys())
                 await makeThumbs(ps.thumbSources, async (batch) => {
                   await db.thumbs.bulkPut(batch)
                   await db.photos.bulkUpdate(batch.map((t) => ({ key: t.id, changes: { hasThumb: true } })))
                   made += batch.length
-                }, (pr) => setStatus({ kind: 'busy', text: `Voorbeelden van je Polarsteps-foto's maken… ${fmt0(pr.done)} van ${fmt0(pr.total)}` }), existingThumbs)
+                }, (pr) => setStatus({ kind: 'busy', text: `Je Polarsteps-foto's verwerken… ${fmt0(pr.done)} van ${fmt0(pr.total)}` }), existingThumbs,
+                large ? { ids: new Set(ps.thumbSources.keys()), skip: haveLarge, save: async (l) => { await db.large.bulkPut(l) } } : undefined)
                 await onChanged()
               }
             }
@@ -221,22 +226,29 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
       const fresh = newPhotos(photos, await db.photos.toArray())
       const dupes = photos.length - fresh.length
       const freshIds = new Set(fresh.map((p) => p.id))
-      for (const id of [...thumbSources.keys()]) if (!freshIds.has(id)) thumbSources.delete(id)
+      // Al bekende foto's (zelfde id) alleen nog verwerken als ze een reisfoto zonder hoge kwaliteit zijn
+      const known = new Set(await db.photos.toCollection().primaryKeys())
+      const { travelPhotoIds } = await import('../lib/travelPhotos')
+      const travel = large ? travelPhotoIds([...(await db.photos.toArray()), ...fresh]) : new Set<string>()
+      const haveLarge = new Set(await db.large.toCollection().primaryKeys())
+      for (const id of [...thumbSources.keys()]) if (!freshIds.has(id) && !(known.has(id) && travel.has(id) && !haveLarge.has(id))) thumbSources.delete(id)
       await db.photos.bulkPut(fresh.map((p) => ({ ...p, hasThumb: existingThumbs.has(p.id) || undefined })))
       stampImport('photos')
       await onChanged()
       let made = 0
+      let bigMade = 0
       if (thumbs && thumbSources.size) {
         await makeThumbs(thumbSources, async (batch) => {
           await db.thumbs.bulkPut(batch)
           await db.photos.bulkUpdate(batch.map((t) => ({ key: t.id, changes: { hasThumb: true } })))
           made += batch.length
-        }, (p) => setStatus({ kind: 'busy', text: `Voorbeeldfoto's maken… ${fmt0(p.done)} van ${fmt0(p.total)} (je kunt de app al gebruiken)` }), existingThumbs)
+        }, (p) => setStatus({ kind: 'busy', text: `Foto's verwerken… ${fmt0(p.done)} van ${fmt0(p.total)} (je kunt de app al gebruiken)` }), existingThumbs,
+        large ? { ids: travel, skip: haveLarge, save: async (l) => { await db.large.bulkPut(l); bigMade += l.length } } : undefined)
         await onChanged()
       }
-      return `${fmt0(fresh.length)} foto's met locatie geïmporteerd${dupes ? ` (${fmt0(dupes)} stonden er al in via een andere bron)` : ''}${made ? `, ${fmt0(made)} voorbeelden gemaakt` : ''}${withoutLocation ? ` (${fmt0(withoutLocation)} zonder locatie overgeslagen)` : ''}.`
+      return `${fmt0(fresh.length)} foto's met locatie geïmporteerd${dupes ? ` (${fmt0(dupes)} stonden er al in via een andere bron)` : ''}${made ? `, ${fmt0(made)} voorbeelden gemaakt` : ''}${bigMade ? `, ${fmt0(bigMade)} reisfoto's in hoge kwaliteit bewaard` : ''}${withoutLocation ? ` (${fmt0(withoutLocation)} zonder locatie overgeslagen)` : ''}.`
     }
-  }, [onImport, onChanged, thumbs, setStatus])
+  }, [onImport, onChanged, thumbs, large, setStatus])
 
   // Bestanden die via het deelmenu van je telefoon naar de app zijn gestuurd (zie sw.js)
   useEffect(() => {
@@ -300,6 +312,9 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
         <label className="small muted">
           <input type="checkbox" checked={thumbs} onChange={(e) => setThumbs(e.target.checked)} /> Voorbeeldfoto's maken (duurt langer bij veel foto's)
         </label>
+        {thumbs && <label className="small muted">
+          <input type="checkbox" checked={large} onChange={(e) => setLarge(e.target.checked)} /> Reisfoto's ook in hoge kwaliteit bewaren, voor herbeleven op volledig scherm (foto's van thuis niet: dat scheelt opslag)
+        </label>}
         <p className="muted small">Alles blijft in je eigen browser. Er wordt niets geüpload.</p>
       </div>
       {status && <p className={`status ${status.kind}`} role="status">{status.kind === 'busy' && <span className="spinner" aria-hidden />}{status.text}</p>}

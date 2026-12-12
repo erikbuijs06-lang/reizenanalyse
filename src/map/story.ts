@@ -24,6 +24,7 @@ export type StoryEvent =
   | { type: 'moment'; moment: StoryMoment }
 
 const DAY = 86400000
+const lineKm = (c: P[]) => { let m = 0; for (let i = 1; i < c.length; i++) m += haversineM(c[i - 1][1], c[i - 1][0], c[i][1], c[i][0]); return m / 1000 }
 const dayStart = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime() }
 
 export function buildStory(from: number, to: number, legs: ReplayLeg[], steps: JournalStep[], photos: Photo[]): StoryEvent[] {
@@ -88,7 +89,15 @@ export async function routeHop(a: P, b: P, canUseRoads: boolean): Promise<{ coor
     const { segment } = await import('../lib/manualRoutes')
     const road = await segment('car', a, b, true).catch(() => [a, b])
     // Een echte route heeft meer dan twee punten en is niet veel langer dan logisch
-    if (road.length > 2) return { coords: road, mode: 'car' }
+    if (road.length > 2) {
+      // Flinke omweg over land (bijv. Denemarken → Noorwegen)? Dan was het waarschijnlijk de boot.
+      if (lineKm(road) > km * 1.8) {
+        const { waterRoute } = await import('../lib/seaRoute')
+        const sea = await waterRoute(a, b).catch(() => undefined)
+        if (sea && sea.length > 2 && lineKm(sea) < lineKm(road)) return { coords: sea, mode: 'water' }
+      }
+      return { coords: road, mode: 'car' }
+    }
   }
   const { waterRoute } = await import('../lib/seaRoute')
   const sea = await waterRoute(a, b).catch(() => undefined)

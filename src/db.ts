@@ -17,6 +17,8 @@ class ReizenDB extends Dexie {
   steps!: Table<JournalStep, string>
   peakTiles!: Table<PeakTile, string>
   wishes!: Table<Wish, string>
+  /** Reisfoto's in hoge kwaliteit (voor herbeleven en verhalen); los van de kleine voorbeelden */
+  large!: Table<Thumb, string>
   constructor() {
     super('mijn-reizen')
     this.version(1).stores({ trips: 'id, source, mode, start' })
@@ -30,6 +32,7 @@ class ReizenDB extends Dexie {
     this.version(9).stores({ steps: 'id, start' })
     this.version(10).stores({ peakTiles: 'key' })
     this.version(11).stores({ wishes: 'id, addedAt' })
+    this.version(12).stores({ large: 'id' })
   }
 }
 

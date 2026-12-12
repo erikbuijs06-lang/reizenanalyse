@@ -16,6 +16,20 @@ export function thumbUrl(id: string): Promise<string | undefined> {
   return p
 }
 
+const largeCache = new Map<string, Promise<string | undefined>>()
+/** Foto in hoge kwaliteit als die er is, anders het voorbeeld. */
+export function largeUrl(id: string): Promise<string | undefined> {
+  let p = largeCache.get(id)
+  if (!p) {
+    p = db.large.get(id).then((l) => {
+      if (!l) { largeCache.delete(id); return thumbUrl(id) }
+      return URL.createObjectURL(l.blob)
+    })
+    largeCache.set(id, p)
+  }
+  return p
+}
+
 /**
  * Vult alle <img data-thumb="id"> binnen een element met het juiste voorbeeld.
  * Zonder voorbeeld krijgt het omringende element de klasse "no-thumb" (toont een 📷).

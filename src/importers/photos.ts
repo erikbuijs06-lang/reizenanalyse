@@ -140,34 +140,64 @@ export async function makeThumb(blob: Blob): Promise<Blob | undefined> {
   }
 }
 
+/** Grote versie voor volledig scherm: langste zijde 1920 px, scherp op telefoon en laptop. */
+export async function makeLarge(blob: Blob, edge = 1920): Promise<Blob | undefined> {
+  try {
+    const probe = await createImageBitmap(blob)
+    const scale = Math.min(1, edge / Math.max(probe.width, probe.height))
+    const w = Math.round(probe.width * scale), h = Math.round(probe.height * scale)
+    probe.close()
+    const bmp = await createImageBitmap(blob, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' })
+    const canvas = new OffscreenCanvas(w, h)
+    canvas.getContext('2d')!.drawImage(bmp, 0, 0)
+    bmp.close()
+    return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.86 })
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Maakt voorbeelden voor alle foto's en geeft ze in porties door om op te slaan,
  * zodat er bij een grote import onderweg al iets bewaard is.
+ * Met `large`: voor die foto's ook een versie in hoge kwaliteit (via `saveLarge`).
  */
 export async function makeThumbs(
   sources: Map<string, SourceFile>,
   save: (thumbs: Thumb[]) => Promise<void>,
   onProgress?: (p: PhotoImportProgress) => void,
   skip: Set<string> = new Set(),
+  large?: { ids: Set<string>; skip: Set<string>; save: (l: Thumb[]) => Promise<void> },
 ) {
-  const todo = [...sources].filter(([id]) => !skip.has(id))
+  const wantsLarge = (id: string) => !!large && large.ids.has(id) && !large.skip.has(id)
+  const todo = [...sources].filter(([id]) => !skip.has(id) || wantsLarge(id))
   const total = todo.length
   let done = 0
   let batch: Thumb[] = []
+  let bigBatch: Thumb[] = []
   const worker = async () => {
     for (;;) {
       const next = todo.pop()
       if (!next) return
       const [id, src] = next
       try {
-        const t = await makeThumb(await src.blob())
-        if (t) batch.push({ id, blob: t })
+        const blob = await src.blob()
+        if (!skip.has(id)) {
+          const t = await makeThumb(blob)
+          if (t) batch.push({ id, blob: t })
+        }
+        if (wantsLarge(id)) {
+          const l = await makeLarge(blob)
+          if (l) bigBatch.push({ id, blob: l })
+        }
       } catch { /* overslaan */ }
       done++
       if (batch.length >= 100) { const b = batch; batch = []; await save(b) }
+      if (bigBatch.length >= 20) { const b = bigBatch; bigBatch = []; await large!.save(b) }
       if (done % 20 === 0) onProgress?.({ phase: 'voorbeelden', done, total })
     }
   }
   await Promise.all([worker(), worker(), worker()])
   if (batch.length) await save(batch)
+  if (bigBatch.length) await large!.save(bigBatch)
 }

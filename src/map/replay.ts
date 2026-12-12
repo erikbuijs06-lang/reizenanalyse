@@ -8,6 +8,11 @@ export interface ReplayLeg {
   color: string
   label: string
   start: number
+  /** Afstand van de rit (voor de kilometerteller) */
+  km?: number
+  mode?: import('../types').Mode
+  /** Nog geen weg gevonden: tijdens het herbeleven alsnog over de weg leggen */
+  needsRoute?: boolean
 }
 
 export interface ReplayStats {
