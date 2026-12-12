@@ -579,7 +579,7 @@ h2 { font-size: 1.08rem; font-weight: 700; }
 .elev-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0; }
 .map-wrap:has(.elev-panel) .timeline { display: none; }
 .wish-add { display: flex; gap: 8px; margin-bottom: 6px; }
-.wish-add input { flex: 1; font: inherit; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.wish-add input { flex: 1; min-width: 0; font: inherit; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 .wish-list { list-style: none; padding: 0; margin: 8px 0; }
 .wish-list li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .wish-list.done li { opacity: .75; }

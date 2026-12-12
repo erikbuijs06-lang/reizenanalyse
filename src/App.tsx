@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { db } from './db'
 import type { Mode, Route, Trip, TripEdit, Visit } from './types'
 import { applyEdits } from './lib/edits'
+import { localizeTrip } from './lib/subtype'
 import { MODES, MODE_ORDER } from './modes'
 import { applyFilters, comparisons, dedupe, highlights, totals, yearsIn, type Filters } from './stats'
 import { useDarkMode } from './lib/theme'
@@ -115,7 +116,7 @@ export default function App() {
     setDataVersion((v) => v + 1)
   }
 
-  const deduped = useMemo(() => dedupe(applyEdits(trips ?? [], edits)), [trips, edits])
+  const deduped = useMemo(() => dedupe(applyEdits(trips ?? [], edits).map(localizeTrip)), [trips, edits])
   const all = deduped.trips
   const sources = useMemo(() => [...new Set(all.map((t) => t.source))], [all])
   const years = useMemo(() => yearsIn(all), [all])
@@ -243,7 +244,7 @@ export default function App() {
               <RoadMatchPanel dataVersion={dataVersion} onBatch={() => setRoadsVersion((v) => v + 1)} />
               {mapRange && (
                 <div className="card range-banner">
-                  <span>{mapRange.day ? <>📅 <strong>{mapRange.label}</strong> · alles van die dag</> : <>🧳 Reis naar <strong>{mapRange.label}</strong> · {date(mapRange.from)} – {date(mapRange.to)}</>}</span>
+                  <span>{mapRange.day ? <>📅 <strong>{mapRange.label}</strong> · {mapRange.to - mapRange.from > 86400000 ? 'alles in deze periode' : 'alles van die dag'}</> : <>🧳 Reis naar <strong>{mapRange.label}</strong> · {date(mapRange.from)} – {date(mapRange.to)}</>}</span>
                   <span>
                     {!mapRange.day && <><button className="link small" onClick={() => setView('journeys')}>← Terug naar de reis</button>{' · '}</>}
                     <button className="link small" onClick={() => setMapRange(null)}>Alles tonen</button>

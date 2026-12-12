@@ -3,7 +3,7 @@ import { db } from '../db'
 import type { JournalStep, Photo, Trip, Visit } from '../types'
 import { useAchievementData } from '../achievements/useAchievementData'
 import type { Regions } from '../achievements/regions'
-import { placeName } from '../lib/placeName'
+import { journeyTitle, placeName } from '../lib/placeName'
 import { detectJourneys, guessHome, withPolarsteps, type Journey } from '../journeys'
 import { MODES, MODE_ORDER } from '../modes'
 import { date, fmt0, km } from '../lib/format'
@@ -152,7 +152,7 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
   const sel = journeys.find((j) => j.id === open)
   const journeyLines = sel ? dayLines(sel.trips) : []
   if (sel) {
-    const title = sel.name ?? placeName(sel.farthest, r)
+    const title = journeyTitle(sel, r)
     const pics = photos.filter((p) => p.takenAt >= sel.from && p.takenAt <= sel.to)
     return (
       <>
@@ -240,7 +240,7 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
                 <button key={j.id} className="journey-card" onClick={() => { setOpen(j.id); window.scrollTo({ top: 0 }) }}>
                   <CardCover photos={photos} from={j.from} to={j.to} />
                   <div className="journey-flags">{countries.map(([c]) => flag(c)).join(' ')}</div>
-                  <strong>{j.name ?? placeName(j.farthest, r)}</strong>
+                  <strong>{journeyTitle(j, r)}</strong>
                   <span className="muted small">{date(j.from)} · {j.days.length} dagen</span>
                   <ModeBar modes={j.modes} />
                   <span className="small">{km(j.km)}{j.photos ? ` · 📷 ${fmt0(j.photos)}` : ''}</span>
