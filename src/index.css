@@ -530,3 +530,8 @@ body.no-scroll { overflow: hidden; }
 .peak-ele { font-weight: 800; font-variant-numeric: tabular-nums; }
 .peaks-fetch { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin-top: 8px; }
 .peaks-fetch p { margin: 0; }
+.sources { border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.sources-table { width: 100%; border-collapse: collapse; }
+.sources-table td { padding: 5px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.sources-table tr.stale td:first-child { color: #c2410c; }
+.sources-table .num { text-align: right; font-variant-numeric: tabular-nums; }

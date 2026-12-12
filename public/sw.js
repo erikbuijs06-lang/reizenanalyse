@@ -11,12 +11,26 @@ self.addEventListener('install', (e) => {
 })
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== 'mijn-reizen-gedeeld').map((k) => caches.delete(k)))).then(() => self.clients.claim()))
 })
 
 self.addEventListener('fetch', (e) => {
   const req = e.request
   const url = new URL(req.url)
+  // Gedeeld vanuit een andere app (deelmenu van je telefoon): bestanden even bewaren en de app openen
+  if (req.method === 'POST' && url.pathname === `${BASE}share-target`) {
+    e.respondWith((async () => {
+      const form = await req.formData()
+      const cache = await caches.open('mijn-reizen-gedeeld')
+      let i = 0
+      for (const f of form.getAll('files')) {
+        if (!(f instanceof File)) continue
+        await cache.put(`${BASE}gedeeld/${Date.now()}-${i++}/${encodeURIComponent(f.name)}`, new Response(f, { headers: { 'content-type': f.type || 'application/octet-stream', 'x-name': encodeURIComponent(f.name) } }))
+      }
+      return Response.redirect(`${BASE}?gedeeld=${i}`, 303)
+    })())
+    return
+  }
   // Alleen eigen bestanden; kaarttegels, routeserver enz. gewoon via internet
   if (req.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith(BASE)) return
   if (req.mode === 'navigate') {

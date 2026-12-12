@@ -9,6 +9,8 @@ import {
   downloadBackup, lastBackupAt, looksLikeBackup, markImported, requestPersistentStorage, restoreBackup, storageInfo,
 } from '../lib/backup'
 import { date, fmt0 } from '../lib/format'
+import { SourcesOverview } from './SourcesOverview'
+import { stampImport } from '../lib/sources'
 
 interface Props {
   hasData: boolean
@@ -65,6 +67,7 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
             setStatus({ kind: 'busy', text: 'Polarsteps inlezen…' })
             const ps = await importPolarsteps(entries)
             await db.steps.bulkPut(ps.steps)
+            stampImport('polarsteps')
             await db.visits.filter((v) => v.id.startsWith('polarsteps-loc:')).delete() // route-punten van een eerdere import
             await onImport({ trips: [], visits: ps.visits })
             const withText = ps.steps.filter((x) => x.description).length
@@ -181,6 +184,7 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
 
     /** Google Maps-geschiedenis ("Mijn activiteit") of gelabelde plaatsen opslaan. */
     async function importMapsJson(data: unknown, label: string): Promise<string> {
+      stampImport('maps')
       const { looksLikeLabeledPlaces, parseLabeledPlaces, parseMapsActivity } = await import('../importers/mapsActivity')
       if (looksLikeLabeledPlaces(data)) {
         const items = parseLabeledPlaces(data)
@@ -209,6 +213,7 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
       }
       const existingThumbs = new Set(await db.thumbs.toCollection().primaryKeys())
       await db.photos.bulkPut(photos.map((p) => ({ ...p, hasThumb: existingThumbs.has(p.id) || undefined })))
+      stampImport('photos')
       await onChanged()
       let made = 0
       if (thumbs && thumbSources.size) {
@@ -222,6 +227,24 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
       return `${fmt0(photos.length)} foto's met locatie geïmporteerd${made ? `, ${fmt0(made)} voorbeelden gemaakt` : ''}${withoutLocation ? ` (${fmt0(withoutLocation)} zonder locatie overgeslagen)` : ''}.`
     }
   }, [onImport, onChanged, thumbs, setStatus])
+
+  // Bestanden die via het deelmenu van je telefoon naar de app zijn gestuurd (zie sw.js)
+  useEffect(() => {
+    if (!new URLSearchParams(location.search).has('gedeeld') || !('caches' in window)) return
+    ;(async () => {
+      const cache = await caches.open('mijn-reizen-gedeeld')
+      const files: File[] = []
+      for (const req of await cache.keys()) {
+        const res = await cache.match(req)
+        if (!res) continue
+        const name = decodeURIComponent(res.headers.get('x-name') ?? req.url.split('/').pop() ?? 'bestand')
+        files.push(new File([await res.blob()], name, { type: res.headers.get('content-type') ?? '' }))
+        await cache.delete(req)
+      }
+      history.replaceState(null, '', location.pathname)
+      if (files.length) { setOpen(true); handleFiles(files) }
+    })().catch(() => {})
+  }, [handleFiles])
 
   const body = (
     <>
@@ -285,6 +308,7 @@ function DataManager({ hasData, hiddenCount, onChanged, busy, setStatus, onClear
 
   return (
     <div className="data-manager">
+      {hasData && <SourcesOverview version={info} />}
       {info && hasData && (
         <p className="small">
           <strong>Bewaard in deze browser:</strong> {fmt0(info.trips)} verplaatsingen, {fmt0(info.visits)} bezoeken, {fmt0(info.photos)} foto's

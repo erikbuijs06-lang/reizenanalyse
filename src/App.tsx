@@ -69,6 +69,8 @@ export default function App() {
     replaceSource?: Trip['source'],
     replaceRange?: { source: Trip['source']; from: number; to: number },
   ) {
+    const { stampImport } = await import('./lib/sources')
+    for (const src of new Set([...data.trips.map((t) => t.source), ...(data.visits ?? []).map((v) => v.source)])) stampImport(src)
     await db.transaction('rw', db.trips, db.visits, db.routes, async () => {
       if (replaceRange) {
         // Bijv. een nieuwe NS-export: oude reizen van die bron in dezelfde periode vervangen.
