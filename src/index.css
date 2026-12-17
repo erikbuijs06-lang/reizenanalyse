@@ -989,3 +989,67 @@ a, .link { color: var(--accent); }
 .journey-editor-grid input { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); min-width: 0; }
 .journey-editor p { margin: 0; }
 .journeys-actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+
+/* ---------- Waar was dit? ---------- */
+.game { position: fixed; inset: 0; z-index: 300; background: #0f1114; color: #f2f3f5; display: flex; flex-direction: column; }
+.game-top { display: flex; align-items: center; gap: 14px; padding: 10px 16px; padding-top: calc(10px + env(safe-area-inset-top)); border-bottom: 1px solid #262a30; }
+.game-top strong { font-family: var(--display); font-size: 1.2rem; }
+.game-round { color: #a3abb5; font-variant-numeric: tabular-nums; }
+.game-close { margin-left: auto; width: 38px; height: 38px; border-radius: 6px; border: 1px solid #333840; background: none; color: inherit; padding: 0; }
+.game-setup { max-width: 620px; width: 100%; margin: 0 auto; padding: 28px 20px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
+.game-setup h2 { font-size: clamp(1.8rem, 5vw, 2.6rem); margin: 0; }
+.game-setup p { margin: 0; color: #c4cad1; line-height: 1.5; }
+.game-setup label { display: flex; flex-direction: column; gap: 6px; color: #c4cad1; }
+.game-setup select { font: inherit; padding: 10px 12px; border-radius: 6px; background: #1a1d21; color: inherit; border: 1px solid #333840; }
+.game-setup fieldset { border: 1px solid #333840; border-radius: 8px; padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+.game-setup fieldset label { flex-direction: row; align-items: center; gap: 8px; color: #e4e7eb; }
+.game-setup legend { color: #a3abb5; padding: 0 4px; }
+.game-consent { flex-direction: row !important; align-items: flex-start; gap: 6px !important; }
+.game-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.game .btn-text { color: #8fb8ff; }
+.game .muted { color: #8b939d; }
+.game-status { display: flex; align-items: center; gap: 8px; }
+
+.game-stage { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; }
+.game-view { position: relative; min-height: 0; background: #000; }
+.pano { position: absolute; inset: 0; overflow: hidden; }
+.pano.flat img { position: relative; width: 100%; height: 100%; object-fit: contain; }
+.pano-bg { position: absolute; inset: -30px; background: center/cover; filter: blur(28px) brightness(.45); }
+.pano.sphere { background-repeat: repeat-x; cursor: grab; touch-action: none; }
+.pano.sphere:active { cursor: grabbing; }
+.pano-tools { position: absolute; left: 12px; top: 12px; display: flex; flex-direction: column; gap: 4px; }
+.pano-tools button { width: 36px; height: 36px; padding: 0; border-radius: 6px; border: 0; background: rgba(15,17,20,.75); color: #fff; font-size: 1.1rem; }
+.pano-hint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: rgba(15,17,20,.7); padding: 3px 10px; border-radius: 4px; font-size: .85rem; pointer-events: none; }
+.game-credit { position: absolute; left: 10px; bottom: 8px; background: rgba(15,17,20,.7); padding: 2px 8px; border-radius: 4px; color: #c4cad1; }
+
+.game-map { position: absolute; right: 16px; bottom: 16px; width: min(380px, 40vw); height: 280px; border-radius: 8px; overflow: hidden; border: 2px solid #0f1114;
+  box-shadow: 0 8px 30px rgba(0,0,0,.5); display: flex; flex-direction: column; background: #1a1d21; transition: width .25s, height .25s; z-index: 2; }
+.game-stage.map-big .game-map { width: min(760px, 70vw); height: min(560px, 70vh); }
+.game-map-canvas { flex: 1; min-height: 0; }
+.game-map-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; background: #1a1d21; }
+.game-map-bar .btn-primary { flex: 1; justify-content: center; }
+.guess-pin { width: 22px; height: 30px; background: no-repeat center/contain; }
+.guess-pin.mine { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 30'%3E%3Cpath d='M11 29S2 17 2 11a9 9 0 0 1 18 0c0 6-9 18-9 18z' fill='%230b4f9c' stroke='white' stroke-width='2'/%3E%3C/svg%3E"); }
+.guess-pin.answer { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 30'%3E%3Cpath d='M11 29S2 17 2 11a9 9 0 0 1 18 0c0 6-9 18-9 18z' fill='%23f2c200' stroke='%2316191d' stroke-width='2'/%3E%3C/svg%3E"); }
+
+.game-reveal { position: absolute; left: 16px; bottom: 16px; width: min(380px, calc(100% - 32px)); background: #1a1d21; border: 1px solid #333840; border-radius: 8px; padding: 16px; z-index: 3;
+  display: flex; flex-direction: column; gap: 8px; }
+.game-reveal p { margin: 0; color: #c4cad1; }
+.game-points strong { font-family: var(--display); font-size: 2.4rem; color: #f2c200; }
+.game-memory { font-size: .95rem; }
+.game-results { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
+.game-results li { display: grid; grid-template-columns: 1fr auto 70px; gap: 12px; padding: 10px 0; border-bottom: 1px solid #262a30; }
+.game-results strong { text-align: right; font-variant-numeric: tabular-nums; }
+.game-done h2 .muted { font-size: 1rem; }
+
+@media (max-width: 760px) {
+  .game-map { left: 0; right: 0; bottom: 0; width: auto; height: 38%; border-radius: 10px 10px 0 0; border: 0; }
+  .game-stage.map-big .game-map { width: auto; height: 72%; }
+  .game-reveal { left: 8px; right: 8px; width: auto; bottom: auto; top: 8px; }
+  .pano-hint { display: none; }
+}
+.game-invite { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 20px; border-radius: var(--radius); background: #16191d; color: #f2f3f5; margin-bottom: 14px; }
+.game-invite h2 { margin: 0 0 4px; font-size: 1.5rem; }
+.game-invite p { margin: 0; color: #c4cad1; max-width: 620px; }
+@media (max-width: 640px) { .game-invite { flex-direction: column; align-items: flex-start; } }
+.game-top strong, .game-round { white-space: nowrap; } @media (max-width: 640px) { .game-top { gap: 10px; } .game-top strong { font-size: 1.05rem; } .game-round { font-size: .85rem; overflow: hidden; text-overflow: ellipsis; } }

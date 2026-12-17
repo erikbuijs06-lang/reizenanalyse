@@ -26,6 +26,7 @@ const JourneysView = lazy(() => import('./components/JourneysView'))
 const KnowledgeView = lazy(() => import('./components/KnowledgeView'))
 const RegionPage = lazy(() => import('./components/RegionPage'))
 const Overview = lazy(() => import('./components/Overview'))
+const GuessGame = lazy(() => import('./components/GuessGame'))
 const Wrapped = lazy(() => import('./components/Wrapped').then((m) => ({ default: m.Wrapped })))
 
 export default function App() {
@@ -36,6 +37,8 @@ export default function App() {
   /** Van tabblad wisselen: bovenaan de pagina beginnen */
   const setView = (v: typeof view) => { setViewRaw(v); if (v !== view) window.scrollTo({ top: 0 }) }
   const [dataOpen, setDataOpen] = useState(false)
+  /** Het spel "Waar was dit?" (eventueel met één reis) */
+  const [game, setGame] = useState<{ journeyId?: string } | null>(null)
   const [backupStale, setBackupStale] = useState(false)
   /** Reis die het reizen-tabblad meteen openklapt (vanaf het overzicht) */
   const [openJourney, setOpenJourney] = useState<{ id: string; at: number } | null>(null)
@@ -154,6 +157,7 @@ export default function App() {
 
       <ImportPanel hasData={hasData} open={dataOpen} onOpenChange={setDataOpen} onImport={handleImport} onChanged={handleChanged} onClear={handleClear} hiddenCount={edits.filter((e) => e.hidden).length} />
       {view === 'overview' && <BackupReminder hasData={hasData} dataVersion={dataVersion} />}
+      {game && <Suspense fallback={null}><GuessGame allTrips={all} dataVersion={dataVersion} journeyId={game.journeyId} onClose={() => setGame(null)} /></Suspense>}
       {wrappedYear !== null && (
         <Suspense fallback={null}><Wrapped allTrips={all} dataVersion={dataVersion} year={wrappedYear} onClose={() => setWrappedYear(null)} /></Suspense>
       )}
@@ -206,7 +210,7 @@ export default function App() {
                 onOpenJourney={(id) => { setOpenJourney({ id, at: Date.now() }); setView('journeys') }}
                 onRelive={(r) => { setMapRange(r); setMapFocus({ kind: 'relive', ...r, at: Date.now() }); setView('map') }}
                 onWrapped={(y) => setWrappedYear(y)}
-                onGo={(to) => { if (to === 'map') { setMapRange(null); setMapFocus(null) } setView(to) }} />
+                onGo={(to) => { if (to === 'game') { setGame({}); return } if (to === 'map') { setMapRange(null); setMapFocus(null) } setView(to) }} />
             </Suspense>
           ) : view === 'maps' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
@@ -219,7 +223,8 @@ export default function App() {
           ) : view === 'journeys' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
               <JourneysView key={openJourney?.at ?? 'reizen'} initialOpen={openJourney?.id} allTrips={all} dataVersion={dataVersion} onShowOnMap={(r) => { setMapRange(r); setView('map') }}
-                onRelive={(r) => { setMapRange(r); setMapFocus({ kind: 'relive', ...r, at: Date.now() }); setView('map') }} />
+                onRelive={(r) => { setMapRange(r); setMapFocus({ kind: 'relive', ...r, at: Date.now() }); setView('map') }}
+                onPlay={(id) => setGame({ journeyId: id })} />
             </Suspense>
           ) : view === 'region' && regionPage ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
@@ -229,6 +234,10 @@ export default function App() {
             </Suspense>
           ) : view === 'knowledge' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
+              <section className="game-invite">
+                <div><h2>Waar was dit?</h2><p>Raad op de kaart waar je eigen foto's en straatbeelden langs je routes gemaakt zijn. Hoe dichterbij, hoe meer punten.</p></div>
+                <button className="btn-primary" onClick={() => setGame({})}>Spelen</button>
+              </section>
               <KnowledgeView allTrips={all} dataVersion={dataVersion} dark={dark}
                 onShowStreets={(code) => { setMapRange(null); setMapFocus({ kind: 'streets', code, at: Date.now() }); setView('map') }}
                 onShowKnowledgeMap={() => { setMapRange(null); setMapFocus({ kind: 'knowledge', at: Date.now() }); setView('map') }}

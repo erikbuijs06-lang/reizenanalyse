@@ -109,11 +109,13 @@ function CoverImg({ photo }: { photo: Photo }) {
   return <div className="cover-cell" style={src ? { backgroundImage: `url(${src})` } : undefined} />
 }
 
-export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRelive, initialOpen }: {
+export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRelive, initialOpen, onPlay }: {
   allTrips: Trip[]; dataVersion: number; onShowOnMap: (range: { from: number; to: number; label: string }) => void
   onRelive: (range: { from: number; to: number; label: string }) => void
   /** Meteen deze reis openen (vanaf het overzicht) */
   initialOpen?: string | null
+  /** "Waar was dit?" spelen met deze reis */
+  onPlay?: (journeyId: string) => void
 }) {
   const { data, loading, error } = useAchievementData(allTrips, dataVersion)
   const [visits, setVisits] = useState<Visit[]>([])
@@ -194,6 +196,7 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
           </div>
           <div className="import-actions">
             <button onClick={() => onShowOnMap({ from: sel.from, to: sel.to, label: title })}>🗺️ Toon op de kaart</button>
+            {onPlay && <button onClick={() => onPlay(sel.id)}>📍 Speel „Waar was dit?” met deze reis</button>}
           </div>
         </section>
         <section className="card story">
