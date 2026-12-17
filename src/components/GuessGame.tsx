@@ -180,6 +180,13 @@ export default function GuessGame({ allTrips, dataVersion, journeyId, onClose }:
     setGuesses((g) => [...g, { ...pin, km, points: score(km, scale) }])
     setPhase('reveal'); setMapBig(true)
   }
+  /** Ronde overslaan (bijv. als het beeld niet laadt): telt als 0 punten */
+  const skip = () => {
+    const r = rounds[idx]
+    if (!r) return
+    setGuesses((g) => [...g, { lat: r.lat, lng: r.lng, km: 0, points: 0 }])
+    setPhase('reveal'); setMapBig(true)
+  }
   const next = () => {
     if (idx + 1 >= rounds.length) {
       const total = guesses.reduce((a, g) => a + g.points, 0)
@@ -248,8 +255,8 @@ export default function GuessGame({ allTrips, dataVersion, journeyId, onClose }:
         <div className={`game-stage ${mapBig ? 'map-big' : ''}`}>
           <div className="game-view">
             {r.kind === 'photo'
-              ? (r.src ? <PanoView src={r.src} pano={false} alt="Een van je foto's" /> : <div className="pano" />)
-              : <PanoView key={r.img.id} src={r.img.url} pano={r.img.pano} alt="Straatbeeld" />}
+              ? <PanoView key={r.photo.id} src={r.src} pano={false} alt="Een van je foto's" onSkip={skip} />
+              : <PanoView key={r.img.id} src={r.img.url} pano={r.img.pano} alt="Straatbeeld" onSkip={skip} />}
             {r.kind === 'street' && <div className="game-credit small">Beeld: Panoramax{r.img.by ? ` · ${r.img.by}` : ''} · CC BY-SA 4.0</div>}
           </div>
           <div className="game-map">
@@ -257,6 +264,7 @@ export default function GuessGame({ allTrips, dataVersion, journeyId, onClose }:
             {phase === 'play' && (
               <div className="game-map-bar">
                 <button className="btn-text" onClick={() => setMapBig(!mapBig)}>{mapBig ? 'Kaart kleiner' : 'Kaart groter'}</button>
+                <button className="btn-text" onClick={skip}>Overslaan</button>
                 <button className="btn-primary" disabled={!pin} onClick={guess}>{pin ? 'Raad' : 'Zet een speld op de kaart'}</button>
               </div>
             )}

@@ -16,6 +16,7 @@ import { DistanceOverTime, ModeSplit, WeekHeatmap, YearComparison } from './comp
 import { RecordsTable, TripsTable } from './components/Tables'
 import { Search } from './components/Search'
 import { Icon } from './components/Icon'
+import { ErrorBoundary } from './components/ErrorBoundary'
 
 // De kaart is een groot onderdeel: pas laden als je hem opent.
 const MapView = lazy(() => import('./components/MapView'))
@@ -157,7 +158,7 @@ export default function App() {
 
       <ImportPanel hasData={hasData} open={dataOpen} onOpenChange={setDataOpen} onImport={handleImport} onChanged={handleChanged} onClear={handleClear} hiddenCount={edits.filter((e) => e.hidden).length} />
       {view === 'overview' && <BackupReminder hasData={hasData} dataVersion={dataVersion} />}
-      {game && <Suspense fallback={null}><GuessGame allTrips={all} dataVersion={dataVersion} journeyId={game.journeyId} onClose={() => setGame(null)} /></Suspense>}
+      {game && <ErrorBoundary title="Het spel liep vast" onClose={() => setGame(null)}><Suspense fallback={<div className="game"><p className="game-setup">Spel laden…</p></div>}><GuessGame allTrips={all} dataVersion={dataVersion} journeyId={game.journeyId} onClose={() => setGame(null)} /></Suspense></ErrorBoundary>}
       {wrappedYear !== null && (
         <Suspense fallback={null}><Wrapped allTrips={all} dataVersion={dataVersion} year={wrappedYear} onClose={() => setWrappedYear(null)} /></Suspense>
       )}

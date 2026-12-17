@@ -1053,3 +1053,11 @@ a, .link { color: var(--accent); }
 .game-invite p { margin: 0; color: #c4cad1; max-width: 620px; }
 @media (max-width: 640px) { .game-invite { flex-direction: column; align-items: flex-start; } }
 .game-top strong, .game-round { white-space: nowrap; } @media (max-width: 640px) { .game-top { gap: 10px; } .game-top strong { font-size: 1.05rem; } .game-round { font-size: .85rem; overflow: hidden; text-overflow: ellipsis; } }
+/* Spel: vaste lay-out (zonder grid, want Safari gaf de beeldzone soms 0 hoogte) */
+.game-stage { display: block; position: relative; flex: 1 1 auto; min-height: 0; }
+.game-view { position: absolute; inset: 0; }
+.pano-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #c4cad1; text-align: center; padding: 20px; }
+.pano-state p { margin: 0; }
+.error-screen { position: fixed; inset: 0; z-index: 400; background: #0f1114; color: #f2f3f5; padding: 40px 24px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.error-screen pre { white-space: pre-wrap; background: #1a1d21; padding: 12px; border-radius: 6px; max-width: 100%; overflow: auto; }
+@media (max-width: 760px) { .game-map-bar { flex-wrap: wrap; } }
