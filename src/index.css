@@ -974,3 +974,18 @@ a, .link { color: var(--accent); }
 .almost-bar span { display: block; height: 100%; background: var(--signal); }
 .story-day.quiet { display: flex; align-items: baseline; gap: 14px; padding: 12px 0; } .story-day.quiet p { margin: 0; color: var(--text-2); }
 .data-btn { position: relative; } .data-btn-dot { position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--signal); border: 2px solid var(--bg); }
+/* Route aanpassen */
+.draw-help { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; color: var(--text-2); }
+.draw-handle { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: grab; }
+.draw-handle.first { background: #1d7a3a; border-color: #fff; }
+.draw-handle.last { background: #b4232a; border-color: #fff; }
+.draw-handle.selected { width: 22px; height: 22px; background: var(--signal); border-color: #16191d; }
+@media (pointer: coarse) { .draw-handle { width: 22px; height: 22px; } .draw-handle.selected { width: 28px; height: 28px; } }
+/* Reis aanpassen */
+.journey-editor { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.journey-editor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.journey-editor-grid label { display: flex; flex-direction: column; gap: 3px; font-size: .9rem; color: var(--text-2); }
+.journey-editor-grid label.wide { grid-column: 1 / -1; }
+.journey-editor-grid input { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); min-width: 0; }
+.journey-editor p { margin: 0; }
+.journeys-actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }

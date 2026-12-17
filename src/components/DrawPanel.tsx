@@ -12,6 +12,12 @@ export interface DrawState {
   when: string // datetime-local
   returnTrip: boolean
   saving?: boolean
+  /** Bezig met de route van een bestaande rit */
+  edit?: { tripId: string; manual: boolean; hadRoute: boolean }
+  /** Gekozen punt (om weg te halen) */
+  selected?: number
+  /** Er is iets veranderd sinds het begin */
+  changed?: boolean
 }
 
 const DRAW_MODES: Mode[] = ['car', 'cycling', 'walking', 'running', 'train', 'transit', 'flight', 'water']
@@ -27,11 +33,41 @@ interface Props {
   onClear: () => void
   onSave: () => void
   onCancel: () => void
+  /** Route aanpassen: het gekozen punt weghalen */
+  onRemove?: () => void
+  /** Route aanpassen: terug naar de oorspronkelijke route */
+  onReset?: () => void
 }
 
 /** Paneel boven de kaart tijdens het intekenen van een rit. */
-export function DrawPanel({ s, meters, busy, consent, onChange, onConsent, onUndo, onClear, onSave, onCancel }: Props) {
+export function DrawPanel({ s, meters, busy, consent, onChange, onConsent, onUndo, onClear, onSave, onCancel, onRemove, onReset }: Props) {
   const followable = s.mode !== 'flight' && s.mode !== 'other'
+  const tap = matchMedia('(pointer: coarse)').matches ? 'Tik' : 'Klik'
+  if (s.edit) {
+    return (
+      <div className="draw-panel">
+        <div className="draw-head"><strong>Route aanpassen</strong><span className="muted small">{s.name}</span></div>
+        <ul className="draw-help small">
+          <li><strong>Sleep</strong> een punt om de route te verleggen.</li>
+          <li><strong>{tap}</strong> op de kaart om een tussenpunt toe te voegen; het komt vanzelf op de goede plek in de route.</li>
+          <li><strong>{tap}</strong> op een punt om het te kiezen en weg te halen.</li>
+        </ul>
+        {followable && (
+          <label className="small">
+            <input type="checkbox" checked={s.follow && (s.mode === 'train' || s.mode === 'water' || consent)} onChange={(e) => { if (s.mode !== 'train' && s.mode !== 'water' && e.target.checked && !consent) onConsent(true); onChange({ follow: e.target.checked }) }} />
+            {' '}Nieuwe stukken over de weg leggen <span className="muted">(via de routeserver van OpenStreetMap; anders een rechte lijn)</span>
+          </label>
+        )}
+        <div className="draw-stats small">{s.points.length} punten · {km(meters / 1000)}{busy ? ' · route zoeken…' : ''}{s.changed ? '' : ' · nog niets veranderd'}</div>
+        <div className="import-actions">
+          {s.selected !== undefined && <button onClick={onRemove} disabled={s.points.length <= 2}>Punt weghalen</button>}
+          <button className="primary" onClick={onSave} disabled={!s.changed || busy || s.saving}>Route opslaan</button>
+          <button className="link" onClick={onCancel}>Annuleren</button>
+        </div>
+        {s.edit.hadRoute && !s.edit.manual && <button className="link small" onClick={onReset}>Oorspronkelijke route terugzetten</button>}
+      </div>
+    )
+  }
   return (
     <div className="draw-panel">
       <div className="draw-head"><strong>✏️ Rit intekenen</strong><span className="muted small">{matchMedia('(pointer: coarse)').matches ? 'tik' : 'klik'} punten op de kaart</span></div>

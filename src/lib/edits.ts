@@ -28,6 +28,11 @@ export function applyEdits(trips: Trip[], edits: TripEdit[]): Trip[] {
     if (e?.hidden || e?.mergedInto) continue
     let r = t
     if (e?.mode || e?.name) r = { ...r, ...(e.mode ? { mode: e.mode } : {}), ...(e.name ? { name: e.name } : {}), edited: true }
+    if (e?.start !== undefined) r = { ...r, start: e.start, edited: true }
+    if (e?.route && e.route.length >= 4) {
+      const f = e.route
+      r = { ...r, editedRoute: f, startLng: f[0], startLat: f[1], endLng: f[f.length - 2], endLat: f[f.length - 1], ...(e.distanceM ? { distanceM: e.distanceM } : {}), edited: true }
+    }
     const x = extra.get(t.id)
     if (x) {
       const endAt = x.end.start + x.end.elapsedS * 1000

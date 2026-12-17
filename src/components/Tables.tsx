@@ -37,7 +37,7 @@ export function RecordsTable({ trips }: { trips: Trip[] }) {
 
 type SortKey = 'start' | 'distanceM' | 'durationS' | 'elevationGainM'
 
-export function TripsTable({ trips, all = trips, onChanged }: { trips: Trip[]; all?: Trip[]; onChanged?: () => Promise<void> }) {
+export function TripsTable({ trips, all = trips, onChanged, onEditRoute }: { trips: Trip[]; all?: Trip[]; onChanged?: () => Promise<void>; onEditRoute?: (tripId: string) => void }) {
   const [sort, setSort] = useState<SortKey>('start')
   const [editing, setEditing] = useState<string | null>(null)
   const [limit, setLimit] = useState(25)
@@ -67,7 +67,7 @@ export function TripsTable({ trips, all = trips, onChanged }: { trips: Trip[]; a
                 {onChanged && <td><button className="link" title="Bewerken" onClick={() => setEditing(editing === t.id ? null : t.id)}>{t.edited ? '✏️*' : '✏️'}</button></td>}
               </tr>
               {editing === t.id && onChanged && (
-                <tr><td colSpan={8}><TripEditor trip={t} all={all} onDone={async () => { setEditing(null); await onChanged() }} /></td></tr>
+                <tr><td colSpan={8}><TripEditor trip={t} all={all} onEditRoute={onEditRoute ? () => onEditRoute(t.id) : undefined} onDone={async () => { setEditing(null); await onChanged() }} /></td></tr>
               )}
               </Fragment>
             ))}

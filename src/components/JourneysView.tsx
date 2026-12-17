@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { db } from '../db'
-import type { JournalStep, Photo, Trip, Visit } from '../types'
+import type { JourneyEdit, JournalStep, Photo, Trip, Visit } from '../types'
 import { useAchievementData } from '../achievements/useAchievementData'
 import type { Regions } from '../achievements/regions'
 import { journeyTitle, placeName } from '../lib/placeName'
-import { detectJourneys, guessHome, withPolarsteps, type Journey } from '../journeys'
+import { applyJourneyEdits, detectJourneys, guessHome, withPolarsteps, type Journey } from '../journeys'
 import { MODES, MODE_ORDER } from '../modes'
 import { date, fmt0, km } from '../lib/format'
 import { RouteSketch } from './RouteSketch'
+import { JourneyEditor } from './JourneyEditor'
 import { thumbUrl } from '../lib/thumbs'
 
 const flag = (code: string) =>
@@ -119,6 +120,9 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
   const [photos, setPhotos] = useState<Photo[]>([])
   const [steps, setSteps] = useState<JournalStep[]>([])
   const [open, setOpen] = useState<string | null>(initialOpen ?? null)
+  /** Formulier open: een nieuwe reis toevoegen, of de geopende reis aanpassen */
+  const [editing, setEditing] = useState<'new' | 'sel' | null>(null)
+  const doneEditing = async (id?: string | null) => { await reloadEdits(); setEditing(null); if (id !== undefined) setOpen(id) }
   useEffect(() => {
     db.visits.toArray().then((v) => setVisits(v as Visit[]))
     db.photos.orderBy('takenAt').toArray().then(setPhotos)
@@ -126,7 +130,10 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
   }, [dataVersion])
 
   const home = useMemo(() => data?.extremes.home ?? guessHome(allTrips, data?.points), [data, allTrips])
-  const journeys = useMemo(() => withPolarsteps(detectJourneys(allTrips, visits, home, photos, data?.points), steps, allTrips, photos, home), [allTrips, visits, home, photos, data, steps])
+  const [jEdits, setJEdits] = useState<JourneyEdit[]>([])
+  const reloadEdits = () => db.journeyEdits.toArray().then(setJEdits).catch(() => {})
+  useEffect(() => { reloadEdits() }, [dataVersion])
+  const journeys = useMemo(() => applyJourneyEdits(withPolarsteps(detectJourneys(allTrips, visits, home, photos, data?.points), steps, allTrips, photos, home), jEdits, allTrips, photos, home), [allTrips, visits, home, photos, data, steps, jEdits])
   // Lijnen van de ritten in de geopende reis (over de weg gelegd als dat er is, anders je eigen route)
   const [geom, setGeom] = useState<Map<string, number[]>>(new Map())
   useEffect(() => {
@@ -147,8 +154,12 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
 
   if (error) return <p className="card status error">{error}</p>
   if (loading || !data) return <p className="card muted">Reizen zoeken…</p>
-  if (!home && !journeys.length) return <p className="card muted">Ik weet nog niet waar je woont. Importeer je Google Tijdlijn of label "Thuis" in Google Maps, dan herken ik je reizen.</p>
-  if (!journeys.length) return <p className="card muted">Nog geen reizen gevonden: dat zijn minstens twee dagen achter elkaar meer dan 75 km van huis.</p>
+  if (!journeys.length) return (
+    <section className="card">
+      <p className="muted">{home ? 'Nog geen reizen gevonden: dat zijn minstens twee dagen achter elkaar meer dan 75 km van huis.' : 'Ik weet nog niet waar je woont. Importeer je Google Tijdlijn of label "Thuis" in Google Maps, dan herken ik je reizen.'}</p>
+      {editing === 'new' ? <JourneyEditor onDone={doneEditing} /> : <button className="btn-primary" onClick={() => setEditing('new')}>＋ Zelf een reis toevoegen</button>}
+    </section>
+  )
 
   const r = data.regionsData
   const sel = journeys.find((j) => j.id === open)
@@ -159,7 +170,16 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
     return (
       <>
         <section className="card journey-detail">
-          <button className="link small" onClick={() => setOpen(null)}>← Alle reizen</button>
+          <div className="journeys-actions">
+            <button className="link small" onClick={() => { setOpen(null); setEditing(null) }}>← Alle reizen</button>
+            {editing !== 'sel' && <button className="btn-text" onClick={() => setEditing('sel')}>Reis aanpassen</button>}
+            {sel.edited && <span className="muted small">door jou aangepast</span>}
+          </div>
+          {editing === 'sel' && (() => {
+            // Samenvoegen kan met de reis die erna komt (binnen twee maanden)
+            const later = journeys.filter((j) => j.from > sel.from && j.from - sel.to < 60 * 86400000).sort((a, b) => a.from - b.from)[0]
+            return <JourneyEditor key={sel.id} journey={sel} title={title} next={later ? { j: later, title: journeyTitle(later, r) } : undefined} onDone={doneEditing} />
+          })()}
           <Cover photos={pics} journey={sel} title={title} sub={`${date(sel.from)} – ${date(sel.to)} · ${sel.days.length} dagen · ${countriesOf(sel, r).map(([c, n]) => `${flag(c)} ${n}`).join(', ')}`} />
           <button className="relive-btn" onClick={() => onRelive({ from: sel.from, to: sel.to, label: title })}>▶ Herbeleef deze reis</button>
           <div className="tiles">
@@ -245,11 +265,13 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
           <p className="small">Automatisch herkend: minstens twee dagen achter elkaar meer dan 75 km van huis.</p>
         </div>
         <div className="journeys-total">
+          <div><button className="btn-text" onClick={() => setEditing(editing === 'new' ? null : 'new')}>＋ Reis toevoegen</button></div>
           <div><strong>{journeys.length}</strong><span>reizen</span></div>
           <div><strong>{fmt0(journeys.reduce((s, j) => s + j.days.length, 0))}</strong><span>dagen op pad</span></div>
           <div><strong>{fmt0(journeys.reduce((s, j) => s + j.km, 0))}</strong><span>kilometer</span></div>
         </div>
       </section>
+      {editing === 'new' && <JourneyEditor onDone={doneEditing} />}
       {[...byYear.entries()].map(([y, js]) => (
         <section key={y} className="journey-year">
           <h2>{y}</h2>
@@ -259,7 +281,7 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
               return (
                 <button key={j.id} className="journey-card" onClick={() => { setOpen(j.id); window.scrollTo({ top: 0 }) }}>
                   <CardCover photos={photos} journey={j} />
-                  <div className="journey-flags">{countries.map(([c]) => flag(c)).join(' ')}</div>
+                  {countries.length > 0 && <div className="journey-flags">{countries.map(([c]) => flag(c)).join(" ")}</div>}
                   <strong>{journeyTitle(j, r)}</strong>
                   <span className="muted small">{date(j.from)} · {j.days.length} dagen</span>
                   <ModeBar modes={j.modes} />
@@ -270,6 +292,16 @@ export default function JourneysView({ allTrips, dataVersion, onShowOnMap, onRel
           </div>
         </section>
       ))}
+      {jEdits.some((e) => e.hidden && !e.manual) && (
+        <details className="hidden-journeys small">
+          <summary>Verwijderde reizen ({jEdits.filter((e) => e.hidden && !e.manual).length})</summary>
+          <ul>
+            {jEdits.filter((e) => e.hidden && !e.manual).map((e) => (
+              <li key={e.id}>{e.name ?? `Reis vanaf ${e.id}`} <button className="btn-text" onClick={async () => { await db.journeyEdits.delete(e.id); await reloadEdits() }}>Terughalen</button></li>
+            ))}
+          </ul>
+        </details>
+      )}
     </>
   )
 }

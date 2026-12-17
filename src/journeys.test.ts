@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detectJourneys } from './journeys'
+import { applyJourneyEdits, detectJourneys, guessHome, journeyForRange, type Journey } from './journeys'
 import type { Trip } from './types'
 
 const home = { lat: 52.09, lng: 5.12 } // Utrecht
@@ -40,5 +40,41 @@ describe('rustdagen', () => {
     const js = detectJourneys([T(3, 50.85, 4.35), T(6, 50.85, 4.35), T(7, 50.85, 4.35)], [], home)
     expect(js).toHaveLength(1)
     expect(js[0].days).toHaveLength(5)
+  })
+})
+
+describe('reizen aanpassen', () => {
+  const d = (m: number, day: number, h = 10) => new Date(2025, m, day, h).getTime()
+  const trip = (id: string, t: number, km = 500): Trip => ({ id, source: 'google', sourceId: id, mode: 'car', subtype: 'Auto', start: t, durationS: 3600, elapsedS: 3600, distanceM: km * 1000, startLat: 52, startLng: 5, endLat: 45, endLng: 6 }) as Trip
+  const base = (): Journey => journeyForRange('2025-07-01', d(6, 1, 0), d(6, 5, 23), [trip('heen', d(6, 1))], [], { lat: 52, lng: 5 })
+
+  it('verlengt een reis tot de echte terugreis, twee weken later', () => {
+    const trips = [trip('heen', d(6, 1)), trip('terug', d(6, 19))]
+    const [r] = applyJourneyEdits([base()], [{ id: '2025-07-01', to: d(6, 19, 23), at: 1 }], trips)
+    expect(r.days.length).toBe(19)
+    expect(r.trips.map((t) => t.id)).toEqual(['heen', 'terug'])
+    expect(r.edited).toBe(true)
+  })
+  it('hernoemt, verbergt en voegt eigen reizen toe', () => {
+    const later = journeyForRange('2025-09-01', d(8, 1, 0), d(8, 3, 23), [], [], undefined)
+    const out = applyJourneyEdits([base(), later], [
+      { id: '2025-07-01', name: 'Zomer in Frankrijk', at: 1 },
+      { id: '2025-09-01', hidden: true, at: 1 },
+      { id: 'eigen:1', manual: true, name: 'Weekend Ardennen', from: d(9, 10, 0), to: d(9, 12, 23), at: 1 },
+    ], [])
+    expect(out.map((j) => j.name)).toEqual(['Weekend Ardennen', 'Zomer in Frankrijk'])
+  })
+  it('een herkende reis binnen een verlengde reis gaat erin op', () => {
+    const ret = journeyForRange('2025-07-17', d(6, 17, 0), d(6, 19, 23), [], [], undefined)
+    const out = applyJourneyEdits([ret, base()], [{ id: '2025-07-01', to: d(6, 19, 23), at: 1 }], [])
+    expect(out.map((j) => j.id)).toEqual(['2025-07-01'])
+  })
+})
+
+describe('guessHome', () => {
+  it('valt terug op punten langs de routes als maar een paar ritten een begin- en eindpunt hebben', () => {
+    const one = { id: 'x', source: 'manual', sourceId: 'x', mode: 'car', subtype: '', start: 0, durationS: 1, elapsedS: 1, distanceM: 1, startLat: 48, startLng: 2, endLat: 48.1, endLng: 2.1 } as Trip
+    const pts = Array.from({ length: 20 }, () => ({ lat: 52.09, lng: 5.12 }))
+    expect(guessHome([one], pts)?.lat).toBeCloseTo(52.09, 1)
   })
 })

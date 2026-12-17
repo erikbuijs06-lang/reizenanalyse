@@ -48,6 +48,8 @@ export interface Trip {
   ov?: OvDetails
   /** Je hebt deze rit zelf aangepast (vervoer, naam of samengevoegd) */
   edited?: boolean
+  /** Zelf aangepaste route (plat), gaat voor alle andere lijnen */
+  editedRoute?: number[]
   /** Rit die je zelf hebt aangevinkt uit je Google Maps-routegeschiedenis */
   fromMaps?: { itemId: string; returnTrip?: boolean }
 }
@@ -163,6 +165,12 @@ export interface TripEdit {
   hidden?: boolean
   /** Deze rit is samengevoegd met de rit ervoor (id van die rit) */
   mergedInto?: string
+  /** Ander begintijdstip (ms), bijv. een terugreis die eigenlijk twee weken later was */
+  start?: number
+  /** Zelf aangepaste route, plat: [lng, lat, lng, lat, …] */
+  route?: number[]
+  /** Afstand bij de aangepaste route (m) */
+  distanceM?: number
   at: number
 }
 
@@ -190,4 +198,17 @@ export interface Wish {
   lng: number
   note?: string
   addedAt: number
+}
+
+/** Je eigen aanpassing aan een reis (naam, begin en eind, verbergen), of een zelf toegevoegde reis. */
+export interface JourneyEdit {
+  /** Id van de herkende reis, of `eigen:…` voor een zelf toegevoegde */
+  id: string
+  name?: string
+  from?: number
+  to?: number
+  hidden?: boolean
+  /** Zelf toegevoegd (geen herkende reis) */
+  manual?: boolean
+  at: number
 }

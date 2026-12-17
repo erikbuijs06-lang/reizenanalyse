@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import type { StreetArea } from './knowledge/streets'
 import type { PeakTile } from './knowledge/peaks'
-import type { JournalStep, Wish, MapsItem, Photo, RoadRoute, Route, Thumb, Trip, TripEdit, Visit } from './types'
+import type { JourneyEdit, JournalStep, Wish, MapsItem, Photo, RoadRoute, Route, Thumb, Trip, TripEdit, Visit } from './types'
 
 /** Alles wordt lokaal in je browser bewaard (IndexedDB). Er gaat niets naar een server. */
 class ReizenDB extends Dexie {
@@ -19,6 +19,8 @@ class ReizenDB extends Dexie {
   wishes!: Table<Wish, string>
   /** Reisfoto's in hoge kwaliteit (voor herbeleven en verhalen); los van de kleine voorbeelden */
   large!: Table<Thumb, string>
+  /** Je aanpassingen aan reizen en zelf toegevoegde reizen */
+  journeyEdits!: Table<JourneyEdit, string>
   constructor() {
     super('mijn-reizen')
     this.version(1).stores({ trips: 'id, source, mode, start' })
@@ -33,6 +35,7 @@ class ReizenDB extends Dexie {
     this.version(10).stores({ peakTiles: 'key' })
     this.version(11).stores({ wishes: 'id, addedAt' })
     this.version(12).stores({ large: 'id' })
+    this.version(13).stores({ journeyEdits: 'id' })
   }
 }
 

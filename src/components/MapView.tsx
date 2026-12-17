@@ -18,7 +18,8 @@ import { stationStats } from '../ov'
 import { loadEuropeRailNetwork, loadRailNetwork, needsEuropeRail, railRoutesFor, wantsRail } from '../lib/rail'
 import { cleanFlat } from '../lib/pathclean'
 import { MODES, MODE_ORDER } from '../modes'
-import { greatCircle, unflatten } from '../lib/geo'
+import { flatten, greatCircle, simplify, unflatten } from '../lib/geo'
+import { insertIndex, pickWaypoints, splitAt } from '../lib/routeEdit'
 import { date, duration, fmt0, km } from '../lib/format'
 import { BASEMAPS, DEM_SOURCE, resolveBasemap, type Basemap } from '../map/styles'
 import { loadDetailShapes, type DetailShapes } from '../map/regionDetail'
@@ -53,7 +54,7 @@ interface Props {
   /** Verandert als er op een andere selectie (bijv. één reis) moet worden ingezoomd. */
   fitKey?: string
   /** Vanuit het tabblad Kennis: een laag aanzetten en erheen gaan */
-  focus?: { kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways' | 'peaks' | 'wishes'; at: number } | { kind: 'relive'; from: number; to: number; label: string; at: number } | null
+  focus?: { kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways' | 'peaks' | 'wishes'; at: number } | { kind: 'relive'; from: number; to: number; label: string; at: number } | { kind: 'editRoute'; tripId: string; at: number } | null
 }
 
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -139,6 +140,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     const m = map.current
     if (!m) return
     if (drawing) m.doubleClickZoom.disable(); else m.doubleClickZoom.enable()
+    // Andere routes even op de achtergrond, zodat je ziet wat je tekent of aanpast
+    if (m.getLayer('routes-solid')) dimRoutes(m, drawing)
   }, [drawing])
   const drawLine = useMemo<[number, number][]>(() => {
     if (!draw || !draw.points.length) return []
@@ -159,15 +162,38 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       }))
   }
   const addPointRef = useRef<(p: [number, number]) => void>(() => {})
+  const movePointRef = useRef<(i: number, p: [number, number]) => void>(() => {})
   useEffect(() => {
     // Buiten de state-update om: zo wordt elk stukje route maar één keer opgevraagd
     addPointRef.current = (p) => {
       const cur = drawRef.current
       if (!cur) return
+      if (cur.edit && cur.points.length >= 2) {
+        // Route aanpassen: een tussenpunt op de goede plek invoegen; alleen de stukken eromheen opnieuw
+        const i = insertIndex(cur.points, p)
+        const points = [...cur.points.slice(0, i), p, ...cur.points.slice(i)]
+        const segments = [...cur.segments]
+        if (i === 0) { segments.splice(1, 0, undefined) } else if (i === cur.points.length) { segments.push(undefined) } else { segments.splice(i, 1, undefined, undefined) }
+        const next = { ...cur, points, segments, selected: undefined, changed: true }
+        drawRef.current = next
+        setDraw(next)
+        for (const k of [i, i + 1]) if (k >= 1 && k < points.length && !segments[k]) routeTo(next, k)
+        return
+      }
       const next = { ...cur, points: [...cur.points, p], segments: [...cur.segments, undefined] }
       drawRef.current = next
       setDraw(next)
       if (next.points.length > 1) routeTo(next, next.points.length - 1)
+    }
+    movePointRef.current = (j, p) => {
+      const cur = drawRef.current
+      if (!cur || !cur.points[j]) return
+      const points = cur.points.map((x, k) => (k === j ? p : x))
+      const segments = cur.segments.map((x, k) => (k === j || k === j + 1 ? undefined : x))
+      const next = { ...cur, points, segments, changed: true }
+      drawRef.current = next
+      setDraw(next)
+      for (const k of [j, j + 1]) if (k >= 1 && k < points.length) routeTo(next, k)
     }
   })
   const [notice, setNotice] = useState<string | null>(null)
@@ -189,7 +215,59 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     setDraw(next)
     if (reroute) for (let i = 1; i < next.points.length; i++) routeTo(next, i)
   }
+  /** Het gekozen punt weghalen; de stukken ervoor en erna worden één nieuw stuk. */
+  const removeSelected = () => {
+    const cur = drawRef.current
+    if (!cur || cur.selected === undefined || cur.points.length <= 2) return
+    const j = cur.selected
+    const points = cur.points.filter((_, k) => k !== j)
+    const segments = [...cur.segments]
+    if (j === 0) { segments.splice(1, 1); segments[0] = undefined } else if (j === cur.points.length - 1) { segments.splice(j, 1) } else { segments.splice(j, 2, undefined) }
+    const next = { ...cur, points, segments, selected: undefined, changed: true }
+    drawRef.current = next
+    setDraw(next)
+    if (j > 0 && j < points.length) routeTo(next, j)
+  }
+  /** Route van een bestaande rit aanpassen: punten om te slepen, de rest van de lijn blijft zoals hij was. */
+  const startRouteEdit = (t: Trip, coords: [number, number][]) => {
+    if (coords.length < 2) return
+    const idx = pickWaypoints(coords, 14)
+    const parts = splitAt(coords, idx)
+    setDraw({ points: idx.map((i) => coords[i]), segments: parts.map((p, i) => (i ? p : undefined)), mode: t.mode, follow: true, name: t.name || t.subtype, when: '', returnTrip: false,
+      edit: { tripId: t.id, manual: t.source === 'manual', hadRoute: !!t.editedRoute } })
+    map.current?.fitBounds(coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0])), { padding: 80, maxZoom: 15, duration: 800 })
+  }
+  const editRouteRef = useRef(startRouteEdit)
+  useEffect(() => { editRouteRef.current = startRouteEdit })
+  const saveRouteEdit = async () => {
+    const cur = drawRef.current
+    if (!cur?.edit || drawLine.length < 2) return
+    setDraw({ ...cur, saving: true })
+    const line = simplify(drawLine, 0.00002) as [number, number][]
+    const meters = Math.round(lineLengthM(line))
+    if (cur.edit.manual) {
+      await db.transaction('rw', db.trips, db.routes, async () => {
+        await db.routes.put({ tripId: cur.edit!.tripId, source: 'manual', coords: flatten(line) })
+        const t = await db.trips.get(cur.edit!.tripId)
+        if (t) await db.trips.put({ ...t, distanceM: meters, startLng: line[0][0], startLat: line[0][1], endLng: line[line.length - 1][0], endLat: line[line.length - 1][1] })
+      })
+    } else {
+      const { saveEdit } = await import('../lib/edits')
+      await saveEdit(cur.edit.tripId, { route: flatten(line), distanceM: meters })
+    }
+    setDraw(null)
+    await onChanged?.()
+  }
+  const resetRouteEdit = async () => {
+    const cur = drawRef.current
+    if (!cur?.edit) return
+    const { saveEdit } = await import('../lib/edits')
+    await saveEdit(cur.edit.tripId, { route: undefined, distanceM: undefined })
+    setDraw(null)
+    await onChanged?.()
+  }
   const saveDrawing = async () => {
+    if (draw?.edit) return saveRouteEdit()
     if (!draw || draw.points.length < 2) return
     setDraw({ ...draw, saving: true })
     const start = draw.when ? new Date(draw.when).getTime() : Date.now()
@@ -278,7 +356,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   useEffect(() => {
     if (!focus || focus.at === lastFocus.current) return
     lastFocus.current = focus.at
-    if (focus.kind === 'relive') return
+    if (focus.kind === 'relive' || focus.kind === 'editRoute') return
     const on = focus.kind === 'streets' ? { streets: true, routes: false } : focus.kind === 'motorways' ? { motorways: true, routes: false } : focus.kind === 'peaks' ? { peaks: true } : focus.kind === 'wishes' ? { wishes: true } : { knowledge: true, routes: false }
     const kind = focus.kind
     queueMicrotask(() => {
@@ -372,7 +450,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     for (const t of sorted) {
       // Volgorde: over de weg gelegd → over het spoor (treinen) → eigen GPS-punten
       const road = roads.get(t.id)
-      const flat = road ?? (t.mode === 'train' ? railRoutes.get(t.id) : undefined) ?? waterRoutes.get(t.id) ?? routes.get(t.id) ?? railRoutes.get(t.id)
+      const flat = t.editedRoute ?? road ?? (t.mode === 'train' ? railRoutes.get(t.id) : undefined) ?? waterRoutes.get(t.id) ?? routes.get(t.id) ?? railRoutes.get(t.id)
       let cached = flat ? geomCache.get(flat) : undefined
       if (flat && !cached) {
         const c = unflatten(flat)
@@ -390,7 +468,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       // van kilometers: rommelige lijn. Verbergen (als je wegen laat zoeken), tenzij "Ritten zonder weg" aan staat.
       const overLand = !!PROFILES[t.mode] && t.source !== 'strava' && t.source !== 'komoot' && t.source !== 'demo'
       // Zelf ingetekend of zelf aangevinkt (Google Maps): die lijn klopt, nooit verbergen
-      const userMade = t.source === 'manual' || t.source === 'maps'
+      const userMade = t.source === 'manual' || t.source === 'maps' || !!t.editedRoute
       const unmatched = !userMade && (noRoad.has(t.id) || (roadsWanted && overLand && !road && (cached?.longest ?? longestSegmentM(coords)) > 3000))
       if (unmatched && !layers.unmatched) { hiddenIds.push(t.id); continue }
       if (t.mode === 'flight') {
@@ -544,7 +622,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   useEffect(() => {
     if (!focus || focusBoundsDone.current === focus.at) return
     let flat: number[] = []
-    if (focus.kind === 'relive') return
+    if (focus.kind === 'relive' || focus.kind === 'editRoute') return
     if (focus.kind === 'streets') flat = streetAreas.find((x) => x.code === focus.code)?.ways.flat() ?? []
     else if (focus.kind === 'motorways') flat = [3.3, 50.75, 7.2, 53.55]
     else if (focus.kind === 'peaks') flat = (peaksData.data?.summits ?? []).flatMap((p) => [p.lng, p.lat])
@@ -659,12 +737,12 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     const legs: ReplayLeg[] = []
     for (const t of [...trips].filter((x) => !x.virtual && x.start >= focus.from && x.start <= focus.to).sort((a, b) => a.start - b.start)) {
       const road = roads.get(t.id)
-      const flat = road ?? (t.mode === 'train' ? railRoutes.get(t.id) : undefined) ?? waterRoutes.get(t.id) ?? routes.get(t.id) ?? railRoutes.get(t.id)
+      const flat = t.editedRoute ?? road ?? (t.mode === 'train' ? railRoutes.get(t.id) : undefined) ?? waterRoutes.get(t.id) ?? routes.get(t.id) ?? railRoutes.get(t.id)
       let coords = flat ? unflatten(flat) as [number, number][] : undefined
       if ((!coords || coords.length < 2) && t.startLat != null && t.endLat != null) coords = [[t.startLng!, t.startLat], [t.endLng!, t.endLat!]]
       if (!coords || coords.length < 2) continue
       const overLand = !!PROFILES[t.mode] && t.source !== 'strava' && t.source !== 'komoot' && t.source !== 'demo' && t.source !== 'manual' && t.source !== 'maps'
-      const needsRoute = overLand && !road && (coords.length === 2 || longestSegmentM(coords) > 3000)
+      const needsRoute = overLand && !road && !t.editedRoute && (coords.length === 2 || longestSegmentM(coords) > 3000)
       if (t.mode === 'flight') coords = greatCircle(coords[0][0], coords[0][1], coords[coords.length - 1][0], coords[coords.length - 1][1])
       legs.push({ coords, color: MODES[t.mode].color.light, label: `${MODES[t.mode].emoji} ${t.name || t.subtype || MODES[t.mode].label}`, start: t.start, km: t.distanceM / 1000, mode: t.mode, needsRoute })
     }
@@ -763,6 +841,16 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     tripByIdRef.current = tripById; placeByKeyRef.current = placeByKey
     photosRef.current = shownPhotos; allPhotosRef.current = photos; stationsRef.current = stationList; mapsRef.current = mapsPointItems
   }, [tripById, placeByKey, shownPhotos, photos, stationList, mapsPointItems])
+  // Vanuit de rittentabel: meteen de route van die rit aanpassen (zodra de lijnen er zijn)
+  const editFocusDone = useRef(0)
+  useEffect(() => {
+    if (focus?.kind !== 'editRoute' || editFocusDone.current === focus.at || !styleReady) return
+    const f = linesRef.current.features.find((x) => x.properties!.id === focus.tripId)
+    const t = tripByIdRef.current.get(focus.tripId)
+    if (!f || !t) return
+    editFocusDone.current = focus.at
+    queueMicrotask(() => editRouteRef.current(t, f.geometry.coordinates as [number, number][]))
+  })
 
   // ---------- kaart aanmaken / stijl wisselen ----------
   useEffect(() => {
@@ -947,6 +1035,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       m.queryRenderedFeatures(e.point, { layers: layers.filter((l) => m.getLayer(l) && m.getLayoutProperty(l, 'visibility') !== 'none') }).length > 0
 
     const showTrip = (e: maplibregl.MapLayerMouseEvent) => {
+      if (drawRef.current) return // tijdens intekenen of route aanpassen: klikken zet een punt
       const f = e.features?.[0]
       const t = f ? tripByIdRef.current.get(f.properties?.id as string) : undefined
       if (!t) return
@@ -957,7 +1046,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         ${km(t.distanceM / 1000)}${t.durationS ? ` · ${duration(t.durationS)}` : ''}${t.ov?.costEur ? ` · € ${t.ov.costEur.toFixed(2).replace('.', ',')}` : ''}
         ${f?.properties?.dashed && t.mode !== 'flight' ? '<br/><span class="muted small">Alleen begin- en eindpunt bekend</span>' : ''}
         ${photoStrip(photosDuring(allPhotosRef.current, t.start, end))}
-        <div class="popup-actions"><button class="link small" data-play>▶ Afspelen</button><button class="link small" data-profile>📈 Hoogteprofiel</button><button class="link small" data-day>▶ Hele dag</button><button class="link small" data-edit>✏️ Bewerken</button>
+        <div class="popup-actions"><button class="link small" data-play>▶ Afspelen</button><button class="link small" data-profile>📈 Hoogteprofiel</button><button class="link small" data-day>▶ Hele dag</button><button class="link small" data-edit>✏️ Bewerken</button><button class="link small" data-route>〰️ Route aanpassen</button>
         ${t.source === 'manual' ? `<button class="link small" data-del="${esc(t.id)}">🗑️ Verwijderen</button>` : ''}</div>`, '320px')
       p?.getElement().querySelector('[data-del]')?.addEventListener('click', async () => {
         if (!confirm(`"${t.name ?? 'Deze rit'}" verwijderen?`)) return
@@ -966,6 +1055,11 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         await onChangedRef.current?.()
       })
       p?.getElement().querySelector('[data-play]')?.addEventListener('click', () => { p.remove(); playRef.current(t, false) })
+      p?.getElement().querySelector('[data-route]')?.addEventListener('click', () => {
+        p.remove()
+        const f = linesRef.current.features.find((x) => x.properties!.id === t.id)
+        if (f) editRouteRef.current(t, f.geometry.coordinates as [number, number][])
+      })
       p?.getElement().querySelector('[data-profile]')?.addEventListener('click', () => { p.remove(); profileRef.current(t) })
       p?.getElement().querySelector('[data-day]')?.addEventListener('click', () => { p.remove(); playRef.current(t, true) })
       // Bewerken: dezelfde editor als in de tabel, in de pop-up
@@ -1249,8 +1343,32 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     if (!m || !styleReady || !m.getSource('draw-line')) return
     ;(m.getSource('draw-line') as GeoJSONSource).setData(drawLine.length > 1
       ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: drawLine } }] } : empty)
-    ;(m.getSource('draw-points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: (draw?.points ?? []).map((pt) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: pt } })) })
-  }, [drawLine, draw, styleReady])
+  }, [drawLine, styleReady])
+  // Punten als versleepbare bolletjes: slepen verlegt de route, tikken kiest het punt (om weg te halen)
+  const handles = useRef<maplibregl.Marker[]>([])
+  const drawPoints = draw?.points
+  const drawSelected = draw?.selected
+  useEffect(() => {
+    const m = map.current
+    for (const h of handles.current) h.remove()
+    handles.current = []
+    if (!m || !drawPoints) return
+    drawPoints.forEach((pt, i) => {
+      const el = document.createElement('div')
+      el.className = `draw-handle ${i === 0 ? 'first' : i === drawPoints.length - 1 ? 'last' : ''} ${i === drawSelected ? 'selected' : ''}`
+      el.title = 'Sleep om te verleggen, tik om te kiezen'
+      let dragged = false
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        if (dragged) { dragged = false; return }
+        setDraw((cur) => (cur ? { ...cur, selected: cur.selected === i ? undefined : i } : cur))
+      })
+      const mk = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(pt).addTo(m)
+      mk.on('dragstart', () => { dragged = true })
+      mk.on('dragend', () => { const ll = mk.getLngLat(); movePointRef.current(i, [ll.lng, ll.lat]) })
+      handles.current.push(mk)
+    })
+  }, [drawPoints, drawSelected])
 
   // ---------- legenda ----------
   const modesShown = MODE_ORDER.filter((mode: Mode) => lines.features.some((f) => f.properties?.mode === mode))
@@ -1330,6 +1448,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
             onUndo={() => setDraw((cur) => cur && { ...cur, points: cur.points.slice(0, -1), segments: cur.segments.slice(0, -1) })}
             onClear={() => setDraw((cur) => cur && { ...cur, points: [], segments: [] })}
             onSave={saveDrawing}
+            onRemove={removeSelected}
+            onReset={resetRouteEdit}
             onCancel={() => setDraw(null)} />
         )}
         {timeline && timeline.max > timeline.min && !draw && (

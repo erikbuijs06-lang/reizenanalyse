@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { JournalStep, Photo, Trip, Visit } from '../types'
+import type { JourneyEdit, JournalStep, Photo, Trip, Visit } from '../types'
 import { db } from '../db'
 import { useAchievementData } from '../achievements/useAchievementData'
 import { computeAchievements } from '../achievements/compute'
 import { tiers } from '../achievements/tiers'
-import { detectJourneys, guessHome, withPolarsteps, type Journey } from '../journeys'
+import { applyJourneyEdits, detectJourneys, guessHome, withPolarsteps, type Journey } from '../journeys'
 import { yearReview } from '../wrapped'
 import { journeyTitle, placeName } from '../lib/placeName'
 import { largeUrl, thumbUrl } from '../lib/thumbs'
@@ -82,8 +82,10 @@ export default function Overview({ allTrips, dataVersion, onOpenJourney, onReliv
     db.steps.orderBy('start').toArray().then(setSteps).catch(() => {})
   }, [dataVersion])
   const home = useMemo(() => data ? data.extremes.home ?? guessHome(allTrips, data.points) : undefined, [data, allTrips])
-  const journeys = useMemo(() => withPolarsteps(detectJourneys(allTrips, visits, home, photos, data?.points), steps, allTrips, photos, home)
-    .sort((a, b) => b.from - a.from), [allTrips, visits, home, photos, data, steps])
+  const [jEdits, setJEdits] = useState<JourneyEdit[]>([])
+  useEffect(() => { db.journeyEdits.toArray().then(setJEdits).catch(() => {}) }, [dataVersion])
+  const journeys = useMemo(() => applyJourneyEdits(withPolarsteps(detectJourneys(allTrips, visits, home, photos, data?.points), steps, allTrips, photos, home), jEdits, allTrips, photos, home)
+    .sort((a, b) => b.from - a.from), [allTrips, visits, home, photos, data, steps, jEdits])
   const titleOf = (j: Journey) => j.name ?? (data ? journeyTitle(j, data.regionsData) : `Reis van ${date(j.from)}`)
   const photosOf = (j: Journey) => photos.filter((p) => p.takenAt >= j.from && p.takenAt <= j.to)
   const latest = journeys[0]

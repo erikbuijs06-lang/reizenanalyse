@@ -42,3 +42,13 @@ describe('nextTrip', () => {
     expect(nextTrip(a, [a, T('d', day + 5 * 3600_000, 1)])).toBeUndefined()
   })
 })
+
+describe('datum en route aanpassen', () => {
+  it('verschuift het begin en legt een eigen route eroverheen', () => {
+    const t = { id: 'a', source: 'google', sourceId: 'a', mode: 'car', subtype: 'Auto', start: 1000, durationS: 60, elapsedS: 60, distanceM: 5000 } as Trip
+    const [r] = applyEdits([t], [{ tripId: 'a', start: 5000, route: [5, 52, 5.1, 52.1], distanceM: 9000, at: 1 }])
+    expect(r.start).toBe(5000)
+    expect(r.editedRoute).toEqual([5, 52, 5.1, 52.1])
+    expect(r).toMatchObject({ distanceM: 9000, startLng: 5, endLat: 52.1, edited: true })
+  })
+})

@@ -1,5 +1,5 @@
 import { haversineM } from './lib/geo'
-import type { JournalStep, Mode, Photo, Trip, Visit } from './types'
+import type { JourneyEdit, JournalStep, Mode, Photo, Trip, Visit } from './types'
 
 /** Een reis: aaneengesloten dagen ver van huis. */
 export interface Journey {
@@ -16,6 +16,8 @@ export interface Journey {
   photos: number
   /** Eigen naam, bijv. van de reis in Polarsteps */
   name?: string
+  /** Door jou aangepast of zelf toegevoegd */
+  edited?: boolean
 }
 
 export interface JourneyDay {
@@ -131,10 +133,13 @@ export function guessHome(trips: Trip[], extraPoints: { lat: number; lng: number
     cells.set(k, c)
   }
   for (const t of trips) { if (!t.virtual) { add(t.startLat, t.startLng); add(t.endLat, t.endLng) } }
-  if (!cells.size) for (const p of extraPoints) add(p.lat, p.lng)
-  let best: { n: number; lat: number; lng: number } | undefined
-  for (const c of cells.values()) if (!best || c.n > best.n) best = c
-  return best && best.n >= 5 ? { lat: best.lat / best.n, lng: best.lng / best.n } : undefined
+  const pick = () => {
+    let best: { n: number; lat: number; lng: number } | undefined
+    for (const c of cells.values()) if (!best || c.n > best.n) best = c
+    return best && best.n >= 5 ? { lat: best.lat / best.n, lng: best.lng / best.n } : undefined
+  }
+  // Te weinig ritten met een begin- en eindpunt (bijv. alleen een paar zelf aangepaste): ook de punten langs de routes
+  return pick() ?? (extraPoints.forEach((p) => add(p.lat, p.lng)), pick())
 }
 
 /**
@@ -171,4 +176,62 @@ export function withPolarsteps(journeys: Journey[], steps: JournalStep[], trips:
     })
   }
   return out.sort((a, b) => b.from - a.from)
+}
+
+/**
+ * Een reis over een vaste periode opbouwen (na het aanpassen van begin of eind, of een zelf toegevoegde reis).
+ * Dagen die al in `base` zaten blijven zoals ze waren; nieuwe dagen krijgen hun ritten uit die periode.
+ */
+export function journeyForRange(id: string, from: number, to: number, trips: Trip[], photos: Photo[], home?: { lat: number; lng: number }, base?: Journey, name?: string): Journey {
+  const inRange = trips.filter((t) => !t.virtual && t.start >= from && t.start <= to).sort((a, b) => a.start - b.start)
+  const kmFrom = (p: { lat: number; lng: number }) => (home ? haversineM(home.lat, home.lng, p.lat, p.lng) / 1000 : 0)
+  const baseDays = new Map(base?.days.map((d) => [d.key, d]))
+  const days: JourneyDay[] = []
+  let lastFar = base?.farthest ?? (inRange[0]?.endLat != null ? { lat: inRange[0].endLat!, lng: inRange[0].endLng! } : home ?? { lat: 52.1, lng: 5.1 })
+  for (let k = dayKey(from); dayStart(k) <= to; k = nextKey(k)) {
+    const dayTrips = inRange.filter((t) => dayKey(t.start) === k)
+    const known = baseDays.get(k)
+    if (known) { days.push({ ...known, trips: dayTrips }); lastFar = known.far; continue }
+    const pts = dayTrips.flatMap((t) => [t.startLat != null ? { lat: t.startLat, lng: t.startLng! } : undefined, t.endLat != null ? { lat: t.endLat, lng: t.endLng! } : undefined]).filter(Boolean) as { lat: number; lng: number }[]
+    const far = pts.length ? pts.reduce((a, b) => (kmFrom(b) > kmFrom(a) ? b : a)) : lastFar
+    days.push({ key: k, start: dayStart(k), trips: dayTrips, maxKm: kmFrom(far), far })
+    lastFar = far
+  }
+  const modes = new Map<Mode, number>()
+  for (const t of inRange) modes.set(t.mode, (modes.get(t.mode) ?? 0) + t.distanceM / 1000)
+  const top = days.reduce((a, b) => (b.maxKm > a.maxKm ? b : a), days[0])
+  const extra = inRange.flatMap((t) => (t.endLat != null ? [{ lat: t.endLat, lng: t.endLng! }] : []))
+  return {
+    id, name: name ?? base?.name, from, to, days, trips: inRange, modes,
+    km: inRange.reduce((a, t) => a + t.distanceM / 1000, 0),
+    farthest: top ? { ...top.far, km: top.maxKm } : { lat: lastFar.lat, lng: lastFar.lng, km: 0 },
+    points: [...(base?.points ?? []), ...extra],
+    photos: photos.filter((p) => p.takenAt >= from && p.takenAt <= to).length,
+  }
+}
+
+/**
+ * Je eigen aanpassingen over de herkende reizen heen leggen: andere naam of periode, verborgen reizen en
+ * zelf toegevoegde reizen. Een herkende reis die helemaal binnen een aangepaste reis valt, gaat daarin op.
+ */
+export function applyJourneyEdits(journeys: Journey[], edits: JourneyEdit[], trips: Trip[], photos: Photo[] = [], home?: { lat: number; lng: number }): Journey[] {
+  if (!edits.length) return journeys
+  const byId = new Map(edits.map((e) => [e.id, e]))
+  const out: Journey[] = []
+  for (const j of journeys) {
+    const e = byId.get(j.id)
+    if (!e) { out.push(j); continue }
+    if (e.hidden) continue
+    const from = e.from ?? j.from, to = e.to ?? j.to
+    const r = from !== j.from || to !== j.to ? journeyForRange(j.id, from, to, trips, photos, home, j, e.name ?? j.name) : { ...j, name: e.name ?? j.name }
+    out.push({ ...r, edited: true })
+  }
+  for (const e of edits) {
+    if (!e.manual || e.hidden || e.from === undefined || e.to === undefined) continue
+    out.push({ ...journeyForRange(e.id, e.from, e.to, trips, photos, home, undefined, e.name || 'Eigen reis'), edited: true })
+  }
+  // Herkende reizen die nu binnen een aangepaste reis vallen, niet dubbel tonen
+  const edited = out.filter((j) => j.edited)
+  return out.filter((j) => j.edited || !edited.some((x) => x.id !== j.id && j.from >= x.from && j.to <= x.to))
+    .sort((a, b) => b.from - a.from)
 }

@@ -40,7 +40,7 @@ export default function App() {
   /** Reis die het reizen-tabblad meteen openklapt (vanaf het overzicht) */
   const [openJourney, setOpenJourney] = useState<{ id: string; at: number } | null>(null)
   const [regionPage, setRegionPage] = useState<{ id: string; score?: number; back: typeof view } | null>(null)
-  const [mapFocus, setMapFocus] = useState<{ kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways' | 'peaks' | 'wishes'; at: number } | { kind: 'relive'; from: number; to: number; label: string; at: number } | null>(null)
+  const [mapFocus, setMapFocus] = useState<{ kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways' | 'peaks' | 'wishes'; at: number } | { kind: 'relive'; from: number; to: number; label: string; at: number } | { kind: 'editRoute'; tripId: string; at: number } | null>(null)
   // Een reis op de kaart tonen: alleen ritten in die periode
   const [wrappedYear, setWrappedYear] = useState<number | null>(null)
   const [mapRange, setMapRange] = useState<{ from: number; to: number; label: string; day?: boolean } | null>(null)
@@ -108,8 +108,8 @@ export default function App() {
   }
 
   async function handleClear() {
-    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits, db.steps, db.wishes, db.large], async () => {
-      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear(), db.steps.clear(), db.wishes.clear(), db.large.clear()])
+    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits, db.steps, db.wishes, db.large, db.journeyEdits], async () => {
+      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear(), db.steps.clear(), db.wishes.clear(), db.large.clear(), db.journeyEdits.clear()])
     })
     setEdits([])
     setMapsCount(0)
@@ -284,7 +284,7 @@ export default function App() {
               </div>
               {filters.year === null && years.length > 1 && <YearComparison trips={filtered} dark={dark} />}
               <RecordsTable trips={filtered} />
-              <TripsTable trips={filtered} all={all} onChanged={handleChanged} />
+              <TripsTable trips={filtered} all={all} onChanged={handleChanged} onEditRoute={(id) => { setMapRange(null); setMapFocus({ kind: 'editRoute', tripId: id, at: Date.now() }); setView('map') }} />
             </>
           )}
         </>
