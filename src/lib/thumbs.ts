@@ -43,3 +43,8 @@ export function fillThumbs(root: ParentNode) {
     } else img.parentElement?.classList.add('no-thumb')
   })
 }
+
+/** Een voorbeeld vergeten (bijv. na het opruimen van een zwart voorbeeld), zodat het niet meer uit het geheugen komt. */
+export function forgetThumbUrl(id: string) {
+  for (const c of [cache, largeCache]) { const p = c.get(id); if (p) { c.delete(id); p.then((u) => { if (u?.startsWith('blob:')) URL.revokeObjectURL(u) }) } }
+}

@@ -1,3 +1,4 @@
+import { decodeImage, toJpeg } from '../lib/decodeImage'
 import exifr from 'exifr'
 import type { Photo, Thumb } from '../types'
 import type { SourceFile } from './files'
@@ -126,35 +127,30 @@ export async function findPhotos(files: SourceFile[], onProgress?: (p: PhotoImpo
   return { photos: [...photos.values()], thumbSources, withoutLocation }
 }
 
-/** Maakt een voorbeeld (480 px breed: scherp genoeg voor omslagen, klein genoeg voor duizenden foto's). */
-export async function makeThumb(blob: Blob): Promise<Blob | undefined> {
-  try {
-    const bmp = await createImageBitmap(blob, { resizeWidth: 480, resizeQuality: 'medium' })
-    const h = Math.round((bmp.height / bmp.width) * 480) || 480
-    const canvas = new OffscreenCanvas(480, h)
-    canvas.getContext('2d')!.drawImage(bmp, 0, 0, 480, h)
-    bmp.close()
-    return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.72 })
-  } catch {
-    return undefined // bijv. een kapot bestand
-  }
+/** Maakt een voorbeeld (480 px breed: scherp genoeg voor omslagen, klein genoeg voor duizenden foto's). Ook HEIC. */
+export async function makeThumb(blob: Blob, name = ''): Promise<Blob | undefined> {
+  const img = await decodeImage(blob, name)
+  if (!img) return undefined // bijv. een kapot bestand
+  try { return await toJpeg(img, { width: 480, quality: 0.72 }) } catch { return undefined } finally { img.close() }
 }
 
-/** Grote versie voor volledig scherm: langste zijde 1920 px, scherp op telefoon en laptop. */
-export async function makeLarge(blob: Blob, edge = 1920): Promise<Blob | undefined> {
+/** Grote versie voor volledig scherm: langste zijde 1920 px, scherp op telefoon en laptop. Ook HEIC. */
+export async function makeLarge(blob: Blob, edge = 1920, name = ''): Promise<Blob | undefined> {
+  const img = await decodeImage(blob, name)
+  if (!img) return undefined
+  try { return await toJpeg(img, { edge, quality: 0.86 }) } catch { return undefined } finally { img.close() }
+}
+
+/** Beide versies in één keer (de foto maar één keer openen). */
+async function makeBoth(blob: Blob, name: string, thumb: boolean, large: boolean): Promise<{ thumb?: Blob; large?: Blob }> {
+  const img = await decodeImage(blob, name)
+  if (!img) return {}
   try {
-    const probe = await createImageBitmap(blob)
-    const scale = Math.min(1, edge / Math.max(probe.width, probe.height))
-    const w = Math.round(probe.width * scale), h = Math.round(probe.height * scale)
-    probe.close()
-    const bmp = await createImageBitmap(blob, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' })
-    const canvas = new OffscreenCanvas(w, h)
-    canvas.getContext('2d')!.drawImage(bmp, 0, 0)
-    bmp.close()
-    return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.86 })
-  } catch {
-    return undefined
-  }
+    return {
+      thumb: thumb ? await toJpeg(img, { width: 480, quality: 0.72 }).catch(() => undefined) : undefined,
+      large: large ? await toJpeg(img, { edge: 1920, quality: 0.86 }).catch(() => undefined) : undefined,
+    }
+  } finally { img.close() }
 }
 
 /**
@@ -182,14 +178,9 @@ export async function makeThumbs(
       const [id, src] = next
       try {
         const blob = await src.blob()
-        if (!skip.has(id)) {
-          const t = await makeThumb(blob)
-          if (t) batch.push({ id, blob: t })
-        }
-        if (wantsLarge(id)) {
-          const l = await makeLarge(blob)
-          if (l) bigBatch.push({ id, blob: l })
-        }
+        const made = await makeBoth(blob, src.path, !skip.has(id), wantsLarge(id))
+        if (made.thumb) batch.push({ id, blob: made.thumb })
+        if (made.large) bigBatch.push({ id, blob: made.large })
       } catch { /* overslaan */ }
       done++
       if (batch.length >= 100) { const b = batch; batch = []; await save(b) }

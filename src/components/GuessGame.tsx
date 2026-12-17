@@ -6,7 +6,7 @@ import type { Photo, Trip } from '../types'
 import { db } from '../db'
 import { useJourneyList } from '../lib/useJourneyList'
 import { travelPhotoIds } from '../lib/travelPhotos'
-import { largeUrl } from '../lib/thumbs'
+import { forgetThumbUrl, largeUrl } from '../lib/thumbs'
 import { BASEMAPS, resolveBasemap } from '../map/styles'
 import { useDarkMode } from '../lib/theme'
 import { distanceKm, formatDistance, scaleKm, score } from '../game/score'
@@ -65,7 +65,23 @@ export default function GuessGame({ allTrips, dataVersion, journeyId, onClose }:
   async function start() {
     setPhase('loading'); setStatus('Rondes klaarzetten…')
     const wantStreet = effSource === 'street' ? ROUNDS : effSource === 'mix' ? Math.ceil(ROUNDS / 2) : 0
-    const photoRounds: Round[] = pickPhotos(inScope.photos, ROUNDS).map((p) => ({ kind: 'photo', lat: p.lat, lng: p.lng, t: p.takenAt, photo: p }))
+    // Foto's kiezen, en lege of zwarte voorbeelden (mislukte HEIC-foto's) overslaan en meteen opruimen
+    const photoRounds: Round[] = []
+    if (effSource !== 'street') {
+      setStatus('Foto\'s kiezen…')
+      const { isBlankImage } = await import('../lib/decodeImage')
+      for (const p of pickPhotos(inScope.photos, ROUNDS * 3)) {
+        if (photoRounds.length >= ROUNDS) break
+        const src = await largeUrl(p.id)
+        const blob = src ? await fetch(src).then((r) => r.blob()).catch(() => undefined) : undefined
+        if (!src || !blob || (await isBlankImage(blob))) {
+          await Promise.all([db.thumbs.delete(p.id), db.large.delete(p.id), db.photos.update(p.id, { hasThumb: undefined })])
+          forgetThumbUrl(p.id)
+          continue
+        }
+        photoRounds.push({ kind: 'photo', lat: p.lat, lng: p.lng, t: p.takenAt, photo: p, src })
+      }
+    }
     const streetRounds: Round[] = []
     if (wantStreet) {
       // Routes van de ritten: zelf aangepast > over de weg gelegd > eigen GPS
@@ -104,8 +120,7 @@ export default function GuessGame({ allTrips, dataVersion, journeyId, onClose }:
       out.push(next)
     }
     if (out.length < ROUNDS) setStatus('')
-    if (!out.length) { setStatus(effSource === 'photos' ? 'Geen foto\'s met een plek gevonden in deze periode.' : 'Geen straatbeelden gevonden langs je routes. Probeer je eigen foto\'s, of een andere reis.'); setPhase('setup'); return }
-    for (const r of out) if (r.kind === 'photo') r.src = await largeUrl(r.photo.id)
+    if (!out.length) { setStatus(effSource === 'photos' ? 'Geen bruikbare foto\'s met een plek gevonden in deze periode. Zijn het HEIC-foto\'s die eerder zwart zijn opgeslagen? Importeer ze dan nog een keer, dan worden ze hersteld.' : 'Geen straatbeelden gevonden langs je routes. Probeer je eigen foto\'s, of een andere reis.'); setPhase('setup'); return }
     // Alle beelden alvast laden, zodat elke ronde meteen in beeld staat (hoogstens 10 seconden wachten)
     setStatus('Beelden laden…')
     const preload = (src?: string) => new Promise<void>((res) => { if (!src) return res(); const im = new Image(); im.onload = im.onerror = () => res(); im.src = src; setTimeout(res, 10000) })

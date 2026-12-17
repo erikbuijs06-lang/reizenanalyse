@@ -31,6 +31,28 @@ interface Props {
 
 type Status = { kind: 'ok' | 'error' | 'busy'; text: string } | null
 
+/**
+ * Voorbeelden die eerder leeg of zwart zijn opgeslagen (HEIC-foto's in sommige browsers) opsporen voor deze foto's,
+ * zodat ze opnieuw gemaakt worden. Haalt ze uit `existing` en `haveLarge` en geeft het aantal terug.
+ */
+async function forgetBlankThumbs(ids: string[], existing: Set<string>, haveLarge: Set<string>, onProgress: (done: number, total: number) => void): Promise<number> {
+  const { isBlankImage } = await import('../lib/decodeImage')
+  const check = ids.filter((id) => existing.has(id))
+  let blank = 0
+  for (let i = 0; i < check.length; i += 50) {
+    const part = check.slice(i, i + 50)
+    const [th, lg] = await Promise.all([db.thumbs.bulkGet(part), db.large.bulkGet(part)])
+    for (let k = 0; k < part.length; k++) {
+      const thumbBlank = th[k] ? await isBlankImage(th[k]!.blob) : false
+      const largeBlank = lg[k] ? await isBlankImage(lg[k]!.blob) : false
+      if (thumbBlank) { existing.delete(part[k]); blank++ }
+      if (thumbBlank || largeBlank) haveLarge.delete(part[k])
+    }
+    onProgress(Math.min(i + 50, check.length), check.length)
+  }
+  return blank
+}
+
 export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount = 0, open = false, onOpenChange }: Props) {
   const [status, setStatusRaw] = useState<Status>(null)
   const [dragging, setDragging] = useState(false)
@@ -87,6 +109,7 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
                 const { makeThumbs } = await import('../importers/photos')
                 // Polarsteps-foto's zijn allemaal reisfoto's: allemaal ook in hoge kwaliteit
                 const haveLarge = new Set(await db.large.toCollection().primaryKeys())
+                await forgetBlankThumbs([...ps.thumbSources.keys()], existingThumbs, haveLarge, (d, t) => setStatus({ kind: 'busy', text: `Voorbeelden controleren… ${fmt0(d)} van ${fmt0(t)}` }))
                 await makeThumbs(ps.thumbSources, async (batch) => {
                   await db.thumbs.bulkPut(batch)
                   await db.photos.bulkUpdate(batch.map((t) => ({ key: t.id, changes: { hasThumb: true } })))
@@ -231,7 +254,9 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
       const { travelPhotoIds } = await import('../lib/travelPhotos')
       const travel = large ? travelPhotoIds([...(await db.photos.toArray()), ...fresh]) : new Set<string>()
       const haveLarge = new Set(await db.large.toCollection().primaryKeys())
-      for (const id of [...thumbSources.keys()]) if (!freshIds.has(id) && !(known.has(id) && travel.has(id) && !haveLarge.has(id))) thumbSources.delete(id)
+      // Eerder mislukte (zwarte) voorbeelden van deze foto's opnieuw maken
+      const repaired = thumbs ? await forgetBlankThumbs([...thumbSources.keys()].filter((id) => known.has(id)), existingThumbs, haveLarge, (d, t) => setStatus({ kind: 'busy', text: `Voorbeelden controleren… ${fmt0(d)} van ${fmt0(t)}` })) : 0
+      for (const id of [...thumbSources.keys()]) if (!freshIds.has(id) && !(known.has(id) && (!existingThumbs.has(id) || (travel.has(id) && !haveLarge.has(id))))) thumbSources.delete(id)
       await db.photos.bulkPut(fresh.map((p) => ({ ...p, hasThumb: existingThumbs.has(p.id) || undefined })))
       stampImport('photos')
       await onChanged()
@@ -246,7 +271,7 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
         large ? { ids: travel, skip: haveLarge, save: async (l) => { await db.large.bulkPut(l); bigMade += l.length } } : undefined)
         await onChanged()
       }
-      return `${fmt0(fresh.length)} foto's met locatie geïmporteerd${dupes ? ` (${fmt0(dupes)} stonden er al in via een andere bron)` : ''}${made ? `, ${fmt0(made)} voorbeelden gemaakt` : ''}${bigMade ? `, ${fmt0(bigMade)} reisfoto's in hoge kwaliteit bewaard` : ''}${withoutLocation ? ` (${fmt0(withoutLocation)} zonder locatie overgeslagen)` : ''}.`
+      return `${fmt0(fresh.length)} foto's met locatie geïmporteerd${dupes ? ` (${fmt0(dupes)} stonden er al in via een andere bron)` : ''}${made ? `, ${fmt0(made)} voorbeelden gemaakt` : ''}${bigMade ? `, ${fmt0(bigMade)} reisfoto's in hoge kwaliteit bewaard` : ''}${repaired ? `, ${fmt0(repaired)} zwarte voorbeelden hersteld` : ''}${withoutLocation ? ` (${fmt0(withoutLocation)} zonder locatie overgeslagen)` : ''}.`
     }
   }, [onImport, onChanged, thumbs, large, setStatus])
 
