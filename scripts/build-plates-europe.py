@@ -2,7 +2,7 @@
 """
 Kentekenregio's voor de rest van Europa: codelijsten (src/plates/regions-europe.json) en kaartgrenzen
 (public/plates/<land>.json) voor Slowakije, Servië, Kosovo, Slovenië, Noord-Macedonië en Montenegro.
-Italië, Turkije, Bulgarije, Oekraïne, Wit-Rusland en Kroatië gebruiken op de kaart de bestaande regiogrenzen
+Turkije, Bulgarije, Oekraïne, Wit-Rusland en Kroatië gebruiken op de kaart de bestaande regiogrenzen
 (zie src/plates/map.ts); hier komen alleen hun codelijsten vandaan.
 
 Bronnen:
@@ -209,7 +209,7 @@ def main(osm, parsed_path):
     lists["MNE"] = [[c, n, ""] for c, n in MNE]
 
     # Landen die op de kaart de bestaande regiogrenzen gebruiken: alleen de codelijst
-    lists["I"] = sorted([[c.split("-")[1], n, ""] for c, n, g in ne("IT")])
+    # Italië niet: sinds 1994 staat de provincie niet meer op het kenteken (een provinciesticker mag, maar zie je zelden)
     lists["TR"] = sorted([[c.split("-")[1], n, ""] for c, n, g in ne("TR")])
     bg_names = {c.split("-")[1]: n for c, n, g in ne("BG")}
     lists["BG"] = [[code, bg_names.get(k, k), ""] for k, codes in BG.items() for code in codes]

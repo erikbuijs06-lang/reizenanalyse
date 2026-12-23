@@ -21,7 +21,7 @@ export function PlatesMap({ summary, list }: { summary: Map<string, CountrySumma
   // Landen met een kaart: eerst die je het vaakst zag
   const options = useMemo(() => {
     const seen = [...summary.values()].filter((s) => MAPPABLE.has(s.code)).sort((a, b) => b.regions.size - a.regions.size || b.count - a.count).map((s) => s.code)
-    return [...new Set([...seen, 'D', 'F', 'A', 'CH', 'I', 'PL', 'CZ', 'SK', 'SLO', 'HR', 'RO', 'BG', 'IRL', 'SRB', 'MNE', 'NMK', 'RKS', 'TR', 'UA', 'BY'])]
+    return [...new Set([...seen, 'D', 'F', 'A', 'CH', 'PL', 'CZ', 'SK', 'SLO', 'HR', 'RO', 'BG', 'IRL', 'SRB', 'MNE', 'NMK', 'RKS', 'TR', 'UA', 'BY'])]
   }, [summary])
   const [sel, setSel] = useState(options[0])
   // Geladen grenzen, per land (zo hoort een oud antwoord nooit bij een ander land)

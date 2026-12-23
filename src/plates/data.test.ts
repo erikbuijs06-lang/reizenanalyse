@@ -26,7 +26,7 @@ describe('nummerbordgegevens', () => {
 
 describe('rest van Europa', () => {
   it('Italië, Turkije, Kroatië zonder accent, Slowakije, Servië', () => {
-    expect(lookupRegion(country('I')!, 'mi').exact?.name).toMatch(/Milaan|Milano/)
+    expect(country('I')!.regions).toBeUndefined() // Italië: geen provincie meer op het kenteken
     expect(lookupRegion(country('TR')!, '34').exact).toBeTruthy()
     expect(lookupRegion(country('HR')!, 'CK').exact?.code).toBe('ČK')
     expect(lookupRegion(country('SK')!, 'BL').exact?.name).toBe('Bratislava')

@@ -75,7 +75,6 @@ const EXTRA: Record<string, Pick<PlateCountry, 'scheme' | 'regions' | 'hint'>> =
 }
 // Overige Europese landen met regiocodes (zie scripts/build-plates-europe.py)
 const HINTS: Record<string, string> = {
-  I: 'De provinciecode in de blauwe strook rechts (als die er is), bijv. MI of RM',
   TR: 'Het getal vooraan (01–81), bijv. 34 = İstanbul',
   BG: 'De letter(s) vooraan, bijv. CA = Sofia',
   UA: 'De twee letters vooraan, bijv. AA = Kyiv',

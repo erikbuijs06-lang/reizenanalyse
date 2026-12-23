@@ -35,7 +35,6 @@ const VIA_REGIONS: Record<string, { iso2: string; codes: (suffix: string, name: 
   PL: { iso2: 'PL', codes: (s) => one(PL[s]) },
   CZ: { iso2: 'CZ', codes: (s) => one(CZ[s]) },
   IRL: { iso2: 'IE', codes: (s) => [IE[s] ?? s] },
-  I: { iso2: 'IT', codes: (s) => [s] },
   TR: { iso2: 'TR', codes: (s) => [s] },
   BG: { iso2: 'BG', codes: (s) => BG[s] ?? [] },
   UA: { iso2: 'UA', codes: (s) => UA[s] ?? [] },
