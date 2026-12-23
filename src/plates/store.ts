@@ -2,7 +2,33 @@ import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate'
 import { country, normalizeRegion } from './data'
 
 /** Eén keer een nummerbord gezien: land, eventueel de regio, wanneer en (als je dat wilt) waar. */
-export interface PlateSighting { id: string; country: string; region?: string; at: number; lat?: number; lng?: number }
+export interface PlateSighting { id: string; country: string; region?: string; at: number; lat?: number; lng?: number; /** Wie hem zag (bij een ronde met spelers) */ player?: string }
+
+/** Een vakantieronde: alles wat je in die periode ziet telt apart, eventueel per speler. */
+export interface PlateRound { id: string; name: string; from: number; to?: number; players: string[] }
+
+export const inRound = (s: { at: number }, r: Pick<PlateRound, 'from' | 'to'>) => s.at >= r.from && (r.to === undefined || s.at <= r.to)
+export const roundActive = (r: PlateRound, now: number) => r.from <= now && (r.to === undefined || r.to >= now)
+
+export interface PlayerScore { player: string; points: number; sightings: number; found: string[] }
+
+/**
+ * Scorebord van een ronde: wie een land (zonder regiocodes) of een regio als eerste zag, krijgt het punt.
+ * Waarnemingen zonder speler tellen als "zonder naam".
+ */
+export function scoreboard(list: PlateSighting[], round: PlateRound): PlayerScore[] {
+  const scores = new Map<string, PlayerScore>()
+  for (const p of round.players) scores.set(p, { player: p, points: 0, sightings: 0, found: [] })
+  const firstSeen = new Set<string>()
+  for (const s of [...list].filter((x) => inRound(x, round)).sort((a, b) => a.at - b.at)) {
+    const who = s.player ?? 'Zonder naam'
+    const sc = scores.get(who) ?? scores.set(who, { player: who, points: 0, sightings: 0, found: [] }).get(who)!
+    sc.sightings++
+    const key = s.region ? `${s.country} ${s.region}` : s.country
+    if (!firstSeen.has(key)) { firstSeen.add(key); sc.points++; sc.found.push(key) }
+  }
+  return [...scores.values()].filter((x) => x.sightings || round.players.includes(x.player)).sort((a, b) => b.points - a.points || b.sightings - a.sightings)
+}
 
 export interface CountrySummary { code: string; count: number; first: number; last: number; regions: Map<string, { count: number; first: number }> }
 
@@ -31,24 +57,26 @@ export function makeSighting(countryCode: string, typedRegion = '', at = Date.no
 
 // ---------- vergelijken met vrienden ----------
 /** Wat in een vergelijkcode zit: je naam en per land de regio's die je zag (geen datums of plekken). */
-export interface ShareData { name: string; countries: Record<string, string[]> }
+export interface ShareData { name: string; countries: Record<string, string[]>; /** Periode, als de code voor een vakantieronde is */ round?: { name: string; from: number; to?: number } }
 
 const b64url = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const fromB64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (ch) => ch.charCodeAt(0))
 
-export function shareCode(name: string, summary: Map<string, CountrySummary>): string {
+export function shareCode(name: string, summary: Map<string, CountrySummary>, round?: { name: string; from: number; to?: number }): string {
   const countries: Record<string, string[]> = {}
   for (const [code, c] of summary) countries[code] = [...c.regions.keys()].sort()
-  return `NB1.${b64url(gzipSync(strToU8(JSON.stringify({ n: name, c: countries }))))}`
+  const r = round ? { n: round.name, f: round.from, ...(round.to !== undefined ? { t: round.to } : {}) } : undefined
+  return `NB1.${b64url(gzipSync(strToU8(JSON.stringify({ n: name, c: countries, ...(r ? { r } : {}) }))))}`
 }
 
 export function readShareCode(code: string): ShareData | undefined {
   const m = code.trim().match(/NB1\.([A-Za-z0-9_-]+)/)
   if (!m) return undefined
   try {
-    const d = JSON.parse(strFromU8(gunzipSync(fromB64url(m[1])))) as { n?: string; c?: Record<string, string[]> }
+    const d = JSON.parse(strFromU8(gunzipSync(fromB64url(m[1])))) as { n?: string; c?: Record<string, string[]>; r?: { n?: string; f?: number; t?: number } }
     if (!d.c || typeof d.c !== 'object') return undefined
-    return { name: String(d.n ?? 'Vriend').slice(0, 40), countries: d.c }
+    const round = d.r && typeof d.r.f === 'number' ? { name: String(d.r.n ?? 'Ronde').slice(0, 60), from: d.r.f, ...(typeof d.r.t === 'number' ? { to: d.r.t } : {}) } : undefined
+    return { name: String(d.n ?? 'Vriend').slice(0, 40), countries: d.c, ...(round ? { round } : {}) }
   } catch {
     return undefined
   }

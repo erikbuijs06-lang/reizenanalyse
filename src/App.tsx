@@ -116,8 +116,8 @@ export default function App() {
   }
 
   async function handleClear() {
-    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits, db.steps, db.wishes, db.large, db.journeyEdits, db.plates], async () => {
-      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear(), db.steps.clear(), db.wishes.clear(), db.large.clear(), db.journeyEdits.clear(), db.plates.clear()])
+    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits, db.steps, db.wishes, db.large, db.journeyEdits, db.plates, db.plateRounds], async () => {
+      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear(), db.steps.clear(), db.wishes.clear(), db.large.clear(), db.journeyEdits.clear(), db.plates.clear(), db.plateRounds.clear()])
     })
     setEdits([])
     setMapsCount(0)

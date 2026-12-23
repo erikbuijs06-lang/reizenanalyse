@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { db } from '../db'
 import { COUNTRIES, country, flagOf, lookupRegion, PLATE_DATA_CREDIT, type PlateCountry } from '../plates/data'
-import { compare, makeSighting, readShareCode, shareCode, summarize, type PlateSighting, type ShareData } from '../plates/store'
+import { compare, inRound, makeSighting, readShareCode, roundActive, scoreboard, shareCode, summarize, type PlateRound, type PlateSighting, type ShareData } from '../plates/store'
 import { fmt0 } from '../lib/format'
 import { PlatesMap } from './PlatesMap'
 
@@ -13,6 +13,14 @@ const POS = 'mijn-reizen:nummerbord-plek'
 type Tab = 'invoer' | 'verzameling' | 'kaart' | 'vergelijken'
 const time = (t: number) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })
 const day = (t: number) => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' })
+/** Periode van een ronde, kort: '1–14 aug 2027' of 'vanaf 1 aug' */
+const period = (r: Pick<PlateRound, 'from' | 'to'>) => {
+  const f = (t: number, o: Intl.DateTimeFormatOptions) => new Date(t).toLocaleDateString('nl-NL', o)
+  return r.to === undefined ? `vanaf ${f(r.from, { day: 'numeric', month: 'short' })}` : `${f(r.from, { day: 'numeric', month: 'short' })} – ${f(r.to, { day: 'numeric', month: 'short', year: 'numeric' })}`
+}
+const toDay = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const dayStart = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).getTime() }
+const dayEnd = (s: string) => dayStart(s) + 86400000 - 1
 const regionName = (c: PlateCountry | undefined, code?: string) => (code && c?.regions?.find((r) => r.code === code)?.name) || ''
 
 /**
@@ -32,13 +40,27 @@ export default function PlatesView({ onClose }: { onClose: () => void }) {
 
   const add = async (s: PlateSighting) => { await db.plates.put(s); setList((l) => [...l, s]) }
   const remove = async (id: string) => { await db.plates.delete(id); setList((l) => l.filter((x) => x.id !== id)) }
-  const regionsSeen = [...summary.values()].reduce((a, c) => a + c.regions.size, 0)
+
+  // Vakantierondes: een periode die apart telt (eventueel met spelers op één telefoon)
+  const [rounds, setRounds] = useState<PlateRound[]>([])
+  useEffect(() => { db.plateRounds.orderBy('from').reverse().toArray().then(setRounds).catch(() => {}) }, [])
+  const [now] = useState(() => Date.now())
+  const active = rounds.find((r) => roundActive(r, now))
+  const [scopeSel, setScopeSel] = useState<string | null>(null)
+  const scopeId = scopeSel ?? active?.id ?? 'all'
+  const scopeRound = rounds.find((r) => r.id === scopeId)
+  const scopedList = useMemo(() => (scopeRound ? list.filter((x) => inRound(x, scopeRound)) : list), [list, scopeRound])
+  const scopedSummary = useMemo(() => summarize(scopedList), [scopedList])
+  const saveRound = async (r: PlateRound) => { await db.plateRounds.put(r); setRounds((all) => [r, ...all.filter((x) => x.id !== r.id)].sort((a, b) => b.from - a.from)) }
+  const deleteRound = async (id: string) => { await db.plateRounds.delete(id); setRounds((all) => all.filter((x) => x.id !== id)); setScopeSel('all') }
+  const shown = tab === 'invoer' ? (active ? summarize(list.filter((x) => inRound(x, active))) : summary) : scopedSummary
+  const regionsSeen = [...shown.values()].reduce((a, c) => a + c.regions.size, 0)
 
   return (
     <div className="plates" role="dialog" aria-modal="true" aria-label="Nummerborden">
       <header className="plates-top">
         <strong>Nummerborden</strong>
-        <span className="plates-sum">{fmt0(summary.size)} landen · {fmt0(regionsSeen)} regio's</span>
+        <span className="plates-sum">{(tab === 'invoer' ? active : scopeRound) ? '🏁 ' : ''}{fmt0(shown.size)} landen · {fmt0(regionsSeen)} regio's</span>
         <button className="plates-close" onClick={onClose} aria-label="Sluiten">✕</button>
       </header>
       <nav className="plates-tabs" role="tablist">
@@ -46,18 +68,31 @@ export default function PlatesView({ onClose }: { onClose: () => void }) {
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === 'invoer' ? 'Invoeren' : t === 'verzameling' ? 'Verzameling' : t === 'kaart' ? 'Kaart' : 'Vergelijken'}</button>
         ))}
       </nav>
+      {tab !== 'invoer' && rounds.length > 0 && (
+        <div className="plates-scope">
+          <label>Bekijk
+            <select value={scopeId} onChange={(e) => setScopeSel(e.target.value)}>
+              <option value="all">Alles</option>
+              {rounds.map((r) => <option key={r.id} value={r.id}>🏁 {r.name} ({period(r)})</option>)}
+            </select>
+          </label>
+        </div>
+      )}
       <div className="plates-body">
-        {tab === 'invoer' && <Entry list={list} summary={summary} onAdd={add} onRemove={remove} />}
-        {tab === 'verzameling' && <Collection summary={summary} />}
-        {tab === 'kaart' && <PlatesMap summary={summary} list={list} />}
-        {tab === 'vergelijken' && <Compare summary={summary} />}
+        {tab === 'invoer' && <Entry list={list} summary={summary} active={active} onAdd={add} onRemove={remove} onSaveRound={saveRound} />}
+        {tab === 'verzameling' && <Collection summary={scopedSummary} round={scopeRound} list={list} onSaveRound={saveRound} onDeleteRound={deleteRound} />}
+        {tab === 'kaart' && <PlatesMap summary={scopedSummary} list={scopedList} />}
+        {tab === 'vergelijken' && <Compare list={list} summary={scopedSummary} round={scopeRound} />}
       </div>
     </div>
   )
 }
 
 // ---------- invoeren ----------
-function Entry({ list, summary, onAdd, onRemove }: { list: PlateSighting[]; summary: ReturnType<typeof summarize>; onAdd: (s: PlateSighting) => Promise<void>; onRemove: (id: string) => Promise<void> }) {
+function Entry({ list, summary, active, onAdd, onRemove, onSaveRound }: { list: PlateSighting[]; summary: ReturnType<typeof summarize>; active?: PlateRound; onAdd: (s: PlateSighting) => Promise<void>; onRemove: (id: string) => Promise<void>; onSaveRound: (r: PlateRound) => Promise<void> }) {
+  const roundSummary = useMemo(() => (active ? summarize(list.filter((x) => inRound(x, active))) : undefined), [list, active])
+  const [player, setPlayer] = useState<string | undefined>(() => (active ? localStorage.getItem(`mijn-reizen:speler-${active.id}`) ?? active.players[0] : undefined))
+  const who = active?.players.length ? (player && active.players.includes(player) ? player : active.players[0]) : undefined
   const [selected, setSelected] = useState(() => localStorage.getItem(SELECTED) ?? 'D')
   const [typed, setTyped] = useState('')
   const [search, setSearch] = useState<string | null>(null)
@@ -83,14 +118,18 @@ function Entry({ list, summary, onAdd, onRemove }: { list: PlateSighting[]; summ
 
   const save = async (countryCode: string, region?: string) => {
     const cc = country(countryCode)
-    const s = makeSighting(countryCode, region, undefined, usePos ? pos.current : undefined)
+    const base = makeSighting(countryCode, region, undefined, usePos ? pos.current : undefined)
+    const s = who ? { ...base, player: who } : base
+    const has = (sum?: ReturnType<typeof summarize>) => { const c2 = sum?.get(s.country); return s.region ? !!c2?.regions.has(s.region) : !!c2 }
     const prev = summary.get(s.country)
-    const fresh = s.region ? !prev?.regions.has(s.region) : !prev
+    const fresh = !has(summary)
+    const freshRound = !!roundSummary && !has(roundSummary)
     const times = (s.region ? prev?.regions.get(s.region)?.count : prev?.count) ?? 0
     await onAdd(s)
-    navigator.vibrate?.(fresh ? [30, 40, 30] : 20)
+    navigator.vibrate?.(fresh || freshRound ? [30, 40, 30] : 20)
     const label = s.region ? `${s.region} · ${regionName(cc, s.region) || 'onbekende code'}` : cc?.name ?? s.country
-    setToast({ s, fresh, text: fresh ? `${label}: nieuw!` : `${label}: al ${times + 1}× gezien` })
+    const by = who ? `${who}: ` : ''
+    setToast({ s, fresh: fresh || freshRound, text: `${by}${label}: ${fresh ? 'nieuw!' : freshRound ? 'nieuw in deze ronde!' : `al ${times + 1}× gezien`}${who && (fresh || freshRound) ? ' +1 punt' : ''}` })
     setTyped('')
     input.current?.focus()
   }
@@ -118,6 +157,7 @@ function Entry({ list, summary, onAdd, onRemove }: { list: PlateSighting[]; summ
 
   return (
     <div className="plates-entry">
+      <RoundBar active={active} roundSummary={roundSummary} who={who} onPick={(p) => { setPlayer(p); if (active) localStorage.setItem(`mijn-reizen:speler-${active.id}`, p) }} onSave={onSaveRound} />
       {toast && (
         <div className={`plate-toast ${toast.fresh ? 'fresh' : ''}`} role="status">
           <span>{flagOf(country(toast.s.country)?.iso2 ?? '')} {toast.text}</span>
@@ -193,14 +233,91 @@ function Entry({ list, summary, onAdd, onRemove }: { list: PlateSighting[]; summ
   )
 }
 
+// ---------- vakantieronde ----------
+function RoundBar({ active, roundSummary, who, onPick, onSave }: { active?: PlateRound; roundSummary?: ReturnType<typeof summarize>; who?: string; onPick: (p: string) => void; onSave: (r: PlateRound) => Promise<void> }) {
+  const [form, setForm] = useState(false)
+  const [name, setName] = useState('')
+  const [from, setFrom] = useState(() => toDay(Date.now()))
+  const [to, setTo] = useState('')
+  const [players, setPlayers] = useState('')
+  const [now] = useState(() => Date.now())
+  if (active) {
+    const regions = [...(roundSummary?.values() ?? [])].reduce((a, c) => a + c.regions.size, 0)
+    const dayNr = Math.floor((now - active.from) / 86400000) + 1
+    return (
+      <div className="plate-round">
+        <div className="plate-round-head">
+          <span><strong>🏁 {active.name}</strong> <span className="muted small">dag {dayNr} · {fmt0(roundSummary?.size ?? 0)} landen · {fmt0(regions)} regio's</span></span>
+          <button className="btn-text small" onClick={() => { if (confirm(`Ronde „${active.name}” afsluiten? Je kunt hem daarna nog bekijken en vergelijken.`)) onSave({ ...active, to: Date.now() }) }}>Afsluiten</button>
+        </div>
+        {active.players.length > 0 && (
+          <div className="plate-players" role="radiogroup" aria-label="Wie zag hem?">
+            <span className="muted small">Wie zag hem?</span>
+            {active.players.map((p) => <button key={p} role="radio" aria-checked={p === who} className={`plate-player ${p === who ? 'on' : ''}`} onClick={() => onPick(p)}>{p}</button>)}
+          </div>
+        )}
+      </div>
+    )
+  }
+  if (!form) return <button className="plate-round-start" onClick={() => { setName(`Vakantie ${new Date().toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' })}`); setForm(true) }}>🏁 Vakantieronde starten <span className="muted small">alles vanaf nu apart tellen, eventueel met de hele familie</span></button>
+  const list = players.split(',').map((x) => x.trim()).filter(Boolean)
+  return (
+    <form className="plate-round plate-round-form" onSubmit={async (e) => {
+      e.preventDefault()
+      await onSave({ id: `ronde:${Date.now()}`, name: name.trim() || 'Vakantie', from: dayStart(from), ...(to ? { to: dayEnd(to) } : {}), players: [...new Set(list)] })
+      setForm(false)
+    }}>
+      <strong>Nieuwe vakantieronde</strong>
+      <label>Naam<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <div className="plate-round-dates">
+        <label>Vanaf<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label>Tot en met <span className="muted small">(mag leeg)</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+      </div>
+      <label>Spelers op deze telefoon <span className="muted small">(namen met komma's; leeg = alleen jij)</span><input value={players} onChange={(e) => setPlayers(e.target.value)} placeholder="Erik, Mama, Papa, Sanne" /></label>
+      <p className="muted small">Met spelers tik je bij het invoeren aan wie hem zag. Wie een land of regio in deze ronde als eerste zag, krijgt het punt.</p>
+      <div className="import-actions">
+        <button className="btn-primary" type="submit">Ronde starten</button>
+        <button className="btn-text" type="button" onClick={() => setForm(false)}>Annuleren</button>
+      </div>
+    </form>
+  )
+}
+
 // ---------- verzameling ----------
-function Collection({ summary }: { summary: ReturnType<typeof summarize> }) {
+function Collection({ summary, round, list, onSaveRound, onDeleteRound }: { summary: ReturnType<typeof summarize>; round?: PlateRound; list: PlateSighting[]; onSaveRound: (r: PlateRound) => Promise<void>; onDeleteRound: (id: string) => Promise<void> }) {
   const [open, setOpen] = useState<string | null>(null)
   const [missing, setMissing] = useState(false)
   const rows = [...summary.values()].sort((a, b) => b.regions.size - a.regions.size || b.count - a.count)
-  if (!rows.length) return <p className="muted">Nog geen nummerborden. Begin bij Invoeren.</p>
+  const board = useMemo(() => (round ? scoreboard(list, round) : []), [list, round])
+  const [now] = useState(() => Date.now())
+  const roundCard = round && (
+    <section className="plate-round">
+      <div className="plate-round-head">
+        <span><strong>🏁 {round.name}</strong> <span className="muted small">{period(round)}</span></span>
+        <span className="import-actions">
+          {roundActive(round, now) && <button className="btn-text small" onClick={() => onSaveRound({ ...round, to: Date.now() })}>Afsluiten</button>}
+          <button className="btn-text small" onClick={() => { if (confirm(`Ronde „${round.name}” verwijderen? Je waarnemingen blijven gewoon bewaard.`)) onDeleteRound(round.id) }}>Verwijderen</button>
+        </span>
+      </div>
+      {board.length > 0 && (round.players.length > 0 || board.length > 1) && (
+        <ol className="plate-board">
+          {board.map((b, i) => (
+            <li key={b.player} className={i === 0 && b.points > 0 && b.points > (board[1]?.points ?? -1) ? 'lead' : ''}>
+              <span className="plate-board-rank">{i + 1}</span>
+              <strong>{b.player}</strong>
+              <span className="muted small">{fmt0(b.sightings)}× ingevoerd</span>
+              <span className="plate-board-pts">{fmt0(b.points)} {b.points === 1 ? 'punt' : 'punten'}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {round.players.length > 0 && <p className="muted small">Een punt voor wie een land of regio in deze ronde als eerste zag.</p>}
+    </section>
+  )
+  if (!rows.length) return <div className="plates-collection">{roundCard}<p className="muted">{round ? 'Nog niets in deze ronde.' : 'Nog geen nummerborden. Begin bij Invoeren.'}</p></div>
   return (
     <div className="plates-collection">
+      {roundCard}
       {rows.map((s) => {
         const c = country(s.code)
         const total = c?.regions?.filter((r) => !r.old).length ?? 0
@@ -245,13 +362,20 @@ function Collection({ summary }: { summary: ReturnType<typeof summarize> }) {
 }
 
 // ---------- vergelijken ----------
-function Compare({ summary }: { summary: ReturnType<typeof summarize> }) {
+function Compare({ list, summary, round }: { list: PlateSighting[]; summary: ReturnType<typeof summarize>; round?: PlateRound }) {
   const [name, setName] = useState(() => localStorage.getItem(NAME) ?? '')
   const [friendCode, setFriendCode] = useState('')
   const [copied, setCopied] = useState(false)
-  const code = useMemo(() => shareCode(name.trim() || 'Ik', summary), [name, summary])
+  const [manual, setManual] = useState<{ from: string; to: string } | null>(null)
+  // Jouw code: voor wat je nu bekijkt (alles, of een vakantieronde met de periode erin)
+  const code = useMemo(() => shareCode(name.trim() || 'Ik', summary, round ? { name: round.name, from: round.from, to: round.to } : undefined), [name, summary, round])
   const friend = friendCode ? readShareCode(friendCode) : undefined
-  const mine: ShareData = useMemo(() => readShareCode(code)!, [code])
+  // Vergelijken over dezelfde periode: zelf gekozen, anders die uit de code van je vriend, anders je eigen ronde
+  const periodUsed = manual && manual.from ? { name: 'gekozen periode', from: dayStart(manual.from), ...(manual.to ? { to: dayEnd(manual.to) } : {}) } : friend?.round ?? (round ? { name: round.name, from: round.from, to: round.to } : undefined)
+  const mine: ShareData = useMemo(() => {
+    const mineList = periodUsed ? list.filter((x) => inRound(x, periodUsed)) : list
+    return readShareCode(shareCode(name.trim() || 'Ik', summarize(mineList)))!
+  }, [list, name, periodUsed?.from, periodUsed?.to]) // eslint-disable-line react-hooks/exhaustive-deps
   const rows = friend ? compare(mine, friend) : []
   const share = async () => {
     const text = `Mijn nummerborden in Mijn Reizen. Plak deze code bij Nummerborden → Vergelijken:\n${code}`
@@ -265,13 +389,24 @@ function Compare({ summary }: { summary: ReturnType<typeof summarize> }) {
         <h3>Jouw code</h3>
         <label className="small">Je naam (staat in de code) <input value={name} onChange={(e) => { setName(e.target.value); localStorage.setItem(NAME, e.target.value) }} placeholder="Bijv. Erik" /></label>
         <button className="btn-primary" onClick={share}>{copied ? 'Gekopieerd' : 'Mijn code delen'}</button>
-        <p className="muted small">In de code staan alleen je naam en welke landen en regio's je zag: geen datums of plekken.</p>
+        <p className="muted small">{round ? `Dit is je code voor „${round.name}” (${period(round)}): alleen wat je in die periode zag, met de periode erbij zodat je familie of vrienden over dezelfde dagen vergelijken. ` : ''}In de code staan alleen je naam, landen en regio's{round ? ' en de periode' : ''}: geen plekken.</p>
       </section>
       <section>
         <h3>Code van een vriend</h3>
         <textarea value={friendCode} onChange={(e) => setFriendCode(e.target.value)} placeholder="Plak hier de code (begint met NB1.)" rows={3} />
         {friendCode && !friend && <p className="status error">Dit is geen geldige code.</p>}
       </section>
+      {friend && (
+        <section className="plate-period">
+          <p className="small">{periodUsed ? <>Vergeleken over <strong>{periodUsed.name}</strong> ({period(periodUsed)}): alleen wat jullie allebei in die dagen zagen.</> : 'Vergeleken over alles wat jullie ooit zagen.'}</p>
+          <div className="plate-round-dates">
+            <label>Vanaf<input type="date" value={manual?.from ?? (periodUsed ? toDay(periodUsed.from) : '')} onChange={(e) => setManual({ from: e.target.value, to: manual?.to ?? (periodUsed?.to ? toDay(periodUsed.to) : '') })} /></label>
+            <label>Tot en met<input type="date" value={manual?.to ?? (periodUsed?.to ? toDay(periodUsed.to) : '')} onChange={(e) => setManual({ from: manual?.from ?? (periodUsed ? toDay(periodUsed.from) : ''), to: e.target.value })} /></label>
+          </div>
+          {manual && <button className="btn-text small" onClick={() => setManual(null)}>Periode terugzetten</button>}
+          {friend.round && <p className="muted small">De code van {friend.name} is voor „{friend.round.name}” en telt alleen die periode.</p>}
+        </section>
+      )}
       {friend && (() => {
         const a = tot(mine), b = tot(friend)
         return (

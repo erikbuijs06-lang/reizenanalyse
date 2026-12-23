@@ -32,3 +32,23 @@ describe('kaart', () => {
     expect(areaState(['HH'], s)).toBe(0)
   })
 })
+
+import { scoreboard, inRound, type PlateRound } from './store'
+describe('vakantierondes', () => {
+  const round: PlateRound = { id: 'r', name: 'Zomer', from: 100, to: 200, players: ['Erik', 'Sanne'] }
+  const s = (at: number, country: string, region: string, player?: string) => ({ ...makeSighting(country, region, at), player })
+  it('alleen de periode van de ronde telt', () => {
+    expect(inRound({ at: 150 }, round)).toBe(true)
+    expect(inRound({ at: 250 }, round)).toBe(false)
+    expect(inRound({ at: 250 }, { from: 100 })).toBe(true)
+  })
+  it('wie hem als eerste zag krijgt het punt', () => {
+    const list = [s(50, 'D', 'M', 'Sanne'), s(110, 'D', 'M', 'Erik'), s(120, 'D', 'M', 'Sanne'), s(130, 'B', '', 'Sanne'), s(140, 'D', 'HH', 'Erik'), s(300, 'D', 'K', 'Sanne')]
+    const b = scoreboard(list, round)
+    expect(b.map((x) => [x.player, x.points, x.sightings])).toEqual([['Erik', 2, 2], ['Sanne', 1, 2]])
+  })
+  it('vergelijkcode met periode', () => {
+    const code = shareCode('Sanne', summarize([makeSighting('D', 'M', 150)]), { name: 'Zomer', from: 100, to: 200 })
+    expect(readShareCode(code)?.round).toEqual({ name: 'Zomer', from: 100, to: 200 })
+  })
+})
