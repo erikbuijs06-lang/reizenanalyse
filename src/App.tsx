@@ -27,6 +27,7 @@ const JourneysView = lazy(() => import('./components/JourneysView'))
 const KnowledgeView = lazy(() => import('./components/KnowledgeView'))
 const RegionPage = lazy(() => import('./components/RegionPage'))
 const Overview = lazy(() => import('./components/Overview'))
+const PlatesView = lazy(() => import('./components/PlatesView'))
 const GuessGame = lazy(() => import('./components/GuessGame'))
 const Wrapped = lazy(() => import('./components/Wrapped').then((m) => ({ default: m.Wrapped })))
 
@@ -40,6 +41,9 @@ export default function App() {
   const [dataOpen, setDataOpen] = useState(false)
   /** Het spel "Waar was dit?" (eventueel met één reis) */
   const [game, setGame] = useState<{ journeyId?: string } | null>(null)
+  /** Nummerborden bijhouden (ook rechtstreeks via de snelkoppeling op je beginscherm: ?nummerborden) */
+  const [platesOpen, setPlatesOpen] = useState(() => new URLSearchParams(location.search).has('nummerborden'))
+  const closePlates = () => { setPlatesOpen(false); if (location.search.includes('nummerborden')) history.replaceState(null, '', location.pathname) }
   const [backupStale, setBackupStale] = useState(false)
   /** Reis die het reizen-tabblad meteen openklapt (vanaf het overzicht) */
   const [openJourney, setOpenJourney] = useState<{ id: string; at: number } | null>(null)
@@ -112,8 +116,8 @@ export default function App() {
   }
 
   async function handleClear() {
-    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits, db.steps, db.wishes, db.large, db.journeyEdits], async () => {
-      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear(), db.steps.clear(), db.wishes.clear(), db.large.clear(), db.journeyEdits.clear()])
+    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits, db.steps, db.wishes, db.large, db.journeyEdits, db.plates], async () => {
+      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear(), db.steps.clear(), db.wishes.clear(), db.large.clear(), db.journeyEdits.clear(), db.plates.clear()])
     })
     setEdits([])
     setMapsCount(0)
@@ -158,6 +162,7 @@ export default function App() {
 
       <ImportPanel hasData={hasData} open={dataOpen} onOpenChange={setDataOpen} onImport={handleImport} onChanged={handleChanged} onClear={handleClear} hiddenCount={edits.filter((e) => e.hidden).length} />
       {view === 'overview' && <BackupReminder hasData={hasData} dataVersion={dataVersion} />}
+      {platesOpen && <ErrorBoundary title="Nummerborden liep vast" onClose={closePlates}><Suspense fallback={null}><PlatesView onClose={closePlates} /></Suspense></ErrorBoundary>}
       {game && <ErrorBoundary title="Het spel liep vast" onClose={() => setGame(null)}><Suspense fallback={<div className="game"><p className="game-setup">Spel laden…</p></div>}><GuessGame allTrips={all} dataVersion={dataVersion} journeyId={game.journeyId} onClose={() => setGame(null)} /></Suspense></ErrorBoundary>}
       {wrappedYear !== null && (
         <Suspense fallback={null}><Wrapped allTrips={all} dataVersion={dataVersion} year={wrappedYear} onClose={() => setWrappedYear(null)} /></Suspense>
@@ -211,7 +216,7 @@ export default function App() {
                 onOpenJourney={(id) => { setOpenJourney({ id, at: Date.now() }); setView('journeys') }}
                 onRelive={(r) => { setMapRange(r); setMapFocus({ kind: 'relive', ...r, at: Date.now() }); setView('map') }}
                 onWrapped={(y) => setWrappedYear(y)}
-                onGo={(to) => { if (to === 'game') { setGame({}); return } if (to === 'map') { setMapRange(null); setMapFocus(null) } setView(to) }} />
+                onGo={(to) => { if (to === 'game') { setGame({}); return } if (to === 'plates') { setPlatesOpen(true); return } if (to === 'map') { setMapRange(null); setMapFocus(null) } setView(to) }} />
             </Suspense>
           ) : view === 'maps' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
@@ -238,6 +243,10 @@ export default function App() {
               <section className="game-invite">
                 <div><h2>Waar was dit?</h2><p>Raad op de kaart waar je eigen foto's en straatbeelden langs je routes gemaakt zijn. Hoe dichterbij, hoe meer punten.</p></div>
                 <button className="btn-primary" onClick={() => setGame({})}>Spelen</button>
+              </section>
+              <section className="game-invite plates-invite">
+                <div><h2>Nummerborden</h2><p>Houd bij welke buitenlandse kentekens je zag, tot op de regio (Duitse kentekencodes, Franse departementen…), en vergelijk met vrienden.</p></div>
+                <button className="btn-primary" onClick={() => setPlatesOpen(true)}>Invoeren</button>
               </section>
               <KnowledgeView allTrips={all} dataVersion={dataVersion} dark={dark}
                 onShowStreets={(code) => { setMapRange(null); setMapFocus({ kind: 'streets', code, at: Date.now() }); setView('map') }}

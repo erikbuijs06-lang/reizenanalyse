@@ -24,7 +24,7 @@ function Delta({ now, before }: { now: number; before?: number }) {
   return <span className={`ov-delta ${c > 0 ? 'up' : c < 0 ? 'down' : ''}`}>{c > 0 ? '▲' : c < 0 ? '▼' : '='} {Math.abs(c)}% <span>t.o.v. vorig jaar</span></span>
 }
 
-type Go = 'map' | 'journeys' | 'knowledge' | 'achievements' | 'stats' | 'game'
+type Go = 'map' | 'journeys' | 'knowledge' | 'achievements' | 'stats' | 'game' | 'plates'
 
 const range = (a: number, b: number) => {
   const A = new Date(a), B = new Date(b)
@@ -133,6 +133,7 @@ export default function Overview({ allTrips, dataVersion, onOpenJourney, onReliv
     { icon: 'mountain', title: 'Toppen en verlanglijst', sub: 'Wat je beklom en nog wilt zien', to: 'knowledge' },
     { icon: 'compass', title: 'Hoe goed ken je…', sub: 'Je buurt, regio en land', to: 'knowledge' },
     { icon: 'chart', title: 'Statistiek', sub: 'Grafieken, records en OV', to: 'stats' },
+    { icon: 'plate', title: 'Nummerborden', sub: 'Kentekens die je zag, tot op de regio', to: 'plates' },
     { icon: 'pin', title: 'Waar was dit?', sub: 'Raad waar je foto’s en straatbeelden van je reizen zijn', to: 'game' },
   ]
 

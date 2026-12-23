@@ -56,5 +56,20 @@
         }
       ]
     }
-  }
+  },
+  "shortcuts": [
+    {
+      "name": "Nummerbord invoeren",
+      "short_name": "Nummerbord",
+      "description": "Snel een nummerbord invoeren",
+      "url": "./?nummerborden",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
 }

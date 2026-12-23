@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import type { StreetArea } from './knowledge/streets'
 import type { PeakTile } from './knowledge/peaks'
+import type { PlateSighting } from './plates/store'
 import type { JourneyEdit, JournalStep, Wish, MapsItem, Photo, RoadRoute, Route, Thumb, Trip, TripEdit, Visit } from './types'
 
 /** Alles wordt lokaal in je browser bewaard (IndexedDB). Er gaat niets naar een server. */
@@ -21,6 +22,8 @@ class ReizenDB extends Dexie {
   large!: Table<Thumb, string>
   /** Je aanpassingen aan reizen en zelf toegevoegde reizen */
   journeyEdits!: Table<JourneyEdit, string>
+  /** Nummerborden die je zag */
+  plates!: Table<PlateSighting, string>
   constructor() {
     super('mijn-reizen')
     this.version(1).stores({ trips: 'id, source, mode, start' })
@@ -36,6 +39,7 @@ class ReizenDB extends Dexie {
     this.version(11).stores({ wishes: 'id, addedAt' })
     this.version(12).stores({ large: 'id' })
     this.version(13).stores({ journeyEdits: 'id' })
+    this.version(14).stores({ plates: 'id, country, at' })
   }
 }
 

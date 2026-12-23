@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest'
+import { compare, makeSighting, readShareCode, shareCode, summarize } from './store'
+
+describe('nummerborden bijhouden', () => {
+  it('telt per land en regio', () => {
+    const s = summarize([makeSighting('D', 'm', 1), makeSighting('D', 'M', 2), makeSighting('D', 'hh', 3), makeSighting('B', '', 4), makeSighting('GB', 'LA', 5)])
+    expect(s.get('D')!.count).toBe(3)
+    expect(s.get('D')!.regions.get('M')!.count).toBe(2)
+    expect(s.get('B')!.regions.size).toBe(0)
+    expect([...s.get('UK')!.regions.keys()]).toEqual(['L'])
+  })
+  it('vergelijkcode heen en terug, en vergelijken', () => {
+    const mine = summarize([makeSighting('D', 'M'), makeSighting('D', 'HH'), makeSighting('F', '75')])
+    const code = shareCode('Erik', mine)
+    expect(code.startsWith('NB1.')).toBe(true)
+    const back = readShareCode(`Hier is mijn code: ${code} !`)!
+    expect(back).toEqual({ name: 'Erik', countries: { D: ['HH', 'M'], F: ['75'] } })
+    const rows = compare(back, { name: 'Sam', countries: { D: ['M', 'B'], PL: [] } })
+    const d = rows.find((r) => r.code === 'D')!
+    expect(d).toMatchObject({ mine: 2, theirs: 2, both: 1, onlyMine: ['HH'], onlyTheirs: ['B'] })
+    expect(rows.find((r) => r.code === 'PL')).toMatchObject({ mineHas: false, theirsHas: true })
+    expect(readShareCode('onzin')).toBeUndefined()
+  })
+})
