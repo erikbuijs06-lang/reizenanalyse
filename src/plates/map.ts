@@ -9,18 +9,38 @@ import type { CountrySummary } from './store'
  */
 export interface PlateArea { country: string; codes: string[]; name: string }
 
-const OWN_FILE: Record<string, string> = { D: 'plates/DE.json', A: 'plates/AT.json' }
+const OWN_FILE: Record<string, string> = { D: 'plates/DE.json', A: 'plates/AT.json', SK: 'plates/SK.json', SRB: 'plates/SRB.json', RKS: 'plates/RKS.json', SLO: 'plates/SLO.json', NMK: 'plates/NMK.json', MNE: 'plates/MNE.json' }
 const PL: Record<string, string> = { DS: 'D', KP: 'C', LU: 'L', LB: 'F', LD: 'E', MA: 'K', MZ: 'W', OP: 'O', PK: 'R', PD: 'B', PM: 'G', SL: 'S', SK: 'T', WN: 'N', WP: 'P', ZP: 'Z' }
 const CZ: Record<string, string> = { PR: 'A', ST: 'S', JC: 'C', PL: 'P', KA: 'K', US: 'U', LI: 'L', KR: 'H', PA: 'E', VY: 'J', JM: 'B', OL: 'M', ZL: 'Z', MO: 'T' }
 const IE: Record<string, string> = { CO: 'C', LK: 'L', TA: 'T', WD: 'W' }
 /** Landcode op het kenteken → ISO-landcode en hoe de regiocode uit de ISO-code volgt */
-const VIA_REGIONS: Record<string, { iso2: string; code: (suffix: string) => string | undefined }> = {
-  F: { iso2: 'FR', code: (s) => s },
-  CH: { iso2: 'CH', code: (s) => s },
-  RO: { iso2: 'RO', code: (s) => s },
-  PL: { iso2: 'PL', code: (s) => PL[s] },
-  CZ: { iso2: 'CZ', code: (s) => CZ[s] },
-  IRL: { iso2: 'IE', code: (s) => IE[s] ?? s },
+const BG: Record<string, string[]> = { '01': ['E'], '02': ['A'], '03': ['B'], '04': ['BT'], '05': ['BH'], '06': ['BP'], '07': ['EB'], '08': ['TX'], '09': ['K'], '10': ['KH'], '11': ['OB'],
+  '12': ['M'], '13': ['PA'], '14': ['PK'], '15': ['EH'], '16': ['PB'], '17': ['PP'], '18': ['P'], '19': ['CC'], '20': ['CH'], '21': ['CM'], '22': ['C', 'CA', 'CB'], '23': ['CO'],
+  '24': ['CT'], '25': ['T'], '26': ['X'], '27': ['H'], '28': ['Y'] }
+const UA: Record<string, string[]> = { '05': ['AB', 'KB'], '07': ['AC', 'KC'], '09': ['BB', 'HB'], '12': ['AE', 'KE'], '14': ['AH', 'KH'], '18': ['AM', 'KM'], '21': ['AO', 'KO'],
+  '23': ['AP', 'KP'], '26': ['AT', 'KT'], '30': ['AA', 'KA'], '32': ['AI', 'KI'], '35': ['BA', 'HA'], '40': ['CH', 'IH'], '43': ['AK', 'KK'], '46': ['BC', 'HC'], '48': ['BE', 'HE'],
+  '51': ['BH', 'HH'], '53': ['BI', 'HI'], '56': ['BK', 'HK'], '59': ['BM', 'HM'], '61': ['BO', 'HO'], '63': ['AX', 'KX'], '65': ['BT', 'HT'], '68': ['BX', 'HX'], '71': ['CA', 'IA'],
+  '74': ['CB', 'IB'], '77': ['CE', 'IE'] }
+const BY: Record<string, string> = { BR: '1', VI: '2', HO: '3', HR: '4', MI: '5', MA: '6', HM: '7' }
+/** Kroatië: codes per provincie, op (een deel van) de naam, want de provinciecodes in de grenzen zijn niet overal goed */
+const HR: [string, string[]][] = [['Krapina', ['KR']], ['Sisak', ['SK', 'KT']], ['Karlovac', ['KA', 'OG']], ['Varaždin', ['VŽ']], ['Koprivnica', ['KC', 'KŽ']],
+  ['Bjelovar', ['BJ', 'DA']], ['Primorje', ['RI', 'DE']], ['Lika', ['GS']], ['Virovitica', ['VT', 'SL']], ['Brod', ['SB', 'NG']], ['Požega', ['PŽ']], ['Zadar', ['ZD']],
+  ['Osijek', ['OS', 'BM', 'DJ', 'NA']], ['Šibenik', ['ŠI']], ['Vukovar', ['VU', 'VK', 'ŽU']], ['Split', ['ST', 'MA', 'IM']], ['Istri', ['PU']], ['Dubrovnik', ['DU']],
+  ['Međimurje', ['ČK']], ['Zagreb', ['ZG']]]
+const one = (c?: string) => (c ? [c] : [])
+const VIA_REGIONS: Record<string, { iso2: string; codes: (suffix: string, name: string) => string[] }> = {
+  F: { iso2: 'FR', codes: (s) => [s] },
+  CH: { iso2: 'CH', codes: (s) => [s] },
+  RO: { iso2: 'RO', codes: (s) => [s] },
+  PL: { iso2: 'PL', codes: (s) => one(PL[s]) },
+  CZ: { iso2: 'CZ', codes: (s) => one(CZ[s]) },
+  IRL: { iso2: 'IE', codes: (s) => [IE[s] ?? s] },
+  I: { iso2: 'IT', codes: (s) => [s] },
+  TR: { iso2: 'TR', codes: (s) => [s] },
+  BG: { iso2: 'BG', codes: (s) => BG[s] ?? [] },
+  UA: { iso2: 'UA', codes: (s) => UA[s] ?? [] },
+  BY: { iso2: 'BY', codes: (s) => one(BY[s]) },
+  HR: { iso2: 'HR', codes: (_s, name) => HR.find(([n]) => name.includes(n))?.[1] ?? [] },
 }
 export const MAPPABLE = new Set([...Object.keys(OWN_FILE), ...Object.keys(VIA_REGIONS)])
 
@@ -37,8 +57,8 @@ export function loadPlateAreas(country: string): Promise<FeatureCollection<Geome
         ? fetch(dataUrl(`regions/detail/regio-${via.iso2}.json`)).then((r) => r.json()).then((fc: FeatureCollection<Geometry, { code: string; name: string }>) => ({
           type: 'FeatureCollection' as const,
           features: fc.features.flatMap((f) => {
-            const code = via.code(f.properties.code.split('-')[1] ?? '')
-            return code ? [{ ...f, properties: { country, codes: [code], name: f.properties.name } }] : []
+            const codes = via.codes(f.properties.code.split('-')[1] ?? '', f.properties.name)
+            return codes.length ? [{ ...f, properties: { country, codes, name: f.properties.name } }] : []
           }),
         }))
         : Promise.resolve({ type: 'FeatureCollection' as const, features: [] })

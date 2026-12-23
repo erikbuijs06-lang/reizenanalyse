@@ -1,0 +1,1706 @@
+{
+"SK": [
+{
+"codes": [
+"BA",
+"BD",
+"BE",
+"BI",
+"BL",
+"BT"
+],
+"name": "Bratislava"
+},
+{
+"codes": [
+"BB",
+"BC",
+"BK"
+],
+"name": "Banská Bystrica"
+},
+{
+"codes": [
+"BJ"
+],
+"name": "Bardejov"
+},
+{
+"codes": [
+"BN"
+],
+"name": "Bánovce nad Bebravou"
+},
+{
+"codes": [
+"BR"
+],
+"name": "Brezno"
+},
+{
+"codes": [
+"BS"
+],
+"name": "Banská Štiavnica"
+},
+{
+"codes": [
+"BY"
+],
+"name": "Bytča"
+},
+{
+"codes": [
+"CA"
+],
+"name": "Čadca"
+},
+{
+"codes": [
+"DK"
+],
+"name": "Dolný Kubín"
+},
+{
+"codes": [
+"DS"
+],
+"name": "Dunajská Streda"
+},
+{
+"codes": [
+"DT"
+],
+"name": "Detva"
+},
+{
+"codes": [
+"GA"
+],
+"name": "Galanta"
+},
+{
+"codes": [
+"GL"
+],
+"name": "Gelnica"
+},
+{
+"codes": [
+"HC"
+],
+"name": "Hlohovec"
+},
+{
+"codes": [
+"HE"
+],
+"name": "Humenné"
+},
+{
+"codes": [
+"IL"
+],
+"name": "Ilava"
+},
+{
+"codes": [
+"KA"
+],
+"name": "Krupina"
+},
+{
+"codes": [
+"KE",
+"KC",
+"KI"
+],
+"name": "Košice"
+},
+{
+"codes": [
+"KK"
+],
+"name": "Kežmarok"
+},
+{
+"codes": [
+"KM"
+],
+"name": "Kysucké Nové Mesto"
+},
+{
+"codes": [
+"KN"
+],
+"name": "Komárno"
+},
+{
+"codes": [
+"KS"
+],
+"name": "Košice-okolie"
+},
+{
+"codes": [
+"LC"
+],
+"name": "Lučenec"
+},
+{
+"codes": [
+"LE"
+],
+"name": "Levoča"
+},
+{
+"codes": [
+"LM"
+],
+"name": "Liptovský Mikuláš"
+},
+{
+"codes": [
+"LV",
+"LL"
+],
+"name": "Levice"
+},
+{
+"codes": [
+"MA"
+],
+"name": "Malacky"
+},
+{
+"codes": [
+"MI"
+],
+"name": "Michalovce"
+},
+{
+"codes": [
+"ML"
+],
+"name": "Medzilaborce"
+},
+{
+"codes": [
+"MT"
+],
+"name": "Martin"
+},
+{
+"codes": [
+"MY"
+],
+"name": "Myjava"
+},
+{
+"codes": [
+"NR",
+"NI",
+"NT"
+],
+"name": "Nitra"
+},
+{
+"codes": [
+"NM"
+],
+"name": "Nové Mesto nad Váhom"
+},
+{
+"codes": [
+"NO"
+],
+"name": "Námestovo"
+},
+{
+"codes": [
+"NZ",
+"NC"
+],
+"name": "Nové Zámky"
+},
+{
+"codes": [
+"PB"
+],
+"name": "Považská Bystrica"
+},
+{
+"codes": [
+"PD"
+],
+"name": "Prievidza"
+},
+{
+"codes": [
+"PE"
+],
+"name": "Partizánske"
+},
+{
+"codes": [
+"PK"
+],
+"name": "Pezinok"
+},
+{
+"codes": [
+"PN"
+],
+"name": "Piešťany"
+},
+{
+"codes": [
+"PO",
+"PV",
+"PS"
+],
+"name": "Prešov"
+},
+{
+"codes": [
+"PP"
+],
+"name": "Poprad"
+},
+{
+"codes": [
+"PT"
+],
+"name": "Poltár"
+},
+{
+"codes": [
+"PU"
+],
+"name": "Púchov"
+},
+{
+"codes": [
+"RA"
+],
+"name": "Revúca"
+},
+{
+"codes": [
+"RK"
+],
+"name": "Ružomberok"
+},
+{
+"codes": [
+"RS"
+],
+"name": "Rimavská Sobota"
+},
+{
+"codes": [
+"RV"
+],
+"name": "Rožňava"
+},
+{
+"codes": [
+"SA"
+],
+"name": "Šaľa"
+},
+{
+"codes": [
+"SB"
+],
+"name": "Sabinov"
+},
+{
+"codes": [
+"SC"
+],
+"name": "Senec"
+},
+{
+"codes": [
+"SE"
+],
+"name": "Senica"
+},
+{
+"codes": [
+"SI"
+],
+"name": "Skalica"
+},
+{
+"codes": [
+"SK"
+],
+"name": "Svidník"
+},
+{
+"codes": [
+"SL"
+],
+"name": "Stará Ľubovňa"
+},
+{
+"codes": [
+"SN"
+],
+"name": "Spišská Nová Ves"
+},
+{
+"codes": [
+"SO"
+],
+"name": "Sobrance"
+},
+{
+"codes": [
+"SP"
+],
+"name": "Stropkov"
+},
+{
+"codes": [
+"SV"
+],
+"name": "Snina"
+},
+{
+"codes": [
+"TT",
+"TA",
+"TB"
+],
+"name": "Trnava"
+},
+{
+"codes": [
+"TN",
+"TC",
+"TE"
+],
+"name": "Trenčín"
+},
+{
+"codes": [
+"TO"
+],
+"name": "Topoľčany"
+},
+{
+"codes": [
+"TR"
+],
+"name": "Turčianske Teplice"
+},
+{
+"codes": [
+"TS"
+],
+"name": "Tvrdošín"
+},
+{
+"codes": [
+"TV"
+],
+"name": "Trebišov"
+},
+{
+"codes": [
+"VK"
+],
+"name": "Veľký Krtíš"
+},
+{
+"codes": [
+"VT"
+],
+"name": "Vranov nad Topľou"
+},
+{
+"codes": [
+"ZA",
+"ZI",
+"ZL"
+],
+"name": "Žilina"
+},
+{
+"codes": [
+"ZC"
+],
+"name": "Žarnovica"
+},
+{
+"codes": [
+"ZH"
+],
+"name": "Žiar nad Hronom"
+},
+{
+"codes": [
+"ZM"
+],
+"name": "Zlaté Moravce"
+},
+{
+"codes": [
+"ZV"
+],
+"name": "Zvolen"
+}
+],
+"SRB": [
+{
+"codes": [
+"AL"
+],
+"name": "Aleksinac",
+"munis": [
+"Aleksinac"
+]
+},
+{
+"codes": [
+"AR"
+],
+"name": "Aranđelovac",
+"munis": [
+"Aranđelovac"
+]
+},
+{
+"codes": [
+"AC"
+],
+"name": "Aleksandrovac",
+"munis": [
+"Aleksandrovac"
+]
+},
+{
+"codes": [
+"BB"
+],
+"name": "Bajina Bašta",
+"munis": [
+"Bajina Bašta"
+]
+},
+{
+"codes": [
+"BG"
+],
+"name": "Beograd",
+"munis": [
+"Barajevo",
+"Voždovac",
+"Vračar",
+"Grocka",
+"Zvezdara",
+"Zemun",
+"Lazarevac",
+"Mladenovac",
+"Novi Beograd",
+"Obrenovac",
+"Palilula",
+"Rakovica",
+"Savski Venac",
+"Sopot",
+"Stari Grad",
+"Surčin",
+"Čukarica"
+]
+},
+{
+"codes": [
+"BO"
+],
+"name": "Bor",
+"munis": [
+"Bor",
+"Majdanpek"
+]
+},
+{
+"codes": [
+"BP"
+],
+"name": "Bačka Palanka",
+"munis": [
+"Bačka Palanka"
+]
+},
+{
+"codes": [
+"BT"
+],
+"name": "Bačka Topola",
+"munis": [
+"Bačka Topola"
+]
+},
+{
+"codes": [
+"BĆ"
+],
+"name": "Bogatić",
+"munis": [
+"Bogatić"
+]
+},
+{
+"codes": [
+"BU"
+],
+"name": "Bujanovac",
+"munis": [
+"Bujanovac"
+]
+},
+{
+"codes": [
+"BČ"
+],
+"name": "Bečej",
+"munis": [
+"Bečej"
+]
+},
+{
+"codes": [
+"VA"
+],
+"name": "Valjevo",
+"munis": [
+"Lajkovac",
+"Ljig",
+"Mionica",
+"Osečina",
+"Valjevo"
+]
+},
+{
+"codes": [
+"VB"
+],
+"name": "Vrnjačka Banja",
+"munis": [
+"Vrnjačka Banja"
+]
+},
+{
+"codes": [
+"VL"
+],
+"name": "Vlasotince",
+"munis": [
+"Vlasotince"
+]
+},
+{
+"codes": [
+"VP"
+],
+"name": "Velika Plana",
+"munis": [
+"Velika Plana"
+]
+},
+{
+"codes": [
+"VR"
+],
+"name": "Vranje",
+"munis": [
+"Bosilegrad",
+"Vladičin Han",
+"Preševo",
+"Trgovište",
+"Vranje"
+]
+},
+{
+"codes": [
+"VS"
+],
+"name": "Vrbas",
+"munis": [
+"Vrbas"
+]
+},
+{
+"codes": [
+"VŠ"
+],
+"name": "Vršac",
+"munis": [
+"Bela Crkva",
+"Plandište",
+"Vršac"
+]
+},
+{
+"codes": [
+"GM"
+],
+"name": "Gornji Milanovac",
+"munis": [
+"Gornji Milanovac"
+]
+},
+{
+"codes": [
+"DE"
+],
+"name": "Despotovac",
+"munis": [
+"Despotovac"
+]
+},
+{
+"codes": [
+"ZA"
+],
+"name": "Zaječar",
+"munis": [
+"Boljevac",
+"Sokobanja",
+"Zaječar"
+]
+},
+{
+"codes": [
+"ZR"
+],
+"name": "Zrenjanin",
+"munis": [
+"Žitište",
+"Novi Bečej",
+"Nova Crnja",
+"Sečanj",
+"Zrenjanin"
+]
+},
+{
+"codes": [
+"IN"
+],
+"name": "Inđija",
+"munis": [
+"Inđija"
+]
+},
+{
+"codes": [
+"IC"
+],
+"name": "Ivanjica",
+"munis": [
+"Ivanjica"
+]
+},
+{
+"codes": [
+"JA"
+],
+"name": "Jagodina",
+"munis": [
+"Jagodina",
+"Rekovac"
+]
+},
+{
+"codes": [
+"KA"
+],
+"name": "Kanjiža",
+"munis": [
+"Kanjiža"
+]
+},
+{
+"codes": [
+"KC"
+],
+"name": "Koceljeva",
+"munis": [
+"Koceljeva"
+]
+},
+{
+"codes": [
+"KU"
+],
+"name": "Kula",
+"munis": [
+"Kula"
+]
+},
+{
+"codes": [
+"KV"
+],
+"name": "Kraljevo",
+"munis": [
+"Kraljevo"
+]
+},
+{
+"codes": [
+"KG"
+],
+"name": "Kragujevac",
+"munis": [
+"Batočina",
+"Knić",
+"Lapovo",
+"Rača",
+"Kragujevac"
+]
+},
+{
+"codes": [
+"KŽ"
+],
+"name": "Knjaževac",
+"munis": [
+"Knjaževac"
+]
+},
+{
+"codes": [
+"KI"
+],
+"name": "Kikinda",
+"munis": [
+"Čoka",
+"Novi Kneževac",
+"Kikinda"
+]
+},
+{
+"codes": [
+"KL"
+],
+"name": "Kladovo",
+"munis": [
+"Kladovo"
+]
+},
+{
+"codes": [
+"KO"
+],
+"name": "Kovin",
+"munis": [
+"Kovin"
+]
+},
+{
+"codes": [
+"KŠ"
+],
+"name": "Kruševac",
+"munis": [
+"Brus",
+"Varvarin",
+"Ćićevac",
+"Kruševac"
+]
+},
+{
+"codes": [
+"LB"
+],
+"name": "Lebane",
+"munis": [
+"Lebane"
+]
+},
+{
+"codes": [
+"LE"
+],
+"name": "Leskovac",
+"munis": [
+"Bojnik",
+"Medveđa",
+"Crna Trava",
+"Leskovac"
+]
+},
+{
+"codes": [
+"LO"
+],
+"name": "Loznica",
+"munis": [
+"Krupanj",
+"Ljubovija",
+"Mali Zvornik",
+"Loznica"
+]
+},
+{
+"codes": [
+"LU"
+],
+"name": "Lučani",
+"munis": [
+"Lučani"
+]
+},
+{
+"codes": [
+"NV"
+],
+"name": "Nova Varoš",
+"munis": [
+"Nova Varoš"
+]
+},
+{
+"codes": [
+"NG"
+],
+"name": "Negotin",
+"munis": [
+"Negotin"
+]
+},
+{
+"codes": [
+"NI"
+],
+"name": "Niš",
+"munis": [
+"Doljevac",
+"Gadžin Han",
+"Merošina",
+"Ražanj",
+"Svrljig",
+"Niš"
+]
+},
+{
+"codes": [
+"NP"
+],
+"name": "Novi Pazar",
+"munis": [
+"Novi Pazar"
+]
+},
+{
+"codes": [
+"NS"
+],
+"name": "Novi Sad",
+"munis": [
+"Bač",
+"Bački Petrovac",
+"Beočin",
+"Žabalj",
+"Petrovaradin",
+"Srbobran",
+"Sremski Karlovci",
+"Temerin",
+"Titel",
+"Novi Sad"
+]
+},
+{
+"codes": [
+"PA"
+],
+"name": "Pančevo",
+"munis": [
+"Alibunar",
+"Kovačica",
+"Opovo",
+"Pančevo"
+]
+},
+{
+"codes": [
+"PB"
+],
+"name": "Priboj",
+"munis": [
+"Priboj"
+]
+},
+{
+"codes": [
+"PŽ"
+],
+"name": "Požega",
+"munis": [
+"Požega"
+]
+},
+{
+"codes": [
+"PI"
+],
+"name": "Pirot",
+"munis": [
+"Babušnica",
+"Bela Palanka",
+"Dimitrovgrad",
+"Pirot"
+]
+},
+{
+"codes": [
+"PK"
+],
+"name": "Prokuplje",
+"munis": [
+"Blace",
+"Žitorađa",
+"Kuršumlija",
+"Prokuplje"
+]
+},
+{
+"codes": [
+"PN"
+],
+"name": "Paraćin",
+"munis": [
+"Paraćin"
+]
+},
+{
+"codes": [
+"PO"
+],
+"name": "Požarevac",
+"munis": [
+"Veliko Gradište",
+"Golubac",
+"Žabari",
+"Žagubica",
+"Kučevo",
+"Malo Crniće",
+"Požarevac"
+]
+},
+{
+"codes": [
+"PP"
+],
+"name": "Prijepolje",
+"munis": [
+"Prijepolje"
+]
+},
+{
+"codes": [
+"PT"
+],
+"name": "Petrovac na Mlavi",
+"munis": [
+"Petrovac na Mlavi"
+]
+},
+{
+"codes": [
+"RA"
+],
+"name": "Raška",
+"munis": [
+"Raška"
+]
+},
+{
+"codes": [
+"RU"
+],
+"name": "Ruma",
+"munis": [
+"Irig",
+"Pećinci",
+"Ruma"
+]
+},
+{
+"codes": [
+"SA"
+],
+"name": "Senta",
+"munis": [
+"Ada",
+"Senta"
+]
+},
+{
+"codes": [
+"SV"
+],
+"name": "Svilajnac",
+"munis": [
+"Svilajnac"
+]
+},
+{
+"codes": [
+"SD"
+],
+"name": "Smederevo",
+"munis": [
+"Smederevo"
+]
+},
+{
+"codes": [
+"SJ"
+],
+"name": "Sjenica",
+"munis": [
+"Sjenica"
+]
+},
+{
+"codes": [
+"SM"
+],
+"name": "Sremska Mitrovica",
+"munis": [
+"Sremska Mitrovica"
+]
+},
+{
+"codes": [
+"SO"
+],
+"name": "Sombor",
+"munis": [
+"Apatin",
+"Odžaci",
+"Sombor"
+]
+},
+{
+"codes": [
+"SP"
+],
+"name": "Smederevska Palanka",
+"munis": [
+"Smederevska Palanka"
+]
+},
+{
+"codes": [
+"ST"
+],
+"name": "Stara Pazova",
+"munis": [
+"Stara Pazova"
+]
+},
+{
+"codes": [
+"SU"
+],
+"name": "Subotica",
+"munis": [
+"Mali Iđoš",
+"Subotica"
+]
+},
+{
+"codes": [
+"SC"
+],
+"name": "Surdulica",
+"munis": [
+"Surdulica"
+]
+},
+{
+"codes": [
+"TO"
+],
+"name": "Topola",
+"munis": [
+"Topola"
+]
+},
+{
+"codes": [
+"TS"
+],
+"name": "Trstenik",
+"munis": [
+"Trstenik"
+]
+},
+{
+"codes": [
+"TT"
+],
+"name": "Tutin",
+"munis": [
+"Tutin"
+]
+},
+{
+"codes": [
+"ĆU"
+],
+"name": "Ćuprija",
+"munis": [
+"Ćuprija"
+]
+},
+{
+"codes": [
+"UB"
+],
+"name": "Ub",
+"munis": [
+"Ub"
+]
+},
+{
+"codes": [
+"UE"
+],
+"name": "Užice",
+"munis": [
+"Arilje",
+"Kosjerić",
+"Čajetina",
+"Užice"
+]
+},
+{
+"codes": [
+"ČA"
+],
+"name": "Čačak",
+"munis": [
+"Čačak"
+]
+},
+{
+"codes": [
+"ŠA"
+],
+"name": "Šabac",
+"munis": [
+"Vladimirci",
+"Šabac"
+]
+},
+{
+"codes": [
+"ŠI"
+],
+"name": "Šid",
+"munis": [
+"Šid"
+]
+}
+],
+"NMK": [
+{
+"codes": [
+"BE"
+],
+"name": "Berovo",
+"munis": [
+"Berovo"
+]
+},
+{
+"codes": [
+"BT"
+],
+"name": "Bitola",
+"munis": [
+"Bitola",
+"Mogila",
+"Novaci"
+]
+},
+{
+"codes": [
+"DB"
+],
+"name": "Debar",
+"munis": [
+"Debar",
+"Centar Župa"
+]
+},
+{
+"codes": [
+"DE"
+],
+"name": "Delčevo",
+"munis": [
+"Delčevo"
+]
+},
+{
+"codes": [
+"DH"
+],
+"name": "Demir Hisar",
+"munis": [
+"Demir Hisar"
+]
+},
+{
+"codes": [
+"DK"
+],
+"name": "Demir Kapija",
+"munis": [
+"Demir Kapija"
+]
+},
+{
+"codes": [
+"GE"
+],
+"name": "Gevgelija",
+"munis": [
+"Gevgelija",
+"Bogdanci",
+"Dojran"
+]
+},
+{
+"codes": [
+"GV"
+],
+"name": "Gostivar",
+"munis": [
+"Gostivar",
+"Vrapčište",
+"Mavrovo and Rostuša"
+]
+},
+{
+"codes": [
+"KA"
+],
+"name": "Kavadarci",
+"munis": [
+"Kavadarci",
+"Rosoman"
+]
+},
+{
+"codes": [
+"KI"
+],
+"name": "Kičevo",
+"munis": [
+"Kičevo"
+]
+},
+{
+"codes": [
+"KO"
+],
+"name": "Kočani",
+"munis": [
+"Kočani",
+"Zrnovci",
+"Češinovo-Obleševo"
+]
+},
+{
+"codes": [
+"KR"
+],
+"name": "Kratovo",
+"munis": [
+"Kratovo"
+]
+},
+{
+"codes": [
+"KP"
+],
+"name": "Kriva Palanka",
+"munis": [
+"Kriva Palanka",
+"Rankovce"
+]
+},
+{
+"codes": [
+"KS"
+],
+"name": "Kruševo",
+"munis": [
+"Kruševo"
+]
+},
+{
+"codes": [
+"KU"
+],
+"name": "Kumanovo",
+"munis": [
+"Kumanovo",
+"Lipkovo",
+"Staro Nagoričane"
+]
+},
+{
+"codes": [
+"MB"
+],
+"name": "Makedonski Brod",
+"munis": [
+"Makedonski Brod",
+"Plasnica"
+]
+},
+{
+"codes": [
+"MK"
+],
+"name": "Makedonska Kamenica",
+"munis": [
+"Makedonska Kamenica"
+]
+},
+{
+"codes": [
+"NE"
+],
+"name": "Negotino",
+"munis": [
+"Negotino"
+]
+},
+{
+"codes": [
+"OH"
+],
+"name": "Ohrid",
+"munis": [
+"Ohrid",
+"Debarca"
+]
+},
+{
+"codes": [
+"PE"
+],
+"name": "Pehčevo",
+"munis": [
+"Pehčevo"
+]
+},
+{
+"codes": [
+"PP"
+],
+"name": "Prilep",
+"munis": [
+"Prilep",
+"Dolneni",
+"Krivogaštani"
+]
+},
+{
+"codes": [
+"PS"
+],
+"name": "Probištip",
+"munis": [
+"Probištip"
+]
+},
+{
+"codes": [
+"RA"
+],
+"name": "Radoviš",
+"munis": [
+"Radoviš",
+"Konče"
+]
+},
+{
+"codes": [
+"RE"
+],
+"name": "Resen",
+"munis": [
+"Resen"
+]
+},
+{
+"codes": [
+"SK"
+],
+"name": "Skopje",
+"munis": [
+"Skopje",
+"Aračinovo",
+"Zelenikovo",
+"Ilinden",
+"Petrovec",
+"Sopište",
+"Studeničani",
+"Čučer-Sandevo"
+]
+},
+{
+"codes": [
+"SN"
+],
+"name": "Sveti Nikole",
+"munis": [
+"Sveti Nikole",
+"Lozovo"
+]
+},
+{
+"codes": [
+"SU"
+],
+"name": "Struga",
+"munis": [
+"Struga"
+]
+},
+{
+"codes": [
+"SR"
+],
+"name": "Strumica",
+"munis": [
+"Strumica",
+"Bosilovo",
+"Vasilevo",
+"Novo Selo"
+]
+},
+{
+"codes": [
+"ST"
+],
+"name": "Štip",
+"munis": [
+"Štip",
+"Karbinci"
+]
+},
+{
+"codes": [
+"TE"
+],
+"name": "Tetovo",
+"munis": [
+"Tetovo",
+"Bogovinje",
+"Brvenica",
+"Želino",
+"Jegunovce",
+"Tearce"
+]
+},
+{
+"codes": [
+"VA"
+],
+"name": "Valandovo",
+"munis": [
+"Valandovo"
+]
+},
+{
+"codes": [
+"VE"
+],
+"name": "Veles",
+"munis": [
+"Veles",
+"Gradsko",
+"Čaška"
+]
+},
+{
+"codes": [
+"VI"
+],
+"name": "Vinica",
+"munis": [
+"Vinica"
+]
+},
+{
+"codes": [
+"VV"
+],
+"name": "Vevčani",
+"munis": [
+"Vevčani"
+]
+}
+],
+"SLO": [
+{
+"codes": [
+"CE"
+],
+"name": "Celje",
+"munis": [
+"Celje",
+"Laško",
+"Mozirje",
+"Slovenske Konjice",
+"Šentjur",
+"Šmarje pri Jelšah",
+"Velenje",
+"Žalec"
+]
+},
+{
+"codes": [
+"GO"
+],
+"name": "Nova Gorica",
+"munis": [
+"Ajdovščina",
+"Idrija",
+"Tolmin",
+"Nova Gorica"
+]
+},
+{
+"codes": [
+"KK"
+],
+"name": "Krško",
+"munis": [
+"Brežice",
+"Krško",
+"Sevnica"
+]
+},
+{
+"codes": [
+"KP"
+],
+"name": "Koper",
+"munis": [
+"Izola",
+"Koper",
+"Piran",
+"Sežana",
+"Ilirska Bistrica"
+]
+},
+{
+"codes": [
+"KR"
+],
+"name": "Kranj",
+"munis": [
+"Jesenice",
+"Kranj",
+"Radovljica",
+"Škofja Loka",
+"Tržič"
+]
+},
+{
+"codes": [
+"LJ"
+],
+"name": "Ljubljana",
+"munis": [
+"Cerknica",
+"Domžale",
+"Grosuplje",
+"Hrastnik",
+"Kamnik",
+"Kočevje",
+"Litija",
+"Ljubljana",
+"Logatec",
+"Ribnica",
+"Trbovlje",
+"Vrhnika",
+"Zagorje ob Savi"
+]
+},
+{
+"codes": [
+"MB"
+],
+"name": "Maribor",
+"munis": [
+"Lenart v Slovenskih Goricah",
+"Maribor",
+"Ormož",
+"Pesnica pri Mariboru",
+"Ptuj",
+"Ruše",
+"Slovenska Bistrica"
+]
+},
+{
+"codes": [
+"MS"
+],
+"name": "Murska Sobota",
+"munis": [
+"Gornja Radgona",
+"Lendava",
+"Ljutomer",
+"Murska Sobota"
+]
+},
+{
+"codes": [
+"NM"
+],
+"name": "Novo Mesto",
+"munis": [
+"Črnomelj",
+"Metlika",
+"Novo Mesto",
+"Trebnje"
+]
+},
+{
+"codes": [
+"PO"
+],
+"name": "Postojna",
+"munis": [
+"Postojna"
+]
+},
+{
+"codes": [
+"SG"
+],
+"name": "Slovenj Gradec",
+"munis": [
+"Dravograd",
+"Radlje ob Dravi",
+"Ravne na Koroškem",
+"Slovenj Gradec"
+]
+}
+]
+}

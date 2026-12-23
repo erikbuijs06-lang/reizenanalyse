@@ -1,4 +1,5 @@
 import source from './source.json'
+import europe from './regions-europe.json'
 
 /**
  * Nummerborden: landcodes (internationale onderscheidingstekens) en, voor landen waar het kenteken iets zegt over
@@ -72,6 +73,23 @@ const EXTRA: Record<string, Pick<PlateCountry, 'scheme' | 'regions' | 'hint'>> =
   IRL: { scheme: 'exact', regions: r(IRL), hint: 'De letters tussen het jaartal en het nummer, bijv. 191-D-123' },
   SLO: { scheme: 'exact', regions: r(SLO), hint: 'De twee letters vooraan' },
 }
+// Overige Europese landen met regiocodes (zie scripts/build-plates-europe.py)
+const HINTS: Record<string, string> = {
+  I: 'De provinciecode in de blauwe strook rechts (als die er is), bijv. MI of RM',
+  TR: 'Het getal vooraan (01–81), bijv. 34 = İstanbul',
+  BG: 'De letter(s) vooraan, bijv. CA = Sofia',
+  UA: 'De twee letters vooraan, bijv. AA = Kyiv',
+  BY: 'Het cijfer achteraan, bijv. 7 = Minsk',
+  HR: 'De twee letters vooraan, bijv. ZG = Zagreb',
+  SK: 'De twee letters vooraan (bij de oudere kentekens), bijv. BA = Bratislava',
+  SRB: 'De twee letters vooraan, bijv. BG = Beograd',
+  MNE: 'De twee letters vooraan, bijv. PG = Podgorica',
+  NMK: 'De twee letters vooraan, bijv. SK = Skopje',
+  RKS: 'Het getal vooraan (01–07)',
+}
+for (const [code, list] of Object.entries(europe as unknown as Record<string, [string, string, string][]>)) {
+  EXTRA[code] = { scheme: 'exact', regions: list.map(([c, name, group]) => ({ code: c, name, group })), hint: HINTS[code] }
+}
 const NAMES = (() => { try { return new Intl.DisplayNames(['nl'], { type: 'region' }) } catch { return undefined } })()
 const src = source as unknown as { countries: [string, string][]; regions: Record<string, (string | number)[][]> }
 
@@ -94,19 +112,22 @@ export const flagOf = (iso2: string) => (/^[A-Z]{2}$/.test(iso2) ? String.fromCo
 
 /** Hoe een ingetypte code als regiocode wordt bewaard (hoofdletters, zonder spaties; bij "eerste letter" alleen die letter). */
 export function normalizeRegion(c: PlateCountry, typed: string): string {
-  const t = typed.toUpperCase().replace(/[^A-Z0-9ÄÖÜ]/g, '')
+  const t = typed.toUpperCase().replace(/[^A-Z0-9ÄÖÜČĆŠŽĐ]/g, '')
   return c.scheme === 'first-letter' ? t.slice(0, 1) : t
 }
+
+const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/Đ/g, 'D')
 
 /** Regio bij een (deel van een) code: exacte treffer en suggesties die ermee beginnen. */
 export function lookupRegion(c: PlateCountry, typed: string): { exact?: Region; matches: Region[] } {
   if (!c.regions) return { matches: [] }
-  const t = normalizeRegion(c, typed)
+  // Zonder accenten mag ook: CK vindt ČK (handig op een Nederlands toetsenbord)
+  const t = fold(normalizeRegion(c, typed))
   if (!t) return { matches: [] }
-  const exact = c.regions.find((x) => x.code === t)
-  const matches = c.regions.filter((x) => x.code.startsWith(t)).sort((a, b) => a.code.length - b.code.length || a.code.localeCompare(b.code))
+  const exact = c.regions.find((x) => fold(x.code) === t)
+  const matches = c.regions.filter((x) => fold(x.code).startsWith(t)).sort((a, b) => a.code.length - b.code.length || a.code.localeCompare(b.code))
   return { exact, matches }
 }
 
 /** Bron, voor de vermelding in de app (de ODbL vraagt erom). */
-export const PLATE_DATA_CREDIT = 'Kentekencodes Duitsland, Oostenrijk en Zwitserland en landcodes: openpotato/kfz-kennzeichen (ODbL)'
+export const PLATE_DATA_CREDIT = 'Kentekencodes Duitsland, Oostenrijk en Zwitserland en landcodes: openpotato/kfz-kennzeichen (ODbL); Slowakije, Servië, Noord-Macedonië en Slovenië: Wikipedia (CC BY-SA)'

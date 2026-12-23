@@ -107,10 +107,14 @@ function Entry({ list, summary, onAdd, onRemove }: { list: PlateSighting[]; summ
     else if (matches.length === 1) save(c.code, matches[0].code)
   }
   const recent = [...list].sort((a, b) => b.at - a.at).slice(0, 8)
-  const found = search === null ? [] : COUNTRIES.filter((x) => {
+  // Zoeken: eerst de exacte landcode, dan codes die zo beginnen, dan namen
+  const found = (() => {
+    if (search === null) return []
     const q = search.trim().toLowerCase()
-    return !q || x.code.toLowerCase() === q || x.code.toLowerCase().startsWith(q) || x.name.toLowerCase().includes(q)
-  }).slice(0, 30)
+    if (!q) return COUNTRIES.slice(0, 30)
+    const rank = (x: PlateCountry) => (x.code.toLowerCase() === q ? 0 : x.code.toLowerCase().startsWith(q) ? 1 : x.name.toLowerCase().startsWith(q) ? 2 : x.name.toLowerCase().includes(q) ? 3 : 9)
+    return COUNTRIES.filter((x) => rank(x) < 9).sort((a, b) => rank(a) - rank(b)).slice(0, 30)
+  })()
 
   return (
     <div className="plates-entry">
@@ -126,7 +130,7 @@ function Entry({ list, summary, onAdd, onRemove }: { list: PlateSighting[]; summ
           <label htmlFor="plate-input"><span className="plate-flag">{flagOf(c.iso2)}</span> {c.name}: regiocode <span className="muted small">{c.hint}</span></label>
           <div className="plate-input-row">
             <input id="plate-input" ref={input} value={typed} onChange={(e) => setTyped(e.target.value.toUpperCase())} autoFocus
-              autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} inputMode={c.code === 'F' ? 'numeric' : 'text'} enterKeyHint="done" maxLength={4} placeholder={c.regions[0].code} />
+              autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} inputMode={['F', 'TR', 'RKS', 'BY'].includes(c.code) ? 'numeric' : 'text'} enterKeyHint="done" maxLength={4} placeholder={c.regions[0].code} />
             <button className="btn-primary" type="submit" disabled={!exact && matches.length !== 1}>Opslaan</button>
           </div>
           <div className="plate-suggest">

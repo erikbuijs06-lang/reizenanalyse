@@ -21,7 +21,7 @@ export function PlatesMap({ summary, list }: { summary: Map<string, CountrySumma
   // Landen met een kaart: eerst die je het vaakst zag
   const options = useMemo(() => {
     const seen = [...summary.values()].filter((s) => MAPPABLE.has(s.code)).sort((a, b) => b.regions.size - a.regions.size || b.count - a.count).map((s) => s.code)
-    return [...new Set([...seen, 'D', 'F', 'A', 'CH', 'PL', 'CZ', 'RO', 'IRL'])]
+    return [...new Set([...seen, 'D', 'F', 'A', 'CH', 'I', 'PL', 'CZ', 'SK', 'SLO', 'HR', 'RO', 'BG', 'IRL', 'SRB', 'MNE', 'NMK', 'RKS', 'TR', 'UA', 'BY'])]
   }, [summary])
   const [sel, setSel] = useState(options[0])
   // Geladen grenzen, per land (zo hoort een oud antwoord nooit bij een ander land)
@@ -125,7 +125,7 @@ export function PlatesMap({ summary, list }: { summary: Map<string, CountrySumma
         {!areas && !error && <div className="plates-map-note">Kaart van {c?.name ?? sel} laden…</div>}
         {error && <div className="plates-map-note">De kaart kon niet laden. Probeer het later nog eens.</div>}
       </div>
-      <p className="muted small">Tik op een gebied voor de codes. {sel === 'D' ? 'Een Kreis kan meerdere codes hebben (bijv. oude codes die weer uitgegeven worden): dan kleurt hij lichtblauw tot je ze allemaal hebt. ' : ''}Grenzen: OpenStreetMap-bijdragers (ODbL), Natural Earth en Eurostat; codes ook uit Wikidata.</p>
+      <p className="muted small">Tik op een gebied voor de codes. {counts[1] > 0 || ['D', 'SK', 'HR', 'UA', 'BG'].includes(sel) ? 'Heeft een gebied meerdere codes (zoals een Duitse Kreis met oude codes, of Oekraïense regio’s met twee lettercombinaties), dan kleurt het lichtblauw tot je ze allemaal hebt. ' : ''}{sel === 'SLO' ? 'Slovenië is bij benadering: elke gemeente valt bij de dichtstbijzijnde registratieplaats. ' : ''}Grenzen: OpenStreetMap-bijdragers (ODbL), Natural Earth en Eurostat; codes ook uit Wikidata en Wikipedia.</p>
     </div>
   )
 }
