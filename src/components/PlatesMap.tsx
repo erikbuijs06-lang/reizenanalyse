@@ -1,0 +1,131 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import * as maplibregl from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import type { FeatureCollection, Geometry } from 'geojson'
+import { BASEMAPS, resolveBasemap } from '../map/styles'
+import { useDarkMode } from '../lib/theme'
+import { country, flagOf } from '../plates/data'
+import { areaState, loadPlateAreas, MAPPABLE, type PlateArea } from '../plates/map'
+import type { CountrySummary, PlateSighting } from '../plates/store'
+import { fmt0 } from '../lib/format'
+
+maplibregl.setWorkerUrl(new URL(workerUrl, window.location.href).href)
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+const day = (t: number) => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** Kaart van één land: welke kentekenregio's je al zag en welke nog niet. */
+export function PlatesMap({ summary, list }: { summary: Map<string, CountrySummary>; list: PlateSighting[] }) {
+  const dark = useDarkMode()
+  // Landen met een kaart: eerst die je het vaakst zag
+  const options = useMemo(() => {
+    const seen = [...summary.values()].filter((s) => MAPPABLE.has(s.code)).sort((a, b) => b.regions.size - a.regions.size || b.count - a.count).map((s) => s.code)
+    return [...new Set([...seen, 'D', 'F', 'A', 'CH', 'PL', 'CZ', 'RO', 'IRL'])]
+  }, [summary])
+  const [sel, setSel] = useState(options[0])
+  // Geladen grenzen, per land (zo hoort een oud antwoord nooit bij een ander land)
+  const [loaded, setLoaded] = useState<{ sel: string; fc?: FeatureCollection<Geometry, PlateArea>; error?: boolean } | null>(null)
+  useEffect(() => {
+    let ok = true
+    loadPlateAreas(sel).then((fc) => { if (ok) setLoaded({ sel, fc }) }).catch(() => { if (ok) setLoaded({ sel, error: true }) })
+    return () => { ok = false }
+  }, [sel])
+  const areas = loaded?.sel === sel ? loaded.fc ?? null : null
+  const error = loaded?.sel === sel && !!loaded.error
+
+  const s = summary.get(sel)
+  const c = country(sel)
+  // Gebieden met hun stand (0 nog niet, 1 deels, 2 helemaal) en een label voor op de kaart
+  const data = useMemo<FeatureCollection | null>(() => areas && ({
+    type: 'FeatureCollection',
+    features: areas.features.map((f, i) => ({ ...f, id: i, properties: { ...f.properties, codeList: f.properties.codes.join(' '), state: areaState(f.properties.codes, s), label: f.properties.codes.slice(0, 3).join(' ') } })),
+  }), [areas, s])
+  const counts = useMemo(() => {
+    const out = [0, 0, 0]
+    for (const f of data?.features ?? []) out[f.properties!.state as number]++
+    return out
+  }, [data])
+  const points = useMemo<FeatureCollection>(() => ({
+    type: 'FeatureCollection',
+    features: list.filter((x) => x.country === sel && x.lat != null && x.lng != null).map((x) => ({ type: 'Feature', properties: { code: x.region ?? '' }, geometry: { type: 'Point', coordinates: [x.lng!, x.lat!] } })),
+  }), [list, sel])
+
+  const summaryRef = useRef(summary)
+  useEffect(() => { summaryRef.current = summary }, [summary])
+  const el = useRef<HTMLDivElement>(null)
+  const map = useRef<maplibregl.Map | null>(null)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    if (!el.current) return
+    const m = new maplibregl.Map({ container: el.current, style: BASEMAPS[resolveBasemap('auto', dark)].style, center: [10, 51], zoom: 4.5, attributionControl: { compact: true } })
+    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+    m.on('load', () => {
+      const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#0b4f9c'
+      m.addSource('areas', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+      m.addSource('sightings', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+      m.addLayer({ id: 'areas-fill', type: 'fill', source: 'areas', paint: {
+        'fill-color': ['match', ['get', 'state'], 2, accent, 1, accent, dark ? '#2a2f36' : '#ffffff'],
+        'fill-opacity': ['match', ['get', 'state'], 2, 0.75, 1, 0.35, 0.35],
+      } })
+      m.addLayer({ id: 'areas-line', type: 'line', source: 'areas', paint: { 'line-color': dark ? '#6b7480' : '#8a929c', 'line-width': 0.6 } })
+      m.addLayer({ id: 'areas-label', type: 'symbol', source: 'areas', minzoom: 5.6,
+        layout: { 'text-field': ['get', 'label'], 'text-size': 11, 'text-font': ['Open Sans Bold', 'Noto Sans Bold'], 'text-allow-overlap': false },
+        paint: { 'text-color': ['match', ['get', 'state'], 2, '#ffffff', dark ? '#d5dae0' : '#3a4048'], 'text-halo-color': ['match', ['get', 'state'], 2, accent, dark ? '#1a1d21' : '#ffffff'], 'text-halo-width': 1.2 } })
+      m.addLayer({ id: 'sightings', type: 'circle', source: 'sightings', paint: { 'circle-radius': 4, 'circle-color': '#f2c200', 'circle-stroke-color': '#16191d', 'circle-stroke-width': 1 } })
+      m.on('click', 'areas-fill', (e) => {
+        const f = e.features?.[0]
+        if (!f) return
+        // Lijsten komen uit de kaart terug als tekst: daarom een eigen veld met de codes, gescheiden door spaties
+        const codes = String(f.properties!.codeList ?? '').split(' ').filter(Boolean)
+        const sum = summaryRef.current.get(String(f.properties!.country))
+        const rows = codes.map((code) => {
+          const r = sum?.regions.get(code)
+          return `<div>${r ? '✓' : '○'} <strong>${esc(code)}</strong>${r ? ` · ${r.count}× · eerst op ${day(r.first)}` : ' · nog niet gezien'}</div>`
+        }).join('')
+        new maplibregl.Popup({ maxWidth: '260px' }).setLngLat(e.lngLat).setHTML(`<strong>${esc(String(f.properties!.name))}</strong>${rows}`).addTo(m)
+      })
+      m.on('mouseenter', 'areas-fill', () => { m.getCanvas().style.cursor = 'pointer' })
+      m.on('mouseleave', 'areas-fill', () => { m.getCanvas().style.cursor = '' })
+      setReady(true)
+    })
+    map.current = m
+    return () => { m.remove(); map.current = null }
+  }, [dark])
+  // Gegevens op de kaart, en inzoomen op het land als je een ander land kiest
+  const fittedFor = useRef('')
+  useEffect(() => {
+    const m = map.current
+    if (!m || !ready || !data) return
+    ;(m.getSource('areas') as maplibregl.GeoJSONSource).setData(data)
+    ;(m.getSource('sightings') as maplibregl.GeoJSONSource).setData(points)
+    if (fittedFor.current === sel || !data.features.length) return
+    fittedFor.current = sel
+    const b = new maplibregl.LngLatBounds()
+    const walk = (x: unknown): void => { if (Array.isArray(x) && typeof x[0] === 'number') b.extend(x as [number, number]); else if (Array.isArray(x)) x.forEach(walk) }
+    for (const f of data.features) walk((f.geometry as { coordinates: unknown }).coordinates)
+    m.fitBounds(b, { padding: 20, duration: 0 })
+  }, [data, points, ready, sel])
+
+  return (
+    <div className="plates-map">
+      <div className="plates-map-countries">
+        {options.map((code) => {
+          const cc = country(code)
+          return <button key={code} className={`plate-chip ${code === sel ? 'exact' : ''}`} onClick={() => setSel(code)}>{flagOf(cc?.iso2 ?? '')} {code}</button>
+        })}
+      </div>
+      <div className="plates-map-legend small">
+        <span><i className="sw seen" /> Gezien {fmt0(counts[2])}</span>
+        {counts[1] > 0 && <span><i className="sw part" /> Deels {fmt0(counts[1])}</span>}
+        <span><i className="sw none" /> Nog niet {fmt0(counts[0])}</span>
+        {points.features.length > 0 && <span><i className="sw dot" /> Waar je ze zag</span>}
+      </div>
+      <div className="plates-map-canvas" ref={el}>
+        {!areas && !error && <div className="plates-map-note">Kaart van {c?.name ?? sel} laden…</div>}
+        {error && <div className="plates-map-note">De kaart kon niet laden. Probeer het later nog eens.</div>}
+      </div>
+      <p className="muted small">Tik op een gebied voor de codes. {sel === 'D' ? 'Een Kreis kan meerdere codes hebben (bijv. oude codes die weer uitgegeven worden): dan kleurt hij lichtblauw tot je ze allemaal hebt. ' : ''}Grenzen: OpenStreetMap-bijdragers (ODbL), Natural Earth en Eurostat; codes ook uit Wikidata.</p>
+    </div>
+  )
+}

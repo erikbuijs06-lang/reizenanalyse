@@ -3,13 +3,14 @@ import { db } from '../db'
 import { COUNTRIES, country, flagOf, lookupRegion, PLATE_DATA_CREDIT, type PlateCountry } from '../plates/data'
 import { compare, makeSighting, readShareCode, shareCode, summarize, type PlateSighting, type ShareData } from '../plates/store'
 import { fmt0 } from '../lib/format'
+import { PlatesMap } from './PlatesMap'
 
 const DEFAULT_FAVS = ['D', 'B', 'F', 'UK', 'L', 'PL', 'CH', 'A', 'DK', 'CZ', 'I', 'E', 'NL', 'RO', 'BG', 'LT']
 const SELECTED = 'mijn-reizen:nummerbord-land'
 const NAME = 'mijn-reizen:nummerbord-naam'
 const POS = 'mijn-reizen:nummerbord-plek'
 
-type Tab = 'invoer' | 'verzameling' | 'vergelijken'
+type Tab = 'invoer' | 'verzameling' | 'kaart' | 'vergelijken'
 const time = (t: number) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })
 const day = (t: number) => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' })
 const regionName = (c: PlateCountry | undefined, code?: string) => (code && c?.regions?.find((r) => r.code === code)?.name) || ''
@@ -41,13 +42,14 @@ export default function PlatesView({ onClose }: { onClose: () => void }) {
         <button className="plates-close" onClick={onClose} aria-label="Sluiten">✕</button>
       </header>
       <nav className="plates-tabs" role="tablist">
-        {(['invoer', 'verzameling', 'vergelijken'] as Tab[]).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === 'invoer' ? 'Invoeren' : t === 'verzameling' ? 'Verzameling' : 'Vergelijken'}</button>
+        {(['invoer', 'verzameling', 'kaart', 'vergelijken'] as Tab[]).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === 'invoer' ? 'Invoeren' : t === 'verzameling' ? 'Verzameling' : t === 'kaart' ? 'Kaart' : 'Vergelijken'}</button>
         ))}
       </nav>
       <div className="plates-body">
         {tab === 'invoer' && <Entry list={list} summary={summary} onAdd={add} onRemove={remove} />}
         {tab === 'verzameling' && <Collection summary={summary} />}
+        {tab === 'kaart' && <PlatesMap summary={summary} list={list} />}
         {tab === 'vergelijken' && <Compare summary={summary} />}
       </div>
     </div>

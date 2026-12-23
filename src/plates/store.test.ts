@@ -22,3 +22,13 @@ describe('nummerborden bijhouden', () => {
     expect(readShareCode('onzin')).toBeUndefined()
   })
 })
+
+import { areaState } from './map'
+describe('kaart', () => {
+  it('gebied: niets, deels of helemaal', () => {
+    const s = summarize([makeSighting('D', 'RO'), makeSighting('D', 'M')]).get('D')
+    expect(areaState(['RO', 'AIB', 'WS'], s)).toBe(1)
+    expect(areaState(['M'], s)).toBe(2)
+    expect(areaState(['HH'], s)).toBe(0)
+  })
+})

@@ -1151,3 +1151,16 @@ a, .link { color: var(--accent); }
   .plate-region { padding: 10px; gap: 8px; }
   .plate-region label .muted { display: block; width: 100%; font-weight: 400; }
 }
+/* Nummerborden: kaart */
+.plates-map { display: flex; flex-direction: column; gap: 8px; }
+.plates-map-countries { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.plates-map-countries .plate-chip { flex: none; }
+.plates-map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--text-2); }
+.plates-map-legend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; border: 1px solid #8a929c; }
+.plates-map-legend .sw.seen { background: var(--accent); border-color: var(--accent); }
+.plates-map-legend .sw.part { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+.plates-map-legend .sw.none { background: var(--surface); }
+.plates-map-legend .sw.dot { border-radius: 50%; background: #f2c200; border-color: #16191d; }
+.plates-map-canvas { position: relative; height: calc(100dvh - 280px); min-height: 320px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+.plates-map-note { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-2); z-index: 2; pointer-events: none; }
+.plates-tabs button { font-size: .95rem; padding: 12px 4px; }
