@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { db } from '../db'
 import { COUNTRIES, country, flagOf, lookupRegion, PLATE_DATA_CREDIT, type PlateCountry } from '../plates/data'
-import { compare, inRound, makeSighting, readShareCode, roundActive, scoreboard, shareCode, summarize, type PlateRound, type PlateSighting, type ShareData } from '../plates/store'
+import { codeFromLink, compare, friendId, inRound, makeSighting, readShareCode, roundActive, scoreboard, shareCode, shareLink, summarize, type PlateFriend, type PlateRound, type PlateSighting, type ShareData } from '../plates/store'
 import { fmt0 } from '../lib/format'
 import { PlatesMap } from './PlatesMap'
 
@@ -27,8 +27,8 @@ const regionName = (c: PlateCountry | undefined, code?: string) => (code && c?.r
  * Nummerborden bijhouden: snel invoeren onderweg (land met één tik, regiocode typen en Enter), je verzameling per
  * land en regio, en vergelijken met vrienden via een code.
  */
-export default function PlatesView({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>('invoer')
+export default function PlatesView({ onClose, incoming }: { onClose: () => void; incoming?: string }) {
+  const [tab, setTab] = useState<Tab>(incoming ? 'vergelijken' : 'invoer')
   const [list, setList] = useState<PlateSighting[]>([])
   useEffect(() => { db.plates.orderBy('at').toArray().then(setList) }, [])
   const summary = useMemo(() => summarize(list), [list])
@@ -51,6 +51,31 @@ export default function PlatesView({ onClose }: { onClose: () => void }) {
   const scopeRound = rounds.find((r) => r.id === scopeId)
   const scopedList = useMemo(() => (scopeRound ? list.filter((x) => inRound(x, scopeRound)) : list), [list, scopeRound])
   const scopedSummary = useMemo(() => summarize(scopedList), [scopedList])
+  // Standen van vrienden en familie (uit een gedeelde link)
+  const [friends, setFriends] = useState<PlateFriend[]>([])
+  const [received, setReceived] = useState<{ id?: string; name?: string; error?: boolean } | null>(null)
+  const saveFriend = async (d: ShareData, code: string) => {
+    const f: PlateFriend = { id: friendId(d), name: d.name, code, ...(d.round ? { round: d.round } : {}), ...(d.updatedAt ? { updatedAt: d.updatedAt } : {}), receivedAt: Date.now() }
+    await db.plateFriends.put(f)
+    setFriends((all) => [f, ...all.filter((x) => x.id !== f.id)])
+    return f.id
+  }
+  const removeFriend = async (id: string) => { await db.plateFriends.delete(id); setFriends((all) => all.filter((x) => x.id !== id)) }
+  useEffect(() => {
+    let ok = true
+    db.plateFriends.orderBy('receivedAt').reverse().toArray().then(async (all) => {
+      if (!ok) return
+      setFriends(all)
+      // Geopend via een gedeelde link: die stand meteen bewaren (een nieuwere link van dezelfde persoon vervangt de oude)
+      if (incoming) {
+        const d = readShareCode(incoming)
+        if (!d) { setReceived({ error: true }); return }
+        const id = await saveFriend(d, incoming)
+        if (ok) { setReceived({ id, name: d.name }); setTab('vergelijken') }
+      }
+    }).catch(() => {})
+    return () => { ok = false }
+  }, [incoming]) // eslint-disable-line react-hooks/exhaustive-deps
   const saveRound = async (r: PlateRound) => { await db.plateRounds.put(r); setRounds((all) => [r, ...all.filter((x) => x.id !== r.id)].sort((a, b) => b.from - a.from)) }
   const deleteRound = async (id: string) => { await db.plateRounds.delete(id); setRounds((all) => all.filter((x) => x.id !== id)); setScopeSel('all') }
   const shown = tab === 'invoer' ? (active ? summarize(list.filter((x) => inRound(x, active))) : summary) : scopedSummary
@@ -60,7 +85,7 @@ export default function PlatesView({ onClose }: { onClose: () => void }) {
     <div className="plates" role="dialog" aria-modal="true" aria-label="Nummerborden">
       <header className="plates-top">
         <strong>Nummerborden</strong>
-        <span className="plates-sum">{(tab === 'invoer' ? active : scopeRound) ? '🏁 ' : ''}{fmt0(shown.size)} landen · {fmt0(regionsSeen)} regio's</span>
+        <span className="plates-sum">{(tab === 'invoer' ? active : scopeRound) ? '🏁 ' : ''}{fmt0(shown.size)} {shown.size === 1 ? 'land' : 'landen'} · {fmt0(regionsSeen)} {regionsSeen === 1 ? 'regio' : 'regio\'s'}</span>
         <button className="plates-close" onClick={onClose} aria-label="Sluiten">✕</button>
       </header>
       <nav className="plates-tabs" role="tablist">
@@ -82,7 +107,13 @@ export default function PlatesView({ onClose }: { onClose: () => void }) {
         {tab === 'invoer' && <Entry list={list} summary={summary} active={active} onAdd={add} onRemove={remove} onSaveRound={saveRound} />}
         {tab === 'verzameling' && <Collection summary={scopedSummary} round={scopeRound} list={list} onSaveRound={saveRound} onDeleteRound={deleteRound} />}
         {tab === 'kaart' && <PlatesMap summary={scopedSummary} list={scopedList} />}
-        {tab === 'vergelijken' && <Compare list={list} summary={scopedSummary} round={scopeRound} />}
+        {tab === 'vergelijken' && received && (
+          <div className={`plate-toast ${received.error ? '' : 'fresh'}`} role="status">
+            <span>{received.error ? 'Deze link bevat geen geldige stand.' : `Stand van ${received.name} ontvangen en bewaard.`}</span>
+            <button className="btn-text" onClick={() => setReceived(null)}>OK</button>
+          </div>
+        )}
+        {tab === 'vergelijken' && <Compare key={received?.id ?? 'vergelijken'} list={list} summary={scopedSummary} round={scopeRound} friends={friends} focusId={received?.id} onSaveFriend={saveFriend} onRemoveFriend={removeFriend} />}
       </div>
     </div>
   )
@@ -362,83 +393,132 @@ function Collection({ summary, round, list, onSaveRound, onDeleteRound }: { summ
 }
 
 // ---------- vergelijken ----------
-function Compare({ list, summary, round }: { list: PlateSighting[]; summary: ReturnType<typeof summarize>; round?: PlateRound }) {
+/** Link met je stand van nu (met het tijdstip erin) */
+const makeLink = (name: string, summary: ReturnType<typeof summarize>, round?: ShareData['round']) =>
+  shareLink(shareCode(name, summary, round, Date.now()), `${location.origin}${location.pathname}`)
+
+function Compare({ list, summary, round, friends, focusId, onSaveFriend, onRemoveFriend }: {
+  list: PlateSighting[]; summary: ReturnType<typeof summarize>; round?: PlateRound
+  friends: PlateFriend[]; focusId?: string; onSaveFriend: (d: ShareData, code: string) => Promise<string>; onRemoveFriend: (id: string) => Promise<void>
+}) {
   const [name, setName] = useState(() => localStorage.getItem(NAME) ?? '')
-  const [friendCode, setFriendCode] = useState('')
+  const [paste, setPaste] = useState('')
   const [copied, setCopied] = useState(false)
   const [manual, setManual] = useState<{ from: string; to: string } | null>(null)
-  // Jouw code: voor wat je nu bekijkt (alles, of een vakantieronde met de periode erin)
-  const code = useMemo(() => shareCode(name.trim() || 'Ik', summary, round ? { name: round.name, from: round.from, to: round.to } : undefined), [name, summary, round])
-  const friend = friendCode ? readShareCode(friendCode) : undefined
-  // Vergelijken over dezelfde periode: zelf gekozen, anders die uit de code van je vriend, anders je eigen ronde
-  const periodUsed = manual && manual.from ? { name: 'gekozen periode', from: dayStart(manual.from), ...(manual.to ? { to: dayEnd(manual.to) } : {}) } : friend?.round ?? (round ? { name: round.name, from: round.from, to: round.to } : undefined)
-  const mine: ShareData = useMemo(() => {
-    const mineList = periodUsed ? list.filter((x) => inRound(x, periodUsed)) : list
-    return readShareCode(shareCode(name.trim() || 'Ik', summarize(mineList)))!
-  }, [list, name, periodUsed?.from, periodUsed?.to]) // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = friend ? compare(mine, friend) : []
+  const [sel, setSel] = useState<string | undefined>(focusId)
+  const selId = sel && friends.some((f) => f.id === sel) ? sel : friends[0]?.id
+  const friendRow = friends.find((f) => f.id === selId)
+  const friend = useMemo(() => (friendRow ? readShareCode(friendRow.code) : undefined), [friendRow])
+  // Jouw stand: wat je nu bekijkt (alles, of een vakantieronde met de periode erin)
+  const [sharedAt] = useState(() => Date.now())
+  const myName = name.trim() || 'Ik'
+  const roundInfo = round ? { name: round.name, from: round.from, to: round.to } : undefined
+  const link = () => makeLink(myName, summary, roundInfo)
+  const text = `${round ? `Mijn nummerborden van „${round.name}”` : 'Mijn nummerborden'} in Mijn Reizen. Open de link om te vergelijken:`
   const share = async () => {
-    const text = `Mijn nummerborden in Mijn Reizen. Plak deze code bij Nummerborden → Vergelijken:\n${code}`
-    if (navigator.share) { try { await navigator.share({ text }); return } catch { /* geannuleerd */ } }
-    await navigator.clipboard?.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 2500)
+    const url = link()
+    if (navigator.share) { try { await navigator.share({ title: 'Mijn nummerborden', text, url }); return } catch { /* geannuleerd */ } }
+    await navigator.clipboard?.writeText(`${text}\n${url}`); setCopied(true); setTimeout(() => setCopied(false), 2500)
   }
+  // Vergelijken over dezelfde periode: zelf gekozen, anders die van je vriend, anders je eigen ronde
+  const periodUsed = manual && manual.from ? { name: 'gekozen periode', from: dayStart(manual.from), ...(manual.to ? { to: dayEnd(manual.to) } : {}) } : friend?.round ?? roundInfo
+  const mineFor = (p?: { from: number; to?: number }) => readShareCode(shareCode(myName, summarize(p ? list.filter((x) => inRound(x, p)) : list)))!
+  const mine: ShareData = useMemo(() => mineFor(periodUsed), [list, myName, periodUsed?.from, periodUsed?.to]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = friend ? compare(mine, friend) : []
   const tot = (d: ShareData) => ({ countries: Object.keys(d.countries).length, regions: Object.values(d.countries).reduce((a, x) => a + x.length, 0) })
+  const pasted = paste ? readShareCode(codeFromLink(paste) ?? paste) : undefined
+  // Standenlijst: jij en iedereen van wie je een stand hebt (elk over de eigen periode van zijn link)
+  const standings = useMemo(() => {
+    const me = { id: 'ik', name: myName, ...tot(mineFor(roundInfo)), when: sharedAt, me: true, round: undefined as string | undefined }
+    const others = friends.map((f) => { const d = readShareCode(f.code); return d ? { id: f.id, name: f.name, ...tot(d), when: f.updatedAt ?? f.receivedAt, me: false, round: f.round?.name } : undefined }).filter(Boolean) as { id: string; name: string; regions: number; countries: number; when: number; me: boolean; round?: string }[]
+    return [me, ...others].sort((a, b) => b.regions - a.regions || b.countries - a.countries)
+  }, [friends, list, myName, round]) // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <div className="plates-compare">
       <section>
-        <h3>Jouw code</h3>
-        <label className="small">Je naam (staat in de code) <input value={name} onChange={(e) => { setName(e.target.value); localStorage.setItem(NAME, e.target.value) }} placeholder="Bijv. Erik" /></label>
-        <button className="btn-primary" onClick={share}>{copied ? 'Gekopieerd' : 'Mijn code delen'}</button>
-        <p className="muted small">{round ? `Dit is je code voor „${round.name}” (${period(round)}): alleen wat je in die periode zag, met de periode erbij zodat je familie of vrienden over dezelfde dagen vergelijken. ` : ''}In de code staan alleen je naam, landen en regio's{round ? ' en de periode' : ''}: geen plekken.</p>
+        <h3>Jouw stand delen</h3>
+        <label className="small">Je naam (staat in de link) <input value={name} onChange={(e) => { setName(e.target.value); localStorage.setItem(NAME, e.target.value) }} placeholder="Bijv. Erik" /></label>
+        <div className="import-actions">
+          <button className="btn-primary" onClick={share}>{copied ? 'Link gekopieerd' : 'Stand delen'}</button>
+          <a className="btn-text" href={`https://wa.me/?text=${encodeURIComponent(`${text}\n`)}`} onClick={(e) => { e.currentTarget.href = `https://wa.me/?text=${encodeURIComponent(`${text}\n${link()}`)}` }} target="_blank" rel="noreferrer">Via WhatsApp</a>
+        </div>
+        <p className="muted small">Wie de link opent, ziet meteen jullie vergelijking en bewaart jouw stand. Stuur later gewoon een nieuwe link voor de nieuwste stand. {round ? `Dit is je stand van „${round.name}” (${period(round)}), met de periode erbij. ` : ''}In de link staan alleen je naam, landen, regio's{round ? ', de periode' : ''} en het tijdstip: geen plekken.</p>
       </section>
-      <section>
-        <h3>Code van een vriend</h3>
-        <textarea value={friendCode} onChange={(e) => setFriendCode(e.target.value)} placeholder="Plak hier de code (begint met NB1.)" rows={3} />
-        {friendCode && !friend && <p className="status error">Dit is geen geldige code.</p>}
-      </section>
-      {friend && (
-        <section className="plate-period">
-          <p className="small">{periodUsed ? <>Vergeleken over <strong>{periodUsed.name}</strong> ({period(periodUsed)}): alleen wat jullie allebei in die dagen zagen.</> : 'Vergeleken over alles wat jullie ooit zagen.'}</p>
-          <div className="plate-round-dates">
-            <label>Vanaf<input type="date" value={manual?.from ?? (periodUsed ? toDay(periodUsed.from) : '')} onChange={(e) => setManual({ from: e.target.value, to: manual?.to ?? (periodUsed?.to ? toDay(periodUsed.to) : '') })} /></label>
-            <label>Tot en met<input type="date" value={manual?.to ?? (periodUsed?.to ? toDay(periodUsed.to) : '')} onChange={(e) => setManual({ from: manual?.from ?? (periodUsed ? toDay(periodUsed.from) : ''), to: e.target.value })} /></label>
-          </div>
-          {manual && <button className="btn-text small" onClick={() => setManual(null)}>Periode terugzetten</button>}
-          {friend.round && <p className="muted small">De code van {friend.name} is voor „{friend.round.name}” en telt alleen die periode.</p>}
+
+      {friends.length > 0 && (
+        <section>
+          <h3>Stand</h3>
+          <ol className="plate-board">
+            {standings.map((x, i) => (
+              <li key={x.id} className={`${x.me ? 'me' : ''} ${x.id === selId ? 'sel' : ''}`} onClick={() => { if (!x.me) { setSel(x.id); setManual(null) } }}>
+                <span className="plate-board-rank">{i + 1}</span>
+                <strong>{x.name}{x.me ? ' (jij)' : ''}</strong>
+                <span className="muted small">{x.countries} {x.countries === 1 ? 'land' : 'landen'} · {x.me ? 'nu' : `bijgewerkt ${new Date(x.when).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}{x.round ? ` · ${x.round}` : ''}</span>
+                <span className="plate-board-pts">{x.regions} {x.regions === 1 ? 'regio' : 'regio\'s'}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="muted small">Iedereen telt over de periode van zijn eigen link. Tik op iemand voor de vergelijking per land.</p>
         </section>
       )}
-      {friend && (() => {
-        const a = tot(mine), b = tot(friend)
-        return (
-          <section>
-            <div className="plates-score">
-              <div><strong>{a.regions}</strong><span>regio's · {a.countries} landen</span><span className="muted">{name.trim() || 'Jij'}</span></div>
-              <div className="vs">tegen</div>
-              <div><strong>{b.regions}</strong><span>regio's · {b.countries} landen</span><span className="muted">{friend.name}</span></div>
+
+      {friend && friendRow && (
+        <>
+          <section className="plate-period">
+            <div className="plate-round-head">
+              <strong>Jij en {friend.name}</strong>
+              <button className="btn-text small" onClick={() => { if (confirm(`De stand van ${friend.name} weghalen?`)) onRemoveFriend(friendRow.id) }}>Weghalen</button>
             </div>
-            <ul className="plates-compare-list">
-              {rows.map((r) => {
-                const c = country(r.code)
-                return (
-                  <li key={r.code}>
-                    <div className="plates-compare-head">
-                      <span>{flagOf(c?.iso2 ?? '')} <strong>{c?.name ?? r.code}</strong></span>
-                      <span className={r.mine > r.theirs ? 'win' : ''}>{c?.regions ? r.mine : r.mineHas ? '✓' : '–'}</span>
-                      <span className={r.theirs > r.mine ? 'win' : ''}>{c?.regions ? r.theirs : r.theirsHas ? '✓' : '–'}</span>
-                    </div>
-                    {(r.onlyMine.length > 0 || r.onlyTheirs.length > 0) && (
-                      <div className="plates-diff small">
-                        {r.onlyMine.length > 0 && <span>Alleen jij: {r.onlyMine.join(' ')}</span>}
-                        {r.onlyTheirs.length > 0 && <span>Alleen {friend.name}: {r.onlyTheirs.join(' ')}</span>}
-                      </div>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
+            <p className="small">{periodUsed ? <>Vergeleken over <strong>{periodUsed.name}</strong> ({period(periodUsed)}): alleen wat jullie in die dagen zagen.</> : 'Vergeleken over alles wat jullie ooit zagen.'}</p>
+            <div className="plate-round-dates">
+              <label>Vanaf<input type="date" value={manual?.from ?? (periodUsed ? toDay(periodUsed.from) : '')} onChange={(e) => setManual({ from: e.target.value, to: manual?.to ?? (periodUsed?.to ? toDay(periodUsed.to) : '') })} /></label>
+              <label>Tot en met<input type="date" value={manual?.to ?? (periodUsed?.to ? toDay(periodUsed.to) : '')} onChange={(e) => setManual({ from: manual?.from ?? (periodUsed ? toDay(periodUsed.from) : ''), to: e.target.value })} /></label>
+            </div>
+            {manual && <button className="btn-text small" onClick={() => setManual(null)}>Periode terugzetten</button>}
+            {friend.round && <p className="muted small">De stand van {friend.name} is voor „{friend.round.name}” en telt alleen die periode; de periode hierboven verandert alleen jouw kant.</p>}
           </section>
-        )
-      })()}
+          {(() => {
+            const a = tot(mine), b = tot(friend)
+            return (
+              <section>
+                <div className="plates-score">
+                  <div><strong>{a.regions}</strong><span>regio's · {a.countries} landen</span><span className="muted">{name.trim() || 'Jij'}</span></div>
+                  <div className="vs">tegen</div>
+                  <div><strong>{b.regions}</strong><span>regio's · {b.countries} landen</span><span className="muted">{friend.name}</span></div>
+                </div>
+                <ul className="plates-compare-list">
+                  {rows.map((r) => {
+                    const c = country(r.code)
+                    return (
+                      <li key={r.code}>
+                        <div className="plates-compare-head">
+                          <span>{flagOf(c?.iso2 ?? '')} <strong>{c?.name ?? r.code}</strong></span>
+                          <span className={r.mine > r.theirs ? 'win' : ''}>{c?.regions ? r.mine : r.mineHas ? '✓' : '–'}</span>
+                          <span className={r.theirs > r.mine ? 'win' : ''}>{c?.regions ? r.theirs : r.theirsHas ? '✓' : '–'}</span>
+                        </div>
+                        {(r.onlyMine.length > 0 || r.onlyTheirs.length > 0) && (
+                          <div className="plates-diff small">
+                            {r.onlyMine.length > 0 && <span>Alleen jij: {r.onlyMine.join(' ')}</span>}
+                            {r.onlyTheirs.length > 0 && <span>Alleen {friend.name}: {r.onlyTheirs.join(' ')}</span>}
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            )
+          })()}
+        </>
+      )}
+
+      <details className="plates-paste">
+        <summary>Een link of code plakken</summary>
+        <textarea value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Plak hier een link of code (begint met NB1.)" rows={3} />
+        {paste && !pasted && <p className="status error">Hier staat geen geldige stand in.</p>}
+        {pasted && <button className="btn-primary" onClick={async () => { const id = await onSaveFriend(pasted, codeFromLink(paste) ?? paste.trim()); setSel(id); setPaste('') }}>Stand van {pasted.name} bewaren</button>}
+      </details>
     </div>
   )
 }

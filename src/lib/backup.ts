@@ -1,6 +1,6 @@
 import { gzipSync, gunzipSync, strFromU8, strToU8 } from 'fflate'
 import { db } from '../db'
-import type { PlateRound, PlateSighting } from '../plates/store'
+import type { PlateFriend, PlateRound, PlateSighting } from '../plates/store'
 import type { MapsItem, Photo, RoadRoute, Route, Trip, TripEdit, Visit , JournalStep, Wish, JourneyEdit } from '../types'
 
 const LAST_BACKUP = 'mijn-reizen:laatste-backup'
@@ -24,6 +24,7 @@ export interface BackupFile {
   journeyEdits?: JourneyEdit[]
   plates?: PlateSighting[]
   plateRounds?: PlateRound[]
+  plateFriends?: PlateFriend[]
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -40,8 +41,8 @@ function fromBase64(b64: string): Uint8Array {
 
 /** Pakt alles in de database in één gecomprimeerd bestand. */
 export async function createBackup(includeThumbs: boolean): Promise<Blob> {
-  const [trips, visits, routes, photos, roads, maps, edits, steps, wishes, journeyEdits, plates, plateRounds] = await Promise.all([db.trips.toArray(), db.visits.toArray(), db.routes.toArray(), db.photos.toArray(), db.roads.toArray(), db.maps.toArray(), db.edits.toArray(), db.steps.toArray(), db.wishes.toArray(), db.journeyEdits.toArray(), db.plates.toArray(), db.plateRounds.toArray()])
-  const file: BackupFile = { app: 'mijn-reizen', version: 1, createdAt: Date.now(), trips, visits, routes, photos, roads, maps, edits, steps, wishes, journeyEdits, plates, plateRounds }
+  const [trips, visits, routes, photos, roads, maps, edits, steps, wishes, journeyEdits, plates, plateRounds, plateFriends] = await Promise.all([db.trips.toArray(), db.visits.toArray(), db.routes.toArray(), db.photos.toArray(), db.roads.toArray(), db.maps.toArray(), db.edits.toArray(), db.steps.toArray(), db.wishes.toArray(), db.journeyEdits.toArray(), db.plates.toArray(), db.plateRounds.toArray(), db.plateFriends.toArray()])
+  const file: BackupFile = { app: 'mijn-reizen', version: 1, createdAt: Date.now(), trips, visits, routes, photos, roads, maps, edits, steps, wishes, journeyEdits, plates, plateRounds, plateFriends }
   if (includeThumbs) {
     const all = await db.thumbs.toArray()
     file.thumbs = await Promise.all(all.map(async (t) => ({ id: t.id, type: t.blob.type, data: toBase64(new Uint8Array(await t.blob.arrayBuffer())) })))
@@ -88,8 +89,8 @@ export async function looksLikeBackup(file: Blob): Promise<boolean> {
 /** Vervangt alle gegevens door die uit de back-up. */
 export async function restoreBackup(file: File): Promise<BackupFile> {
   const data = readBackup(new Uint8Array(await file.arrayBuffer()))
-  await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits, db.steps, db.wishes, db.journeyEdits, db.plates, db.plateRounds], async () => {
-    await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear(), db.steps.clear(), db.wishes.clear(), db.journeyEdits.clear(), db.plates.clear(), db.plateRounds.clear()])
+  await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits, db.steps, db.wishes, db.journeyEdits, db.plates, db.plateRounds, db.plateFriends], async () => {
+    await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear(), db.steps.clear(), db.wishes.clear(), db.journeyEdits.clear(), db.plates.clear(), db.plateRounds.clear(), db.plateFriends.clear()])
     await db.trips.bulkPut(data.trips)
     await db.visits.bulkPut(data.visits ?? [])
     await db.routes.bulkPut(data.routes ?? [])
@@ -102,6 +103,7 @@ export async function restoreBackup(file: File): Promise<BackupFile> {
     await db.journeyEdits.bulkPut(data.journeyEdits ?? [])
     await db.plates.bulkPut(data.plates ?? [])
     await db.plateRounds.bulkPut(data.plateRounds ?? [])
+    await db.plateFriends.bulkPut(data.plateFriends ?? [])
     if (data.thumbs?.length) await db.thumbs.bulkPut(data.thumbs.map((t) => ({ id: t.id, blob: new Blob([fromBase64(t.data) as BlobPart], { type: t.type || 'image/jpeg' }) })))
   })
   localStorage.setItem(LAST_BACKUP, String(Date.now()))

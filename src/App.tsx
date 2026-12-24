@@ -42,7 +42,17 @@ export default function App() {
   /** Het spel "Waar was dit?" (eventueel met één reis) */
   const [game, setGame] = useState<{ journeyId?: string } | null>(null)
   /** Nummerborden bijhouden (ook rechtstreeks via de snelkoppeling op je beginscherm: ?nummerborden) */
-  const [platesOpen, setPlatesOpen] = useState(() => new URLSearchParams(location.search).has('nummerborden'))
+  // Een gedeelde stand komt binnen als link met #nb=…: dan meteen Nummerborden → Vergelijken
+  const readIncoming = () => location.hash.match(/nb=(NB1\.[A-Za-z0-9_-]+)/)?.[1]
+  const [incomingPlates, setIncomingPlates] = useState(readIncoming)
+  const [platesOpen, setPlatesOpen] = useState(() => !!incomingPlates || new URLSearchParams(location.search).has('nummerborden'))
+  useEffect(() => {
+    if (incomingPlates) history.replaceState(null, '', location.pathname + location.search)
+    // Staat de app al open en komt er een nieuwe link binnen, dan verandert alleen het deel na #
+    const onHash = () => { const c = readIncoming(); if (c) { setIncomingPlates(c); setPlatesOpen(true); history.replaceState(null, '', location.pathname + location.search) } }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [incomingPlates])
   const closePlates = () => { setPlatesOpen(false); if (location.search.includes('nummerborden')) history.replaceState(null, '', location.pathname) }
   const [backupStale, setBackupStale] = useState(false)
   /** Reis die het reizen-tabblad meteen openklapt (vanaf het overzicht) */
@@ -116,8 +126,8 @@ export default function App() {
   }
 
   async function handleClear() {
-    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits, db.steps, db.wishes, db.large, db.journeyEdits, db.plates, db.plateRounds], async () => {
-      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear(), db.steps.clear(), db.wishes.clear(), db.large.clear(), db.journeyEdits.clear(), db.plates.clear(), db.plateRounds.clear()])
+    await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits, db.steps, db.wishes, db.large, db.journeyEdits, db.plates, db.plateRounds, db.plateFriends], async () => {
+      await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear(), db.steps.clear(), db.wishes.clear(), db.large.clear(), db.journeyEdits.clear(), db.plates.clear(), db.plateRounds.clear(), db.plateFriends.clear()])
     })
     setEdits([])
     setMapsCount(0)
@@ -162,7 +172,7 @@ export default function App() {
 
       <ImportPanel hasData={hasData} open={dataOpen} onOpenChange={setDataOpen} onImport={handleImport} onChanged={handleChanged} onClear={handleClear} hiddenCount={edits.filter((e) => e.hidden).length} />
       {view === 'overview' && <BackupReminder hasData={hasData} dataVersion={dataVersion} />}
-      {platesOpen && <ErrorBoundary title="Nummerborden liep vast" onClose={closePlates}><Suspense fallback={null}><PlatesView onClose={closePlates} /></Suspense></ErrorBoundary>}
+      {platesOpen && <ErrorBoundary title="Nummerborden liep vast" onClose={closePlates}><Suspense fallback={null}><PlatesView onClose={closePlates} incoming={incomingPlates} /></Suspense></ErrorBoundary>}
       {game && <ErrorBoundary title="Het spel liep vast" onClose={() => setGame(null)}><Suspense fallback={<div className="game"><p className="game-setup">Spel laden…</p></div>}><GuessGame allTrips={all} dataVersion={dataVersion} journeyId={game.journeyId} onClose={() => setGame(null)} /></Suspense></ErrorBoundary>}
       {wrappedYear !== null && (
         <Suspense fallback={null}><Wrapped allTrips={all} dataVersion={dataVersion} year={wrappedYear} onClose={() => setWrappedYear(null)} /></Suspense>

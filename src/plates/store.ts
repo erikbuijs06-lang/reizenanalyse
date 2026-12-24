@@ -57,26 +57,35 @@ export function makeSighting(countryCode: string, typedRegion = '', at = Date.no
 
 // ---------- vergelijken met vrienden ----------
 /** Wat in een vergelijkcode zit: je naam en per land de regio's die je zag (geen datums of plekken). */
-export interface ShareData { name: string; countries: Record<string, string[]>; /** Periode, als de code voor een vakantieronde is */ round?: { name: string; from: number; to?: number } }
+export interface ShareData { name: string; countries: Record<string, string[]>; /** Periode, als de code voor een vakantieronde is */ round?: { name: string; from: number; to?: number }; /** Wanneer de stand gedeeld werd */ updatedAt?: number }
+
+/** Een bewaarde stand van een vriend of familielid (de laatste die je kreeg). */
+export interface PlateFriend { id: string; name: string; code: string; round?: ShareData['round']; updatedAt?: number; receivedAt: number }
+/** Eén vriend per naam en ronde: een nieuwe link vervangt de oude stand */
+export const friendId = (d: Pick<ShareData, 'name' | 'round'>) => `${d.name.trim().toLowerCase()}|${d.round?.from ?? 'alles'}`
+
+/** Link om je stand te delen. De code staat achter #: dat deel gaat niet naar de webserver. */
+export const shareLink = (code: string, base: string) => `${base.split('#')[0]}#nb=${code}`
+export const codeFromLink = (s: string) => s.match(/NB1\.[A-Za-z0-9_-]+/)?.[0]
 
 const b64url = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const fromB64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (ch) => ch.charCodeAt(0))
 
-export function shareCode(name: string, summary: Map<string, CountrySummary>, round?: { name: string; from: number; to?: number }): string {
+export function shareCode(name: string, summary: Map<string, CountrySummary>, round?: { name: string; from: number; to?: number }, updatedAt?: number): string {
   const countries: Record<string, string[]> = {}
   for (const [code, c] of summary) countries[code] = [...c.regions.keys()].sort()
   const r = round ? { n: round.name, f: round.from, ...(round.to !== undefined ? { t: round.to } : {}) } : undefined
-  return `NB1.${b64url(gzipSync(strToU8(JSON.stringify({ n: name, c: countries, ...(r ? { r } : {}) }))))}`
+  return `NB1.${b64url(gzipSync(strToU8(JSON.stringify({ n: name, c: countries, ...(r ? { r } : {}), ...(updatedAt ? { u: updatedAt } : {}) }))))}`
 }
 
 export function readShareCode(code: string): ShareData | undefined {
   const m = code.trim().match(/NB1\.([A-Za-z0-9_-]+)/)
   if (!m) return undefined
   try {
-    const d = JSON.parse(strFromU8(gunzipSync(fromB64url(m[1])))) as { n?: string; c?: Record<string, string[]>; r?: { n?: string; f?: number; t?: number } }
+    const d = JSON.parse(strFromU8(gunzipSync(fromB64url(m[1])))) as { n?: string; c?: Record<string, string[]>; r?: { n?: string; f?: number; t?: number }; u?: number }
     if (!d.c || typeof d.c !== 'object') return undefined
     const round = d.r && typeof d.r.f === 'number' ? { name: String(d.r.n ?? 'Ronde').slice(0, 60), from: d.r.f, ...(typeof d.r.t === 'number' ? { to: d.r.t } : {}) } : undefined
-    return { name: String(d.n ?? 'Vriend').slice(0, 40), countries: d.c, ...(round ? { round } : {}) }
+    return { name: String(d.n ?? 'Vriend').slice(0, 40), countries: d.c, ...(round ? { round } : {}), ...(typeof d.u === 'number' ? { updatedAt: d.u } : {}) }
   } catch {
     return undefined
   }

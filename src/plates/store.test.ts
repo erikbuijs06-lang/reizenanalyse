@@ -52,3 +52,15 @@ describe('vakantierondes', () => {
     expect(readShareCode(code)?.round).toEqual({ name: 'Zomer', from: 100, to: 200 })
   })
 })
+
+import { codeFromLink, friendId, shareLink } from './store'
+describe('stand delen via een link', () => {
+  it('link heen en terug, met tijdstip', () => {
+    const code = shareCode('Sam', summarize([makeSighting('D', 'M')]), { name: 'Zomer', from: 100 }, 12345)
+    const link = shareLink(code, 'https://voorbeeld.nl/reizenanalyse/#oud')
+    expect(link).toBe(`https://voorbeeld.nl/reizenanalyse/#nb=${code}`)
+    const back = readShareCode(codeFromLink(`Kijk! ${link}`)!)!
+    expect(back.updatedAt).toBe(12345)
+    expect(friendId(back)).toBe('sam|100')
+  })
+})

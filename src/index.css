@@ -1187,3 +1187,8 @@ a, .link { color: var(--accent); }
 .plate-board-pts { font-family: var(--display); font-weight: 700; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .plate-period { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .plate-period p { margin: 0; }
+.plate-board li.me strong { color: var(--accent); }
+.plate-board li.sel { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.plate-board li:not(.me) { cursor: pointer; }
+.plates-paste summary { cursor: pointer; color: var(--text-2); padding: 6px 0; }
+.plates-paste { display: flex; flex-direction: column; gap: 8px; }
