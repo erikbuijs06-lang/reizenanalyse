@@ -54,7 +54,7 @@ interface Props {
   /** Verandert als er op een andere selectie (bijv. één reis) moet worden ingezoomd. */
   fitKey?: string
   /** Vanuit het tabblad Kennis: een laag aanzetten en erheen gaan */
-  focus?: { kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways' | 'peaks' | 'wishes'; at: number } | { kind: 'relive'; from: number; to: number; label: string; at: number } | { kind: 'editRoute'; tripId: string; at: number } | null
+  focus?: { kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways' | 'peaks' | 'wishes' | 'tiles' | 'regions'; at: number } | { kind: 'relive'; from: number; to: number; label: string; at: number } | { kind: 'editRoute'; tripId: string; at: number } | null
 }
 
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -357,7 +357,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     if (!focus || focus.at === lastFocus.current) return
     lastFocus.current = focus.at
     if (focus.kind === 'relive' || focus.kind === 'editRoute') return
-    const on = focus.kind === 'streets' ? { streets: true, routes: false } : focus.kind === 'motorways' ? { motorways: true, routes: false } : focus.kind === 'peaks' ? { peaks: true } : focus.kind === 'wishes' ? { wishes: true } : { knowledge: true, routes: false }
+    const on = focus.kind === 'streets' ? { streets: true, routes: false } : focus.kind === 'motorways' ? { motorways: true, routes: false } : focus.kind === 'peaks' ? { peaks: true } : focus.kind === 'wishes' ? { wishes: true } : focus.kind === 'tiles' ? { tiles: true } : focus.kind === 'regions' ? { regions: true } : { knowledge: true, routes: false }
     const kind = focus.kind
     queueMicrotask(() => {
     setSettings((cur) => {
@@ -622,7 +622,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   useEffect(() => {
     if (!focus || focusBoundsDone.current === focus.at) return
     let flat: number[] = []
-    if (focus.kind === 'relive' || focus.kind === 'editRoute') return
+    if (focus.kind === 'relive' || focus.kind === 'editRoute' || focus.kind === 'tiles' || focus.kind === 'regions') return
     if (focus.kind === 'streets') flat = streetAreas.find((x) => x.code === focus.code)?.ways.flat() ?? []
     else if (focus.kind === 'motorways') flat = [3.3, 50.75, 7.2, 53.55]
     else if (focus.kind === 'peaks') flat = (peaksData.data?.summits ?? []).flatMap((p) => [p.lng, p.lat])

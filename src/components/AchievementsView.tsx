@@ -9,6 +9,7 @@ import { MODES } from '../modes'
 import { Medal } from './Medal'
 import { TIER_LABEL, groupSeries, takeNewlyAchieved, tiers, type SeriesAchievement, type Tier } from '../achievements/tiers'
 import { confetti } from '../lib/confetti'
+import { howFor, type HowGo } from '../achievements/howto'
 import { date, fmt0, fmt1 } from '../lib/format'
 
 const flag = (code: string) =>
@@ -25,45 +26,96 @@ function Progress({ value, max, label }: { value: number; max: number; label?: s
 
 const TIER_DOT: Record<Tier, string> = { bronze: '#c8814a', silver: '#aab3be', gold: '#f2c230', platinum: '#7fc6da', diamond: '#b48cf2' }
 
-/** Eén achievement met al zijn niveaus: de medaille toont het hoogst behaalde niveau. */
-function SeriesBadge({ s, fresh }: { s: SeriesAchievement; fresh: Set<string> }) {
-  const [open, setOpen] = useState(false)
+/** Eén achievement met al zijn niveaus: de medaille toont het hoogst behaalde niveau. Tikken opent de uitleg. */
+function SeriesBadge({ s, fresh, onOpen }: { s: SeriesAchievement; fresh: Set<string>; onOpen: () => void }) {
   const shownLevel = s.current ?? s.levels[0]
   const target = s.next
   const isNew = s.levels.some((l) => fresh.has(l.id))
   return (
-    <div className={`badge ${s.current ? 'done' : 'locked'} tier-${s.current?.tier ?? 'none'} ${isNew ? 'new' : ''}`}>
+    <button className={`badge ${s.current ? 'done' : 'locked'} tier-${s.current?.tier ?? 'none'} ${isNew ? 'new' : ''}`} onClick={onOpen} aria-label={`${s.name}: uitleg`}>
       <div className="badge-icon"><Medal icon={shownLevel.icon} tier={shownLevel.tier} locked={!s.current} /></div>
       <div className="badge-body">
-        <div className="badge-title">{s.name}</div>
+        <div className="badge-title">{s.name} <span className="badge-info" aria-hidden>ⓘ</span></div>
         <div className="muted small">
           {s.current ? <>{!s.unique && <strong className={`tier-label tier-${s.current.tier}`}>{TIER_LABEL[s.current.tier]}</strong>}{!s.unique && ' · '}{s.unique ? s.current.description : s.current.title}</> : s.unique ? s.levels[0].description : 'Nog niet behaald'}
         </div>
         {!s.unique && (
-          <button className="tier-pips" onClick={() => setOpen(!open)} aria-expanded={open} title="Niveaus tonen">
+          <span className="tier-pips" aria-hidden>
             {s.levels.map((l) => <span key={l.id} style={{ background: l.achieved ? TIER_DOT[l.tier] : undefined }} />)}
             <span className="muted small">{s.levels.filter((l) => l.achieved).length}/{s.levels.length}</span>
-          </button>
+          </span>
         )}
         {target ? (
           <>
+            {!s.unique && <div className="badge-next small"><strong>Volgende:</strong> {target.description}</div>}
             <Progress value={target.progress.current} max={target.progress.target} label={target.title} />
-            <div className="muted small">
-              {!s.unique && <>Naar {TIER_LABEL[target.tier].toLowerCase()}: </>}{fmt0(target.progress.current)} / {target.progress.target < 100 ? fmt1(target.progress.target) : fmt0(target.progress.target)}{target.progress.unit ? ` ${target.progress.unit}` : ''}
-            </div>
+            <div className="muted small">{fmt0(target.progress.current)} / {target.progress.target < 100 ? fmt1(target.progress.target) : fmt0(target.progress.target)}{target.progress.unit ? ` ${target.progress.unit}` : ''}</div>
           </>
         ) : (
           <div className="badge-date small">✓ {s.unique ? '' : 'Alle niveaus · '}{s.current?.achievedAt ? date(s.current.achievedAt) : 'behaald'}</div>
         )}
-        {open && (
-          <ul className="tier-list small">
-            {s.levels.map((l) => (
-              <li key={l.id} className={l.achieved ? '' : 'muted'}>
-                <span className="dot" style={{ background: l.achieved ? TIER_DOT[l.tier] : 'var(--border)' }} /> <strong>{TIER_LABEL[l.tier]}</strong> · {l.title}
-                <span className="muted"> — {l.achieved ? (l.achievedAt ? date(l.achievedAt) : 'behaald') : l.description}</span>
-              </li>
-            ))}
-          </ul>
+      </div>
+    </button>
+  )
+}
+
+const amount = (v: number, unit?: string) => `${v < 100 && !Number.isInteger(v) ? fmt1(v) : fmt0(v)}${unit ? ` ${unit}` : ''}`
+
+/** Uitleg bij een prestatie: wat je moet doen, wat meetelt, je voortgang, alle niveaus en een tip. */
+function AchievementDetail({ s, onClose, onGo }: { s: SeriesAchievement; onClose: () => void; onGo?: (go: HowGo) => void }) {
+  const how = howFor(s.key)
+  const target = s.next
+  const shownLevel = s.current ?? s.levels[0]
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="sheet-backdrop open" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="sheet card ach-detail" role="dialog" aria-modal="true" aria-label={s.name}>
+        <div className="sheet-head">
+          <h2>{s.name}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Sluiten">✕</button>
+        </div>
+        <div className="ach-detail-top">
+          <Medal icon={shownLevel.icon} tier={shownLevel.tier} locked={!s.current} size={72} />
+          <div>
+            <div className="muted small">{s.category}{s.current && !s.unique ? <> · nu <strong className={`tier-label tier-${s.current.tier}`}>{TIER_LABEL[s.current.tier]}</strong></> : ''}</div>
+            <p className="ach-detail-wat">{how?.wat ?? s.levels[0].description}</p>
+          </div>
+        </div>
+        {target ? (
+          <section className="ach-detail-block">
+            <h3>{s.unique ? 'Je voortgang' : `Voor ${TIER_LABEL[target.tier].toLowerCase()}`}</h3>
+            <p>{target.description}</p>
+            <Progress value={target.progress.current} max={target.progress.target} label={target.title} />
+            <p className="muted small">{amount(target.progress.current, target.progress.unit)} van {amount(target.progress.target, target.progress.unit)}{target.progress.target > target.progress.current ? ` · nog ${amount(target.progress.target - target.progress.current, target.progress.unit)}` : ''}</p>
+          </section>
+        ) : (
+          <section className="ach-detail-block"><p>✓ {s.unique ? 'Behaald' : 'Alle niveaus behaald'}{s.current?.achievedAt ? ` op ${date(s.current.achievedAt)}` : ''}.</p></section>
+        )}
+        {how && (
+          <section className="ach-detail-block">
+            <h3>Wat telt mee</h3>
+            <p>{how.telt}</p>
+            {how.tip && <p className="ach-detail-tip">💡 {how.tip}</p>}
+            {how.go && onGo && <button className="btn-primary" onClick={() => { onClose(); onGo(how.go!) }}>{how.goLabel ?? 'Ga erheen'}</button>}
+          </section>
+        )}
+        {!s.unique && (
+          <section className="ach-detail-block">
+            <h3>Alle niveaus</h3>
+            <ol className="ach-levels">
+              {s.levels.map((l) => (
+                <li key={l.id} className={l.achieved ? 'done' : ''}>
+                  <span className="dot" style={{ background: l.achieved ? TIER_DOT[l.tier] : 'var(--border)' }} />
+                  <span><strong>{TIER_LABEL[l.tier]}</strong> · {l.description}</span>
+                  <span className="muted small">{l.achieved ? `✓ ${l.achievedAt ? date(l.achievedAt) : 'behaald'}` : `${amount(l.progress.current, l.progress.unit)} / ${amount(l.progress.target, l.progress.unit)}`}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
         )}
       </div>
     </div>
@@ -77,7 +129,8 @@ function where(p: SeenPoint, r: Regions) {
   return c ? `${flag(c.properties.code)} ${c.properties.name}` : 'Op zee'
 }
 
-export default function AchievementsView({ allTrips, dataVersion }: { allTrips: Trip[]; dataVersion: number }) {
+export default function AchievementsView({ allTrips, dataVersion, onGo }: { allTrips: Trip[]; dataVersion: number; onGo?: (go: HowGo) => void }) {
+  const [detail, setDetail] = useState<string | null>(null)
   const { data, error, loading } = useAchievementData(allTrips, dataVersion)
   const [category, setCategory] = useState<Category | 'all'>('all')
 
@@ -223,7 +276,8 @@ export default function AchievementsView({ allTrips, dataVersion }: { allTrips: 
             ))}
           </div>
         </div>
-        <div className="badge-grid">{shown.map((x) => <SeriesBadge key={x.key} s={x} fresh={freshIds} />)}</div>
+        <div className="badge-grid">{shown.map((x) => <SeriesBadge key={x.key} s={x} fresh={freshIds} onOpen={() => setDetail(x.key)} />)}</div>
+        {detail && shown.find((x) => x.key === detail) && <AchievementDetail s={shown.find((x) => x.key === detail)!} onClose={() => setDetail(null)} onGo={onGo} />}
       </section>
 
       <div className="two-col">

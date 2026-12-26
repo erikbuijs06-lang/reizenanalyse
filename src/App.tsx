@@ -58,7 +58,7 @@ export default function App() {
   /** Reis die het reizen-tabblad meteen openklapt (vanaf het overzicht) */
   const [openJourney, setOpenJourney] = useState<{ id: string; at: number } | null>(null)
   const [regionPage, setRegionPage] = useState<{ id: string; score?: number; back: typeof view } | null>(null)
-  const [mapFocus, setMapFocus] = useState<{ kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways' | 'peaks' | 'wishes'; at: number } | { kind: 'relive'; from: number; to: number; label: string; at: number } | { kind: 'editRoute'; tripId: string; at: number } | null>(null)
+  const [mapFocus, setMapFocus] = useState<{ kind: 'streets'; code: string; at: number } | { kind: 'knowledge' | 'motorways' | 'peaks' | 'wishes' | 'tiles' | 'regions'; at: number } | { kind: 'relive'; from: number; to: number; label: string; at: number } | { kind: 'editRoute'; tripId: string; at: number } | null>(null)
   // Een reis op de kaart tonen: alleen ritten in die periode
   const [wrappedYear, setWrappedYear] = useState<number | null>(null)
   const [mapRange, setMapRange] = useState<{ from: number; to: number; label: string; day?: boolean } | null>(null)
@@ -268,7 +268,12 @@ export default function App() {
             </Suspense>
           ) : view === 'achievements' ? (
             <Suspense fallback={<p className="card muted">Laden…</p>}>
-              <AchievementsView allTrips={all} dataVersion={dataVersion} />
+              <AchievementsView allTrips={all} dataVersion={dataVersion} onGo={(go) => {
+                if (go === 'knowledge') setView('knowledge')
+                else if (go === 'import') setDataOpen(true)
+                else if (go === 'trips') setView('stats')
+                else { setMapRange(null); setMapFocus({ kind: go, at: Date.now() }); setView('map') }
+              }} />
             </Suspense>
           ) : view === 'map' ? (
             <Suspense fallback={<p className="card muted">Kaart laden…</p>}>
