@@ -1208,3 +1208,23 @@ button.badge:hover { border-color: var(--accent); }
 .ach-levels li { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border); color: var(--text-2); }
 .ach-levels li.done { color: var(--text); }
 .ach-levels .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+/* Intekenpaneel: in te klappen; pop-up met "Ook hier" */
+.draw-head { display: flex; align-items: baseline; gap: 8px; }
+.draw-head .draw-more { margin-left: auto; white-space: nowrap; }
+.draw-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.draw-compact { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.draw-compact select { flex: 0 0 auto; }
+.draw-compact .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .draw-panel { gap: 6px; padding: 10px 12px; bottom: 76px; max-height: 55%; overflow-y: auto; }
+  .draw-panel .import-actions { gap: 6px; }
+  .maplibregl-popup { max-width: calc(100vw - 40px) !important; }
+  .maplibregl-popup-content { max-height: 45vh; overflow-y: auto; }
+}
+.popup-also { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 6px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.popup-also button { text-align: left; padding: 3px 0; }
+.know-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.know-legend .map-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.know-legend .map-chips button { font-size: .85rem; padding: 3px 9px; }
+.map-wrap .maplibregl-popup { z-index: 4; }
+.map-sub { margin: 0 0 6px 26px; }

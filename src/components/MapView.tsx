@@ -103,6 +103,10 @@ class PseudoFullscreen implements maplibregl.IControl {
 // Omgerekende lijnen per routebestand bewaren: bij een ander filter hoeft niet alles opnieuw.
 const geomCache = new WeakMap<number[], { coords: [number, number][]; longest: number }>()
 
+type KnowLevel = 'auto' | 'land' | 'regio' | 'gem'
+const KNOW_LEVEL_KEY = 'mijn-reizen:kennis-niveau'
+const KNOW_LEVELS: [KnowLevel, string][] = [['auto', 'Automatisch'], ['land', 'Landen'], ['regio', "Regio's en provincies"], ['gem', 'Gemeenten']]
+
 export default function MapView({ trips, allTrips, year, dark, dataVersion, roadsVersion = 0, onChanged, fitKey, focus }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
@@ -592,6 +596,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   }, [ach.data, detail])
 
   // Gebiedskennis: dezelfde vormen, met de score erbij (gemeenten in NL, regio's of anders het hele land elders)
+  const [knowLevel, setKnowLevel] = useState<KnowLevel>(() => (localStorage.getItem(KNOW_LEVEL_KEY) as KnowLevel) || 'auto')
+  const chooseKnowLevel = (l: KnowLevel) => { setKnowLevel(l); localStorage.setItem(KNOW_LEVEL_KEY, l) }
   const knowShapes = useMemo(() => {
     const k = know.data
     if (!k || !layers.knowledge) return { gem: empty, countries: empty, admin1: empty }
@@ -604,11 +610,17 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       }),
     })
     const admin1 = withScore(regionShapes.admin1, 'regio')
+    if (knowLevel === 'land') return { gem: empty, admin1: empty, countries: withScore(regionShapes.countries, 'land') }
+    if (knowLevel === 'gem') return { gem: withScore(regionShapes.gem, 'gem'), admin1: empty, countries: empty }
+    if (knowLevel === 'regio') {
+      const prov = withScore({ type: 'FeatureCollection', features: (ach.data?.regionsData.provincies ?? []) as unknown as Feature[] }, 'prov')
+      return { gem: empty, countries: empty, admin1: { type: 'FeatureCollection' as const, features: [...admin1.features, ...prov.features] } }
+    }
     const withAdmin1 = new Set(admin1.features.map((f) => (f.properties as unknown as { country: string }).country))
     const countries = withScore(regionShapes.countries, 'land')
     countries.features = countries.features.filter((f) => { const c = (f.properties as unknown as { code: string }).code; return c !== 'NL' && !withAdmin1.has(c) })
     return { gem: withScore(regionShapes.gem, 'gem'), admin1, countries }
-  }, [know.data, layers.knowledge, regionShapes])
+  }, [know.data, layers.knowledge, regionShapes, knowLevel, ach.data])
   const knowRef = useRef(know.data)
   useEffect(() => { knowRef.current = know.data }, [know.data])
 
@@ -858,6 +870,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     const style = BASEMAPS[basemap].style
     if (!map.current) {
       map.current = new maplibregl.Map({ container: container.current, style, center: [5.3, 52.2], zoom: 6.5, attributionControl: { compact: true } })
+      if (import.meta.env.DEV) (window as unknown as { __map?: unknown }).__map = map.current // voor tests
       map.current.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right')
       // Je eigen locatie (alleen als je op de knop drukt; de browser vraagt eerst toestemming, er gaat niets naar buiten)
       map.current.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false, showAccuracyCircle: true }), 'top-right')
@@ -1025,18 +1038,45 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     for (const l of ['peaks', 'steps', 'wishes', 'profile-cursor']) if (m.getLayer(l)) m.moveLayer(l)
 
     // ----- interactie -----
+    // Eén pop-up tegelijk. Liggen er op de plek waar je tikte meer dingen (een route én gebiedskennis…),
+    // dan toont de pop-up het belangrijkste en staat de rest eronder als "Ook hier".
+    type Claim = { key: string; prio: number; label: string; run: () => void }
+    const claims = new WeakMap<Event, Claim[]>()
+    let shown: { list: Claim[]; i: number } | null = null
+    let current: maplibregl.Popup | undefined
+    const showClaim = (list: Claim[], i: number) => { shown = { list, i }; list[i].run(); shown = null }
+    const claim = (e: maplibregl.MapMouseEvent, c: Omit<Claim, 'run'>, run: () => void) => {
+      if (drawRef.current) return // tijdens intekenen of route aanpassen: klikken zet een punt
+      const k = e.originalEvent
+      let list = claims.get(k)
+      if (!list) {
+        const l: Claim[] = []
+        claims.set(k, l)
+        list = l
+        // Pas na alle lagen kiezen wat we tonen
+        setTimeout(() => { l.sort((a, b) => b.prio - a.prio); if (l.length) showClaim(l, 0) }, 0)
+      }
+      if (!list.some((x) => x.key === c.key)) list.push({ ...c, run })
+    }
     const popup = (at: maplibregl.LngLatLike, html: string, width = '280px') => {
       if (drawRef.current) return undefined // tijdens het intekenen geen pop-ups
-      const p = new maplibregl.Popup({ maxWidth: width }).setLngLat(at).setHTML(html).addTo(m)
+      current?.remove()
+      const ctx = shown
+      const others = ctx ? ctx.list.map((c, j) => ({ c, j })).filter((x) => x.j !== ctx.i) : []
+      const footer = others.length ? `<div class="popup-also"><span class="muted small">Ook hier:</span>${others.slice(0, 6).map((x) => `<button class="link small" data-also="${x.j}">${esc(x.c.label)}</button>`).join('')}</div>` : ''
+      const p = new maplibregl.Popup({ maxWidth: width }).setLngLat(at).setHTML(html + footer).addTo(m)
+      current = p
+      p.on('close', () => { if (current === p) current = undefined })
       fillThumbs(p.getElement())
+      if (ctx) p.getElement().querySelectorAll<HTMLButtonElement>('[data-also]').forEach((b) => b.addEventListener('click', () => showClaim(ctx.list, Number(b.dataset.also))))
       return p
     }
     const onTopOf = (e: maplibregl.MapMouseEvent, layers: string[]) =>
       m.queryRenderedFeatures(e.point, { layers: layers.filter((l) => m.getLayer(l) && m.getLayoutProperty(l, 'visibility') !== 'none') }).length > 0
 
-    const showTrip = (e: maplibregl.MapLayerMouseEvent) => {
+    const showTrip = (e: maplibregl.MapLayerMouseEvent, feat?: maplibregl.MapGeoJSONFeature) => {
       if (drawRef.current) return // tijdens intekenen of route aanpassen: klikken zet een punt
-      const f = e.features?.[0]
+      const f = feat ?? e.features?.[0]
       const t = f ? tripByIdRef.current.get(f.properties?.id as string) : undefined
       if (!t) return
       const end = t.start + Math.max(t.elapsedS, t.durationS) * 1000
@@ -1070,11 +1110,18 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         p.on('close', () => setTimeout(() => root.unmount()))
       })
     }
+    /** Alle routes onder je vinger (hoogstens 6), elk als keuze */
+    function claimTrips(e: maplibregl.MapLayerMouseEvent) {
+      for (const f of (e.features ?? []).slice(0, 6)) {
+        const t = tripByIdRef.current.get(f.properties?.id as string)
+        if (t) claim(e, { key: `trip:${t.id}`, prio: 40, label: `${MODES[t.mode].emoji} ${t.name || t.subtype} (${date(t.start)})` }, () => showTrip(e, f))
+      }
+    }
     // Op een touchscreen een onzichtbare, brede lijn om op te tikken: een dunne lijn raak je met je vinger bijna nooit
     if (TOUCH) {
       m.addLayer({ id: 'routes-hit', type: 'line', source: 'routes', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 } })
-      for (const l of ['routes-hit', 'arcs']) m.on('click', l, (e) => { if (!onTopOf(e, ['places', 'stations'])) showTrip(e) })
-    } else for (const l of ['routes-solid', 'routes-dashed', 'arcs']) m.on('click', l, (e) => { if (!onTopOf(e, ['places', 'stations'])) showTrip(e) })
+      for (const l of ['routes-hit', 'arcs']) m.on('click', l, claimTrips)
+    } else for (const l of ['routes-solid', 'routes-dashed', 'arcs']) m.on('click', l, claimTrips)
 
     // Route oplichten onder de muis
     let hovered: string | number | undefined
@@ -1091,15 +1138,15 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
     m.on('click', 'places', (e) => {
       const p = placeByKeyRef.current.get(e.features?.[0]?.properties?.key as string)
       if (!p) return
-      popup([p.lng, p.lat], `
+      claim(e, { key: `place:${p.key}`, prio: 55, label: p.type && PLACE_TYPES[p.type] ? PLACE_TYPES[p.type] : '📍 Plek' }, () => popup([p.lng, p.lat], `
         <strong>${p.type && PLACE_TYPES[p.type] ? PLACE_TYPES[p.type] : '📍 Plek'}</strong><br/>
         ${fmt0(p.count)}× bezocht · ${p.hours >= 48 ? `${fmt0(p.hours / 24)} dagen` : `${fmt0(p.hours)} uur`} totaal<br/>
         Eerste keer: ${date(p.first)}<br/>Laatste keer: ${date(p.last)}
-        ${photoStrip(allPhotosRef.current.filter((ph) => Math.abs(ph.lat - p.lat) < 0.002 && Math.abs(ph.lng - p.lng) < 0.003))}`)
+        ${photoStrip(allPhotosRef.current.filter((ph) => Math.abs(ph.lat - p.lat) < 0.002 && Math.abs(ph.lng - p.lng) < 0.003))}`))
     })
     m.on('click', 'stations', (e) => {
       const st = stationsRef.current[e.features?.[0]?.properties?.i as number]
-      if (st) popup([st.lng!, st.lat!], `<strong>🚉 ${esc(st.name)}</strong><br/>${fmt0(st.count)}× in- of uitgecheckt<br/>Eerste keer: ${date(st.first)}`)
+      if (st) claim(e, { key: `station:${st.name}`, prio: 54, label: `🚉 ${st.name}` }, () => popup([st.lng!, st.lat!], `<strong>🚉 ${esc(st.name)}</strong><br/>${fmt0(st.count)}× in- of uitgecheckt<br/>Eerste keer: ${date(st.first)}`))
     })
     m.on('click', 'maps-points', (e) => {
       const it = mapsRef.current[e.features?.[0]?.properties?.k as number]
@@ -1108,57 +1155,57 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       const extra = it.kind === 'route'
         ? `<br/><span class="muted small">${it.from ? `Van ${esc(it.from)}` : 'Vanaf je locatie op dat moment'}${it.mode ? ` · ${{ car: 'auto', cycling: 'fiets', walking: 'lopen', transit: 'OV' }[it.mode]}` : ''}</span>`
         : ''
-      popup(e.lngLat, `<strong>${what}</strong><br/>${esc(it.text)}${it.address && it.address !== it.text ? `<br/><span class="muted small">${esc(it.address)}</span>` : ''}${extra}
-        ${it.time ? `<br/><span class="muted small">${date(it.time)}</span>` : ''}${it.exact ? '' : '<br/><span class="muted small">(plek = waar de kaart op dat moment stond)</span>'}`)
+      claim(e, { key: `maps:${it.id}`, prio: 52, label: `${what}: ${it.text}`.slice(0, 50) }, () => popup(e.lngLat, `<strong>${what}</strong><br/>${esc(it.text)}${it.address && it.address !== it.text ? `<br/><span class="muted small">${esc(it.address)}</span>` : ''}${extra}
+        ${it.time ? `<br/><span class="muted small">${date(it.time)}</span>` : ''}${it.exact ? '' : '<br/><span class="muted small">(plek = waar de kaart op dat moment stond)</span>'}`))
     })
     m.on('mouseenter', 'maps-points', () => (m.getCanvas().style.cursor = 'pointer'))
     m.on('mouseleave', 'maps-points', () => (m.getCanvas().style.cursor = ''))
 
     const regionPopup = (e: maplibregl.MapLayerMouseEvent, kind: string) => {
-      if (onTopOf(e, ['routes-solid', 'routes-dashed', 'places', 'stations', 'region-gem'].filter((l) => l !== kind))) return
+      if (kind !== 'region-gem' && onTopOf(e, ['region-gem'])) return
       const p = e.features?.[0]?.properties as { name: string; visited?: boolean; first: number; group?: string } | undefined
       if (!p) return
       const group = p.group ? `<br/><span class="muted small">${esc(GROUP_NAMES[p.group] ?? p.group)}</span>` : ''
-      popup(e.lngLat, `<strong>${esc(p.name)}</strong>${group}<br/>${p.visited === false ? '<span class="muted">Nog niet bezocht</span>' : `Eerste keer: ${date(p.first)}`}`, '240px')
+      claim(e, { key: `region:${kind}:${p.name}`, prio: 20, label: `🗺️ ${p.name}` }, () => popup(e.lngLat, `<strong>${esc(p.name)}</strong>${group}<br/>${p.visited === false ? '<span class="muted">Nog niet bezocht</span>' : `Eerste keer: ${date(p.first)}`}`, '240px'))
     }
     const knowPopup = (e: maplibregl.MapLayerMouseEvent) => {
       const id = e.features?.[0]?.properties?.kid as string | undefined
       const r = id ? knowRef.current?.regions.find((x) => x.id === id) : undefined
       if (!r) return
       const lv = levelOf(r.score)
-      popup(e.lngLat, `<strong>${esc(r.name)}</strong><br/>${lv.emoji} ${lv.title} · <strong>${r.score}</strong>/100<br/>
-        <span class="small">${fmt0(r.parts.spread * 100)}% verkend · ${fmt0(r.days)} ${r.days === 1 ? 'dag' : 'dagen'}</span><br/><span class="muted small">💡 ${esc(r.tip)}</span>`, '260px')
+      claim(e, { key: `know:${r.id}`, prio: 15, label: `🎓 ${r.name}: ${r.score}/100` }, () => popup(e.lngLat, `<strong>${esc(r.name)}</strong><br/>${lv.emoji} ${lv.title} · <strong>${r.score}</strong>/100<br/>
+        <span class="small">${fmt0(r.parts.spread * 100)}% verkend · ${fmt0(r.days)} ${r.days === 1 ? 'dag' : 'dagen'}</span><br/><span class="muted small">💡 ${esc(r.tip)}</span>`, '260px'))
     }
     const roadPopup = (e: maplibregl.MapLayerMouseEvent) => {
       const n = e.features?.[0]?.properties?.n as string | undefined
       const r = n ? roadCovRef.current?.roads.find((x) => x.n === n) : undefined
       if (!r) return
       const pct = r.totalM ? (r.seenM / r.totalM) * 100 : 0
-      popup(e.lngLat, `<span class="road-shield ${r.kind === 'A' ? 'a' : 'n'}">${esc(r.n)}</span> <strong>${fmt0(pct)}% gereden</strong><br/>
-        <span class="small">${fmt0(r.seenM / 1000)} van ${fmt0(r.totalM / 1000)} km${r.first ? ` · voor het eerst op ${date(r.first)}` : ''}</span>`, '240px')
+      claim(e, { key: `road:${r.n}`, prio: 30, label: `🛣️ ${r.n}: ${fmt0(pct)}%` }, () => popup(e.lngLat, `<span class="road-shield ${r.kind === 'A' ? 'a' : 'n'}">${esc(r.n)}</span> <strong>${fmt0(pct)}% gereden</strong><br/>
+        <span class="small">${fmt0(r.seenM / 1000)} van ${fmt0(r.totalM / 1000)} km${r.first ? ` · voor het eerst op ${date(r.first)}` : ''}</span>`, '240px'))
     }
     m.on('click', 'steps', (e) => {
       const st = stepsRef.current[e.features?.[0]?.properties?.i as number]
       if (!st) return
       const text = st.description.length > 700 ? `${st.description.slice(0, 700)}…` : st.description
-      popup([st.lng, st.lat], `<strong>📍 ${esc(st.name || st.place || 'Stap')}</strong><br/>
+      claim(e, { key: `step:${st.id}`, prio: 60, label: `📍 ${st.name || st.place || 'Stap'}` }, () => popup([st.lng, st.lat], `<strong>📍 ${esc(st.name || st.place || 'Stap')}</strong><br/>
         <span class="muted small">${date(st.start)} · ${esc(st.trip)}${st.place && st.place !== st.name ? ` · ${esc(st.place)}` : ''}</span>
-        ${text ? `<div class="step-text">${esc(text).replace(/\n/g, '<br/>')}</div>` : ''}`, '340px')
+        ${text ? `<div class="step-text">${esc(text).replace(/\n/g, '<br/>')}</div>` : ''}`, '340px'))
     })
     m.on('click', 'wishes', (e) => {
       const w = wishesRef.current[e.features?.[0]?.properties?.i as number]
       if (!w) return
       const done = e.features?.[0]?.properties?.done
-      popup([w.lng, w.lat], `<strong>${done ? '✓' : '☆'} ${esc(w.name)}</strong><br/><span class="small">${done ? 'Hier ben je al geweest' : 'Op je verlanglijst'} · sinds ${date(w.addedAt)}</span>`, '240px')
+      claim(e, { key: `wish:${w.id}`, prio: 56, label: `☆ ${w.name}` }, () => popup([w.lng, w.lat], `<strong>${done ? '✓' : '☆'} ${esc(w.name)}</strong><br/><span class="small">${done ? 'Hier ben je al geweest' : 'Op je verlanglijst'} · sinds ${date(w.addedAt)}</span>`, '240px'))
     })
     m.on('click', 'peaks', (e) => {
       const p = peaksRef.current?.summits[e.features?.[0]?.properties?.i as number]
       if (!p) return
-      popup([p.lng, p.lat], `<strong>▲ ${esc(p.name)}</strong>${p.ele !== undefined ? ` · ${fmt0(p.ele)} m` : ''}<br/><span class="small">Voor het eerst op ${date(p.first)}${p.count > 1 ? ` · ${p.count}× bovenop` : ''}</span>`, '240px')
+      claim(e, { key: `peak:${p.name}:${p.lat}`, prio: 58, label: `▲ ${p.name}` }, () => popup([p.lng, p.lat], `<strong>▲ ${esc(p.name)}</strong>${p.ele !== undefined ? ` · ${fmt0(p.ele)} m` : ''}<br/><span class="small">Voor het eerst op ${date(p.first)}${p.count > 1 ? ` · ${p.count}× bovenop` : ''}</span>`, '240px'))
     })
     m.on('mouseenter', 'steps', () => (m.getCanvas().style.cursor = 'pointer'))
     m.on('mouseleave', 'steps', () => (m.getCanvas().style.cursor = ''))
-    for (const l of ['motorways-seen', 'motorways-open']) m.on('click', l, (e) => { if (!onTopOf(e, ['places', 'stations'])) roadPopup(e) })
+    for (const l of ['motorways-seen', 'motorways-open']) m.on('click', l, roadPopup)
     m.on('click', 'know-gem', knowPopup)
     m.on('click', 'know-admin1', (e) => { if (!onTopOf(e, ['know-gem'])) knowPopup(e) })
     m.on('click', 'know-countries', (e) => { if (!onTopOf(e, ['know-gem', 'know-admin1'])) knowPopup(e) })
@@ -1380,6 +1427,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       <div className={`map-wrap ${draw ? 'drawing' : ''} ${relive ? 'reliving pseudo-fs' : ''}`} ref={wrap}>
         <div ref={container} className="map" />
         <MapControls
+          knowLevels={{ value: knowLevel, options: KNOW_LEVELS, onChange: (v) => chooseKnowLevel(v as KnowLevel) }}
           basemap={settings.basemap} onBasemap={(b) => update({ basemap: b })}
           globe={globe} onGlobe={(g) => update({ globe: g })}
           terrain={terrain} onTerrain={(t) => update({ terrain: t })}
@@ -1484,6 +1532,14 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
         {needsAch && ach.error && <span className="status error">⚠️ Gebieden konden niet worden berekend: {ach.error}. Stuur deze melding door.</span>}
         {layers.knowledge && know.error && <span className="status error">⚠️ Gebiedskennis kon niet worden berekend: {know.error}. Stuur deze melding door.</span>}
         {layers.knowledge && !know.data && !know.error && <span className="muted">Gebiedskennis berekenen…</span>}
+        {layers.knowledge && know.data && (
+          <span className="know-legend">
+            <span className="map-chips small" role="group" aria-label="Gebiedskennis tonen per">
+              {KNOW_LEVELS.map(([l, label]) => <button key={l} aria-pressed={knowLevel === l} onClick={() => chooseKnowLevel(l)}>{label}</button>)}
+            </span>
+            <span className="muted">Kennis 0 <span className="swatch wide" style={{ background: 'linear-gradient(90deg,#fde68a,#fbbf24,#f97316,#ef4444,#c026d3,#4c1d95)' }} /> 100</span>
+          </span>
+        )}
         {layers.regions && ach.data && (
           <span><span className="swatch round" style={{ background: darkBase ? '#338ced' : '#257de0', opacity: 0.5 }} />
             {ach.data.regions.gemeenten.size} gemeenten, {ach.data.regions.admin1.size} regio's in het buitenland, {ach.data.regions.countries.size} landen</span>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { BASEMAPS, type Basemap } from '../map/styles'
 
 export type ColorMode = 'mode' | 'year' | 'glow'
@@ -30,6 +30,8 @@ interface Props {
   arcs: boolean; onArcs: (a: boolean) => void; hasFlights: boolean
   color: ColorMode; onColor: (c: ColorMode) => void
   layers: Layers; onLayers: (l: Partial<Layers>) => void
+  /** Gebiedskennis tonen per landen, regio's of gemeenten */
+  knowLevels?: { value: string; options: [string, string][]; onChange: (v: string) => void }
   hasStations: boolean; hasPhotos: boolean; hasPlaces: boolean; hasUnmatched: boolean; hasMaps: boolean; hasStreets: boolean; hasSteps: boolean; hasWishes: boolean
 }
 
@@ -91,10 +93,17 @@ export function MapControls(p: Props) {
           <div className="map-panel-group">
             <div className="map-panel-title">Lagen</div>
             {LAYER_INFO.filter(([k]) => available(k)).map(([k, label, hint]) => (
-              <label key={k} className="map-layer" title={hint}>
-                <input type="checkbox" checked={p.layers[k]} onChange={(e) => p.onLayers({ [k]: e.target.checked })} />
-                <span>{label}</span>
-              </label>
+              <Fragment key={k}>
+                <label className="map-layer" title={hint}>
+                  <input type="checkbox" checked={p.layers[k]} onChange={(e) => p.onLayers({ [k]: e.target.checked })} />
+                  <span>{label}</span>
+                </label>
+                {k === 'knowledge' && p.layers.knowledge && p.knowLevels && (
+                  <div className="map-chips map-sub" role="group" aria-label="Gebiedskennis tonen per">
+                    {p.knowLevels.options.map(([v, l]) => <button key={v} aria-pressed={p.knowLevels!.value === v} onClick={() => p.knowLevels!.onChange(v)}>{l}</button>)}
+                  </div>
+                )}
+              </Fragment>
             ))}
           </div>
         </div>
