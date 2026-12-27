@@ -90,14 +90,26 @@ for (const [code, list] of Object.entries(europe as unknown as Record<string, [s
   EXTRA[code] = { scheme: 'exact', regions: list.map(([c, name, group]) => ({ code: c, name, group })), hint: HINTS[code] }
 }
 const NAMES = (() => { try { return new Intl.DisplayNames(['nl'], { type: 'region' }) } catch { return undefined } })()
+/** Eén regio per code. Een oude code die nu iets anders betekent (L, HZ) komt als "vroeger ook" bij de huidige. */
+export function uniqueRegions(list: Region[]): Region[] {
+  const out = new Map<string, Region>()
+  for (const x of [...list].sort((a, b) => Number(!!a.old) - Number(!!b.old))) {
+    const cur = out.get(x.code)
+    if (!cur) out.set(x.code, x)
+    else if (!cur.name.includes(x.name)) out.set(x.code, { ...cur, name: x.old && !cur.old ? `${cur.name} (vroeger ook ${x.name})` : `${cur.name} / ${x.name}` })
+  }
+  return [...out.values()]
+}
+
 const src = source as unknown as { countries: [string, string][]; regions: Record<string, (string | number)[][]> }
 
 export const COUNTRIES: PlateCountry[] = src.countries.map(([code, iso2]) => {
   const fromData = src.regions[code]?.map(([c, name, group, old]) => ({ code: String(c), name: String(name), group: String(group), ...(old ? { old: true } : {}) }))
   const extra = EXTRA[code]
+  if (extra?.regions) extra.regions = uniqueRegions(extra.regions)
   return {
     code, iso2, name: (iso2 && NAMES?.of(iso2 === 'XK' ? 'XK' : iso2)) || code,
-    ...(fromData ? { scheme: 'exact' as const, regions: fromData, hint: code === 'D' ? 'De letters vóór het streepje, bijv. M, HH of WOB' : code === 'A' ? 'De letters vooraan, bijv. W of IL' : 'De twee letters van het kanton' } : {}),
+    ...(fromData ? { scheme: 'exact' as const, regions: uniqueRegions(fromData), hint: code === 'D' ? 'De letters vóór het streepje, bijv. M, HH of WOB' : code === 'A' ? 'De letters vooraan, bijv. W of IL' : 'De twee letters van het kanton' } : {}),
     ...(extra ?? {}),
   }
 }).sort((a, b) => a.name.localeCompare(b.name, 'nl'))

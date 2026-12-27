@@ -74,3 +74,12 @@ describe('Corsica', () => {
     expect(lookupRegion(f, '2b').exact?.name).toBe('Haute-Corse')
   })
 })
+
+describe('regiocodes', () => {
+  it('elke code komt per land maar één keer voor (L in Duitsland)', async () => {
+    const { COUNTRIES, lookupRegion } = await import('./data')
+    for (const c of COUNTRIES) if (c.regions) expect(new Set(c.regions.map((r) => r.code)).size, c.code).toBe(c.regions.length)
+    const d = COUNTRIES.find((c) => c.code === 'D')!
+    expect(lookupRegion(d, 'L').exact?.name).toMatch(/^Leipzig/)
+  })
+})

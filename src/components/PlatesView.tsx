@@ -210,10 +210,10 @@ function Entry({ list, summary, active, onAdd, onRemove, onSaveRound }: { list: 
           </div>
           <div className="plate-suggest">
             {typed && !matches.length && !(c.code === 'F' && typed === '20') && <span className="muted small">Geen regio met „{typed}”. <button type="button" className="btn-text" onClick={() => save(c.code, typed)}>Toch opslaan</button></span>}
-            {matches.slice(0, 11).map((m) => {
+            {matches.slice(0, 11).map((m, i) => {
               const seen = summary.get(c.code)?.regions.get(m.code)
               return (
-                <button type="button" key={m.code} className={`plate-chip ${m === exact ? 'exact' : ''} ${seen ? 'seen' : ''}`} onClick={() => save(c.code, m.code)}>
+                <button type="button" key={`${m.code}-${i}`} className={`plate-chip ${m === exact ? 'exact' : ''} ${seen ? 'seen' : ''}`} onClick={() => save(c.code, m.code)}>
                   <strong>{m.code}</strong> {m.name}{seen ? ` · ${seen.count}×` : ''}
                 </button>
               )
