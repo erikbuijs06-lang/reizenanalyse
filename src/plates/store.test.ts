@@ -64,3 +64,13 @@ describe('stand delen via een link', () => {
     expect(friendId(back)).toBe('sam|100')
   })
 })
+
+describe('Corsica', () => {
+  it('2 en 20 tonen 2A en 2B vooraan; 2B is een exacte code', async () => {
+    const { COUNTRIES, lookupRegion } = await import('./data')
+    const f = COUNTRIES.find((c) => c.code === 'F')!
+    expect(lookupRegion(f, '2').matches.slice(0, 2).map((r) => r.code)).toEqual(['2A', '2B'])
+    expect(lookupRegion(f, '20').matches.map((r) => r.code)).toEqual(['2A', '2B'])
+    expect(lookupRegion(f, '2b').exact?.name).toBe('Haute-Corse')
+  })
+})

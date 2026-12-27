@@ -124,7 +124,9 @@ export function lookupRegion(c: PlateCountry, typed: string): { exact?: Region; 
   const t = fold(normalizeRegion(c, typed))
   if (!t) return { matches: [] }
   const exact = c.regions.find((x) => fold(x.code) === t)
-  const matches = c.regions.filter((x) => fold(x.code).startsWith(t)).sort((a, b) => a.code.length - b.code.length || a.code.localeCompare(b.code))
+  // Corsica: 2A en 2B (vroeger 20). Op het cijfertoetsenbord kun je geen letter typen, dus die komen bij "2" en "20" vooraan.
+  const corsica = c.code === 'F' && (t === '2' || t === '20') ? c.regions.filter((x) => x.code === '2A' || x.code === '2B') : []
+  const matches = [...corsica, ...c.regions.filter((x) => !corsica.includes(x) && fold(x.code).startsWith(t)).sort((a, b) => a.code.length - b.code.length || a.code.localeCompare(b.code))]
   return { exact, matches }
 }
 

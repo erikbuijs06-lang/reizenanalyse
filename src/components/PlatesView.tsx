@@ -126,6 +126,7 @@ function Entry({ list, summary, active, onAdd, onRemove, onSaveRound }: { list: 
   const who = active?.players.length ? (player && active.players.includes(player) ? player : active.players[0]) : undefined
   const [selected, setSelected] = useState(() => localStorage.getItem(SELECTED) ?? 'D')
   const [typed, setTyped] = useState('')
+  const [letters, setLetters] = useState(false)
   const [search, setSearch] = useState<string | null>(null)
   const [toast, setToast] = useState<{ s: PlateSighting; text: string; fresh: boolean } | null>(null)
   const [usePos, setUsePos] = useState(() => localStorage.getItem(POS) === 'ja')
@@ -167,10 +168,12 @@ function Entry({ list, summary, active, onAdd, onRemove, onSaveRound }: { list: 
   const pickCountry = (cc: PlateCountry) => {
     setSearch(null)
     if (!cc.regions) { save(cc.code); return }
-    setSelected(cc.code); localStorage.setItem(SELECTED, cc.code); setTyped('')
+    setSelected(cc.code); localStorage.setItem(SELECTED, cc.code); setTyped(''); setLetters(false)
     setTimeout(() => input.current?.focus(), 0)
   }
   const { exact, matches } = c ? lookupRegion(c, typed) : { exact: undefined, matches: [] }
+  // Cijfertoetsenbord voor landen met cijfercodes; met de ABC-knop toch letters (bijv. 2A en 2B voor Corsica)
+  const inputMode = c && ['F', 'TR', 'RKS', 'BY'].includes(c.code) && !letters ? 'numeric' : 'text'
   const submit = () => {
     if (!c || !typed.trim()) return
     if (exact) save(c.code, exact.code)
@@ -201,12 +204,13 @@ function Entry({ list, summary, active, onAdd, onRemove, onSaveRound }: { list: 
           <label htmlFor="plate-input"><span className="plate-flag">{flagOf(c.iso2)}</span> {c.name}: regiocode <span className="muted small">{c.hint}</span></label>
           <div className="plate-input-row">
             <input id="plate-input" ref={input} value={typed} onChange={(e) => setTyped(e.target.value.toUpperCase())} autoFocus
-              autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} inputMode={['F', 'TR', 'RKS', 'BY'].includes(c.code) ? 'numeric' : 'text'} enterKeyHint="done" maxLength={4} placeholder={c.regions[0].code} />
+              autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} inputMode={inputMode} enterKeyHint="done" maxLength={4} placeholder={c.regions[0].code} />
+            {inputMode === 'numeric' && <button type="button" className="plate-kbd" onClick={() => { setLetters(true); setTimeout(() => input.current?.focus(), 0) }} title="Toetsenbord met letters">ABC</button>}
             <button className="btn-primary" type="submit" disabled={!exact && matches.length !== 1}>Opslaan</button>
           </div>
           <div className="plate-suggest">
-            {typed && !matches.length && <span className="muted small">Geen regio met „{typed}”. <button type="button" className="btn-text" onClick={() => save(c.code, typed)}>Toch opslaan</button></span>}
-            {matches.slice(0, 8).map((m) => {
+            {typed && !matches.length && !(c.code === 'F' && typed === '20') && <span className="muted small">Geen regio met „{typed}”. <button type="button" className="btn-text" onClick={() => save(c.code, typed)}>Toch opslaan</button></span>}
+            {matches.slice(0, 11).map((m) => {
               const seen = summary.get(c.code)?.regions.get(m.code)
               return (
                 <button type="button" key={m.code} className={`plate-chip ${m === exact ? 'exact' : ''} ${seen ? 'seen' : ''}`} onClick={() => save(c.code, m.code)}>

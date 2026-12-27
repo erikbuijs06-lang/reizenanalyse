@@ -1228,3 +1228,4 @@ button.badge:hover { border-color: var(--accent); }
 .know-legend .map-chips button { font-size: .85rem; padding: 3px 9px; }
 .map-wrap .maplibregl-popup { z-index: 4; }
 .map-sub { margin: 0 0 6px 26px; }
+.plate-kbd { flex: 0 0 auto; font-weight: 600; padding: 0 12px; }
