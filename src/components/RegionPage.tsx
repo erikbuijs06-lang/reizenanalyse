@@ -7,6 +7,7 @@ import { levelOf } from '../knowledge/score'
 import { MODES, MODE_ORDER } from '../modes'
 import { date, fmt0, km } from '../lib/format'
 import { StepNote } from './JourneysView'
+import { RegionInfoCard } from './RegionInfo'
 
 const KIND: Record<RegionPageData['kind'], string> = { land: 'Land', regio: 'Regio', prov: 'Provincie', gem: 'Gemeente' }
 const SUB: Record<string, string> = { land: "regio's", prov: 'gemeenten' }
@@ -59,6 +60,7 @@ export default function RegionPage({ id, allTrips, dataVersion, score, onBack, o
   id: string; allTrips: Trip[]; dataVersion: number; score?: number; onBack: () => void; onOpenDay: (r: { from: number; to: number; label: string }) => void
 }) {
   const { data: d, error, loading } = useRegionPage(allTrips, dataVersion, id)
+  const infoTarget = useMemo(() => (d ? { key: d.id, name: d.name } : null), [d])
   const [stepPhotos, setStepPhotos] = useState<Photo[]>([])
   useEffect(() => {
     const ids = new Set(d?.steps.map((s) => s.id) ?? [])
@@ -86,6 +88,7 @@ export default function RegionPage({ id, allTrips, dataVersion, score, onBack, o
           {d.parts.length > 0 && <div className="card tile"><div className="muted small">{SUB[d.kind]}</div><div className="tile-value">{visited} <span className="muted">/ {d.parts.length}</span></div></div>}
         </div>
       </section>
+      {infoTarget && <section className="card"><h2>Over {d.name}</h2><RegionInfoCard target={infoTarget} /></section>}
       {totalKm > 0 && (
         <section className="card">
           <h2>Hoe je er reisde</h2>

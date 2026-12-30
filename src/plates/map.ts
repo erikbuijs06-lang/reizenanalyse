@@ -7,7 +7,7 @@ import type { CountrySummary } from './store'
  * Bezirke, met de codes erin; zie scripts/build-plates.py); voor de andere landen vallen de bestaande
  * regiogrenzen samen met de kentekenregio's en vertalen we alleen de code.
  */
-export interface PlateArea { country: string; codes: string[]; name: string }
+export interface PlateArea { country: string; codes: string[]; name: string; /** Sleutel voor de regio-informatie (zie lib/regionInfo) */ info: string }
 
 const OWN_FILE: Record<string, string> = { D: 'plates/DE.json', A: 'plates/AT.json', SK: 'plates/SK.json', SRB: 'plates/SRB.json', RKS: 'plates/RKS.json', SLO: 'plates/SLO.json', NMK: 'plates/NMK.json', MNE: 'plates/MNE.json' }
 const PL: Record<string, string> = { DS: 'D', KP: 'C', LU: 'L', LB: 'F', LD: 'E', MA: 'K', MZ: 'W', OP: 'O', PK: 'R', PD: 'B', PM: 'G', SL: 'S', SK: 'T', WN: 'N', WP: 'P', ZP: 'Z' }
@@ -50,14 +50,14 @@ export function loadPlateAreas(country: string): Promise<FeatureCollection<Geome
     const own = OWN_FILE[country], via = VIA_REGIONS[country]
     p = own
       ? fetch(dataUrl(own)).then((r) => r.json()).then((fc: FeatureCollection<Geometry, { codes: string[]; name: string }>) => ({
-        type: 'FeatureCollection' as const, features: fc.features.map((f) => ({ ...f, properties: { country, codes: f.properties.codes, name: f.properties.name } })),
+        type: 'FeatureCollection' as const, features: fc.features.map((f) => ({ ...f, properties: { country, codes: f.properties.codes, name: f.properties.name, info: `plate:${country}|${f.properties.name}` } })),
       }))
       : via
         ? fetch(dataUrl(`regions/detail/regio-${via.iso2}.json`)).then((r) => r.json()).then((fc: FeatureCollection<Geometry, { code: string; name: string }>) => ({
           type: 'FeatureCollection' as const,
           features: fc.features.flatMap((f) => {
             const codes = via.codes(f.properties.code.split('-')[1] ?? '', f.properties.name)
-            return codes.length ? [{ ...f, properties: { country, codes, name: f.properties.name } }] : []
+            return codes.length ? [{ ...f, properties: { country, codes, name: f.properties.name, info: `regio:${f.properties.code}` } }] : []
           }),
         }))
         : Promise.resolve({ type: 'FeatureCollection' as const, features: [] })

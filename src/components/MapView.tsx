@@ -4,6 +4,8 @@ import type { ExpressionSpecification, GeoJSONSource, LngLatBoundsLike } from 'm
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
+import { RegionInfoSheet } from './RegionInfo'
+import type { InfoTarget } from '../lib/regionInfo'
 import { db } from '../db'
 import type { JournalStep, MapsItem, Mode, Photo, Trip, Visit, Wish } from '../types'
 import { fillThumbs } from '../lib/thumbs'
@@ -102,6 +104,9 @@ class PseudoFullscreen implements maplibregl.IControl {
 
 // Omgerekende lijnen per routebestand bewaren: bij een ander filter hoeft niet alles opnieuw.
 const geomCache = new WeakMap<number[], { coords: [number, number][]; longest: number }>()
+
+/** Knop in een pop-up die het venster met informatie over het gebied opent */
+const infoButton = (t: InfoTarget) => `<div><button class="link small popup-info" data-info="${esc(JSON.stringify(t))}">ℹ️ Over ${esc(t.name)}</button></div>`
 
 type KnowLevel = 'auto' | 'land' | 'regio' | 'gem'
 const KNOW_LEVEL_KEY = 'mijn-reizen:kennis-niveau'
@@ -596,6 +601,8 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
   }, [ach.data, detail])
 
   // Gebiedskennis: dezelfde vormen, met de score erbij (gemeenten in NL, regio's of anders het hele land elders)
+  const [infoTarget, setInfoTarget] = useState<InfoTarget | null>(null)
+  const openInfoRef = useRef(setInfoTarget)
   const [knowLevel, setKnowLevel] = useState<KnowLevel>(() => (localStorage.getItem(KNOW_LEVEL_KEY) as KnowLevel) || 'auto')
   const chooseKnowLevel = (l: KnowLevel) => { setKnowLevel(l); localStorage.setItem(KNOW_LEVEL_KEY, l) }
   const knowShapes = useMemo(() => {
@@ -1068,6 +1075,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       current = p
       p.on('close', () => { if (current === p) current = undefined })
       fillThumbs(p.getElement())
+      p.getElement().querySelectorAll<HTMLButtonElement>('[data-info]').forEach((b) => b.addEventListener('click', () => { p.remove(); openInfoRef.current(JSON.parse(b.dataset.info!) as InfoTarget) }))
       if (ctx) p.getElement().querySelectorAll<HTMLButtonElement>('[data-also]').forEach((b) => b.addEventListener('click', () => showClaim(ctx.list, Number(b.dataset.also))))
       return p
     }
@@ -1163,10 +1171,11 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
 
     const regionPopup = (e: maplibregl.MapLayerMouseEvent, kind: string) => {
       if (kind !== 'region-gem' && onTopOf(e, ['region-gem'])) return
-      const p = e.features?.[0]?.properties as { name: string; visited?: boolean; first: number; group?: string } | undefined
+      const p = e.features?.[0]?.properties as { code: string; name: string; visited?: boolean; first: number; group?: string } | undefined
       if (!p) return
+      const infoBtn = infoButton({ key: `${kind === 'region-gem' ? 'gem' : 'regio'}:${p.code}`, name: p.name })
       const group = p.group ? `<br/><span class="muted small">${esc(GROUP_NAMES[p.group] ?? p.group)}</span>` : ''
-      claim(e, { key: `region:${kind}:${p.name}`, prio: 20, label: `🗺️ ${p.name}` }, () => popup(e.lngLat, `<strong>${esc(p.name)}</strong>${group}<br/>${p.visited === false ? '<span class="muted">Nog niet bezocht</span>' : `Eerste keer: ${date(p.first)}`}`, '240px'))
+      claim(e, { key: `region:${kind}:${p.name}`, prio: 20, label: `🗺️ ${p.name}` }, () => popup(e.lngLat, `<strong>${esc(p.name)}</strong>${group}<br/>${p.visited === false ? '<span class="muted">Nog niet bezocht</span>' : `Eerste keer: ${date(p.first)}`}${infoBtn}`, '240px'))
     }
     const knowPopup = (e: maplibregl.MapLayerMouseEvent) => {
       const id = e.features?.[0]?.properties?.kid as string | undefined
@@ -1174,7 +1183,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
       if (!r) return
       const lv = levelOf(r.score)
       claim(e, { key: `know:${r.id}`, prio: 15, label: `🎓 ${r.name}: ${r.score}/100` }, () => popup(e.lngLat, `<strong>${esc(r.name)}</strong><br/>${lv.emoji} ${lv.title} · <strong>${r.score}</strong>/100<br/>
-        <span class="small">${fmt0(r.parts.spread * 100)}% verkend · ${fmt0(r.days)} ${r.days === 1 ? 'dag' : 'dagen'}</span><br/><span class="muted small">💡 ${esc(r.tip)}</span>`, '260px'))
+        <span class="small">${fmt0(r.parts.spread * 100)}% verkend · ${fmt0(r.days)} ${r.days === 1 ? 'dag' : 'dagen'}</span><br/><span class="muted small">💡 ${esc(r.tip)}</span>${infoButton({ key: r.id, name: r.name })}`, '260px'))
     }
     const roadPopup = (e: maplibregl.MapLayerMouseEvent) => {
       const n = e.features?.[0]?.properties?.n as string | undefined
@@ -1515,6 +1524,7 @@ export default function MapView({ trips, allTrips, year, dark, dataVersion, road
           </div>
         )}
       </div>
+      {infoTarget && <RegionInfoSheet target={infoTarget} onClose={() => setInfoTarget(null)} />}
       <div className="map-legend">
         {layers.routes && color === 'mode' && modesShown.map((m) => (
           <span key={m}><span className="swatch" style={{ background: MODES[m].color[darkBase ? 'dark' : 'light'] }} />{MODES[m].label}</span>

@@ -1231,3 +1231,18 @@ button.badge:hover { border-color: var(--accent); }
 .plate-kbd { flex: 0 0 auto; font-weight: 600; padding: 0 12px; }
 .undo-box { border: 2px solid var(--signal); background: color-mix(in srgb, var(--signal) 10%, var(--surface)); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
 .undo-box p { margin: 0 0 8px; }
+/* Informatie over een gebied (Wikipedia) */
+.region-info { display: flex; flex-direction: column; gap: 10px; }
+.region-info.consent { border: 1px dashed var(--border); border-radius: 8px; padding: 12px; }
+.region-info.consent .btn-primary { align-self: flex-start; }
+.region-info-head { display: flex; gap: 14px; align-items: center; }
+.region-info-pics { display: flex; gap: 8px; align-items: center; flex: 0 0 auto; }
+.region-info-pics .flag { height: 52px; width: auto; max-width: 96px; border: 1px solid var(--border); border-radius: 3px; background: #fff; }
+.region-info-pics .arms { height: 60px; width: auto; max-width: 60px; }
+.region-info-pics .pic { height: 60px; width: 80px; object-fit: cover; border-radius: 6px; }
+.region-info-title { font-family: var(--display); font-size: 1.15rem; }
+.region-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px 14px; margin: 0; }
+.region-facts dd { margin: 0; font-weight: 600; }
+.region-info-text { margin: 0; line-height: 1.55; }
+.region-plates { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.popup-info { margin-top: 6px; padding: 2px 0; }

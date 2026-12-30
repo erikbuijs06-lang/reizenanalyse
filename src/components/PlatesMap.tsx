@@ -9,6 +9,8 @@ import { country, flagOf } from '../plates/data'
 import { areaState, loadPlateAreas, MAPPABLE, type PlateArea } from '../plates/map'
 import type { CountrySummary, PlateSighting } from '../plates/store'
 import { fmt0 } from '../lib/format'
+import { RegionInfoSheet } from './RegionInfo'
+import type { InfoTarget } from '../lib/regionInfo'
 
 maplibregl.setWorkerUrl(new URL(workerUrl, window.location.href).href)
 
@@ -24,6 +26,9 @@ export function PlatesMap({ summary, list }: { summary: Map<string, CountrySumma
     return [...new Set([...seen, 'D', 'F', 'A', 'CH', 'PL', 'CZ', 'SK', 'SLO', 'HR', 'RO', 'BG', 'IRL', 'SRB', 'MNE', 'NMK', 'RKS', 'TR', 'UA', 'BY'])]
   }, [summary])
   const [sel, setSel] = useState(options[0])
+  // Gebied waarvan je de informatie bekijkt (met de codes erbij)
+  const [info, setInfo] = useState<{ target: InfoTarget; codes: string[]; country: string } | null>(null)
+  const openInfo = useRef(setInfo)
   // Geladen grenzen, per land (zo hoort een oud antwoord nooit bij een ander land)
   const [loaded, setLoaded] = useState<{ sel: string; fc?: FeatureCollection<Geometry, PlateArea>; error?: boolean } | null>(null)
   useEffect(() => {
@@ -83,7 +88,12 @@ export function PlatesMap({ summary, list }: { summary: Map<string, CountrySumma
           const r = sum?.regions.get(code)
           return `<div>${r ? '✓' : '○'} <strong>${esc(code)}</strong>${r ? ` · ${r.count}× · eerst op ${day(r.first)}` : ' · nog niet gezien'}</div>`
         }).join('')
-        new maplibregl.Popup({ maxWidth: '260px' }).setLngLat(e.lngLat).setHTML(`<strong>${esc(String(f.properties!.name))}</strong>${rows}`).addTo(m)
+        const name = String(f.properties!.name), cc = String(f.properties!.country)
+        const pop = new maplibregl.Popup({ maxWidth: '260px' }).setLngLat(e.lngLat).setHTML(`<strong>${esc(name)}</strong>${rows}<button class="link small popup-info">ℹ️ Over ${esc(name)}</button>`).addTo(m)
+        pop.getElement().querySelector('.popup-info')?.addEventListener('click', () => {
+          pop.remove()
+          openInfo.current({ target: { key: String(f.properties!.info), name, country: country(cc)?.name }, codes, country: cc })
+        })
       })
       m.on('mouseenter', 'areas-fill', () => { m.getCanvas().style.cursor = 'pointer' })
       m.on('mouseleave', 'areas-fill', () => { m.getCanvas().style.cursor = '' })
@@ -125,7 +135,14 @@ export function PlatesMap({ summary, list }: { summary: Map<string, CountrySumma
         {!areas && !error && <div className="plates-map-note">Kaart van {c?.name ?? sel} laden…</div>}
         {error && <div className="plates-map-note">De kaart kon niet laden. Probeer het later nog eens.</div>}
       </div>
-      <p className="muted small">Tik op een gebied voor de codes. {counts[1] > 0 || ['D', 'SK', 'HR', 'UA', 'BG'].includes(sel) ? 'Heeft een gebied meerdere codes (zoals een Duitse Kreis met oude codes, of Oekraïense regio’s met twee lettercombinaties), dan kleurt het lichtblauw tot je ze allemaal hebt. ' : ''}{sel === 'SLO' ? 'Slovenië is bij benadering: elke gemeente valt bij de dichtstbijzijnde registratieplaats. ' : ''}Grenzen: OpenStreetMap-bijdragers (ODbL), Natural Earth en Eurostat; codes ook uit Wikidata en Wikipedia.</p>
+      {info && (
+        <RegionInfoSheet target={info.target} onClose={() => setInfo(null)} extra={
+          <div className="region-plates">
+            {info.codes.map((code) => { const r = summary.get(info.country)?.regions.get(code); return <span key={code} className={`plate-chip ${r ? 'seen' : ''}`}>{r ? '✓' : '○'} <strong>{code}</strong>{r ? ` · ${r.count}×` : ' · nog niet'}</span> })}
+          </div>
+        } />
+      )}
+      <p className="muted small">Tik op een gebied voor de codes en informatie over het gebied. {counts[1] > 0 || ['D', 'SK', 'HR', 'UA', 'BG'].includes(sel) ? 'Heeft een gebied meerdere codes (zoals een Duitse Kreis met oude codes, of Oekraïense regio’s met twee lettercombinaties), dan kleurt het lichtblauw tot je ze allemaal hebt. ' : ''}{sel === 'SLO' ? 'Slovenië is bij benadering: elke gemeente valt bij de dichtstbijzijnde registratieplaats. ' : ''}Grenzen: OpenStreetMap-bijdragers (ODbL), Natural Earth en Eurostat; codes ook uit Wikidata en Wikipedia.</p>
     </div>
   )
 }
