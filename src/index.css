@@ -1261,3 +1261,6 @@ button.badge:hover { border-color: var(--accent); }
 .maplibregl-popup-close-button { color: #111316; }
 .popup-also { border-top-color: #dfe2e6; }
 .maplibregl-popup-content .popup-actions button { background: #ffffff !important; color: #0b4f9c !important; border-color: #c9ced4 !important; }
+.plate-seen-codes { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; width: 100%; background: none; border: 0; padding: 0 12px 12px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.plate-seen-more { margin-left: 4px; }
+.plate-chip.overview { font-weight: 600; }

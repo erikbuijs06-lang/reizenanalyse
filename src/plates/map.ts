@@ -1,5 +1,6 @@
 import type { FeatureCollection, Geometry } from 'geojson'
 import { dataUrl } from '../lib/dataUrl'
+import { COUNTRIES, country } from './data'
 import type { CountrySummary } from './store'
 
 /**
@@ -7,7 +8,7 @@ import type { CountrySummary } from './store'
  * Bezirke, met de codes erin; zie scripts/build-plates.py); voor de andere landen vallen de bestaande
  * regiogrenzen samen met de kentekenregio's en vertalen we alleen de code.
  */
-export interface PlateArea { country: string; codes: string[]; name: string; /** Sleutel voor de regio-informatie (zie lib/regionInfo) */ info: string }
+export interface PlateArea { country: string; codes: string[]; name: string; /** Een heel land (op de landenkaart, of als achtergrond) */ land?: boolean; /** Sleutel voor de regio-informatie (zie lib/regionInfo) */ info: string }
 
 const OWN_FILE: Record<string, string> = { D: 'plates/DE.json', A: 'plates/AT.json', SK: 'plates/SK.json', SRB: 'plates/SRB.json', RKS: 'plates/RKS.json', SLO: 'plates/SLO.json', NMK: 'plates/NMK.json', MNE: 'plates/MNE.json' }
 const PL: Record<string, string> = { DS: 'D', KP: 'C', LU: 'L', LB: 'F', LD: 'E', MA: 'K', MZ: 'W', OP: 'O', PK: 'R', PD: 'B', PM: 'G', SL: 'S', SK: 'T', WN: 'N', WP: 'P', ZP: 'Z' }
@@ -65,6 +66,33 @@ export function loadPlateAreas(country: string): Promise<FeatureCollection<Geome
     cache.set(country, p)
   }
   return p
+}
+
+/** Alle landen als vlakken, met hun kentekencode (landen zonder kenteken in de lijst krijgen geen code). */
+let landen: Promise<FeatureCollection<Geometry, PlateArea>> | undefined
+export function loadCountries(): Promise<FeatureCollection<Geometry, PlateArea>> {
+  landen ??= fetch(dataUrl('regions/landen.json')).then((r) => r.json()).then((fc: FeatureCollection<Geometry, { code: string; name: string }>) => {
+    const byIso = new Map<string, string>()
+    for (const c of COUNTRIES) if (c.iso2 && !byIso.has(c.iso2)) byIso.set(c.iso2, c.code)
+    // Voorkeur voor de gangbare code (UK boven GBA enz.)
+    for (const [iso, code] of [['GB', 'UK'], ['DE', 'D'], ['FR', 'F'], ['IT', 'I'], ['ES', 'E'], ['AT', 'A'], ['BE', 'B'], ['NL', 'NL']]) byIso.set(iso, code)
+    return {
+      type: 'FeatureCollection' as const,
+      features: fc.features.map((f) => {
+        const code = byIso.get(f.properties.code) ?? ''
+        return { ...f, properties: { country: code, codes: [], name: country(code)?.name ?? f.properties.name, info: `land:${f.properties.code}`, land: true } }
+      }),
+    }
+  })
+  landen.catch(() => { landen = undefined })
+  return landen
+}
+
+/** Overzicht van Europa: alle landen, met daarop de kentekenregio's van elk land dat ze heeft. */
+export async function loadEurope(): Promise<FeatureCollection<Geometry, PlateArea>> {
+  const [base, ...parts] = await Promise.all([loadCountries(), ...[...MAPPABLE].map((c) => loadPlateAreas(c).catch(() => null))])
+  // Landen met eigen kentekenregio's komen er alleen als regio's in, niet ook nog als heel land eronder
+  return { type: 'FeatureCollection', features: [...base.features.filter((f) => !MAPPABLE.has(f.properties.country)), ...parts.flatMap((p) => p?.features ?? [])] }
 }
 
 /** Hoe ver je bent met een gebied: 0 nog niet, 1 een deel van de codes, 2 alle codes. */

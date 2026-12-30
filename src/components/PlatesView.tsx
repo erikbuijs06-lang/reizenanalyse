@@ -376,6 +376,13 @@ function Collection({ summary, round, list, onSaveRound, onDeleteRound }: { summ
               <span className="plate-row-name"><strong>{c?.name ?? s.code}</strong><span className="muted small">{s.code} · {fmt0(s.count)}× gezien · sinds {day(s.first)}</span></span>
               {total > 0 && <span className="plate-row-prog"><span className="plate-row-num">{seenCurrent} / {total}</span><span className="plate-bar"><span style={{ width: `${(seenCurrent / total) * 100}%` }} /></span></span>}
             </button>
+            {/* Meteen zien welke regio's je hebt; tikken toont ook wat je nog mist */}
+            {!isOpen && s.regions.size > 0 && (
+              <button className="plate-seen-codes" onClick={() => setOpen(s.code)} aria-label={`Regio's van ${c?.name ?? s.code}`}>
+                {[...s.regions.keys()].sort().map((code) => <span key={code} className="plate-codechip seen" title={c ? regionName(c, code) : code}>{code}</span>)}
+                {total > seenCurrent && <span className="muted small plate-seen-more">+ nog {total - seenCurrent} te gaan</span>}
+              </button>
+            )}
             {isOpen && c?.regions && (
               <div className="plate-regions">
                 <label className="small"><input type="checkbox" checked={missing} onChange={(e) => setMissing(e.target.checked)} /> Alleen wat ik nog niet zag</label>
