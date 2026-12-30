@@ -20,7 +20,16 @@ export const MODE_WEIGHT: Record<Mode | 'visit' | 'photo', number> = {
   walking: 1, running: 1, visit: 1, photo: 0.9, cycling: 0.8, water: 0.5, transit: 0.45, other: 0.4, car: 0.35, train: 0.15, flight: 0.1,
 }
 
-export interface Sample { lng: number; lat: number; t: number; hours: number; w: number; human: boolean; mode: Mode | 'visit' | 'photo'; climb?: number; trip?: string }
+export interface Sample {
+  lng: number; lat: number
+  /** Moment op deze plek (bij een rit: geschat langs de route) */
+  t: number
+  hours: number; w: number; human: boolean; mode: Mode | 'visit' | 'photo'; climb?: number; trip?: string
+  /** Begin- of eindpunt van een rit: daar was je echt */
+  edge?: boolean
+  /** Einde van een verblijf (bezoek) */
+  end?: number
+}
 
 /** Plekken door de tijd heen, met hoeveel uur en hoe zwaar ze tellen (elke ~500 m langs een route). */
 export function samplesFrom(trips: Trip[], routes: Map<string, number[]>, visits: Visit[], photos: Photo[] = []): Sample[] {
@@ -52,11 +61,13 @@ export function samplesFrom(trips: Trip[], routes: Map<string, number[]>, visits
     if (!pts.length) continue
     // Bij een vlucht zit je de reistijd niet op het vliegveld: weinig uren op begin en eind
     const per = t.mode === 'flight' ? 0.5 : hoursTotal / pts.length
-    for (const [lng, lat] of pts) out.push({ lng, lat, t: t.start, hours: per, w, human, mode: t.mode, climb, trip: t.id })
+    // Tijdstip per punt langs de route, zodat een rit over middernacht ook de volgende dag telt
+    const dur = Math.max(t.durationS, t.elapsedS ?? 0) * 1000
+    pts.forEach(([lng, lat], i) => out.push({ lng, lat, t: t.start + (pts.length > 1 ? (dur * i) / (pts.length - 1) : 0), hours: per, w, human, mode: t.mode, climb, trip: t.id, ...(i === 0 || i === pts.length - 1 ? { edge: true } : {}) }))
   }
   for (const v of visits) {
     const hours = Math.min(Math.max(0, (v.end - v.start) / 3.6e6), 24 * 21)
-    out.push({ lng: v.lng, lat: v.lat, t: v.start, hours, w: MODE_WEIGHT.visit, human: false, mode: 'visit' })
+    out.push({ lng: v.lng, lat: v.lat, t: v.start, end: v.start + hours * 3.6e6, hours, w: MODE_WEIGHT.visit, human: false, mode: 'visit' })
   }
   for (const p of photos) if (p.takenAt > 0) out.push({ lng: p.lng, lat: p.lat, t: p.takenAt, hours: 0.05, w: MODE_WEIGHT.photo, human: false, mode: 'photo' })
   return out
@@ -93,7 +104,7 @@ export interface KnowledgeRegion {
   tip: string
 }
 
-interface Acc { tiles: Map<number, number>; days: Set<number>; hours: number; rawHours: number; seasons: Set<number>; human: boolean; first: number }
+interface Acc { tiles: Map<number, number>; samples: Sample[]; hours: number; seasons: Set<number>; human: boolean; first: number }
 
 /** Zoomniveau voor de vakjes: zo dat er hooguit ±1500 in de omhullende rechthoek van het gebied passen. */
 export function zoomFor(bbox: [number, number, number, number]): number {
@@ -150,7 +161,46 @@ function tipFor(r: { parts: KnowledgeRegion['parts']; kind: RegionKind; score: n
   return 'Grootste winst: kom in een ander seizoen, of verken het eens lopend of fietsend.'
 }
 
-const dayOf = (t: number) => { const d = new Date(t); return d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate() }
+const midnight = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime() }
+/** Zoveel uur op één dag erdoorheen rijden (auto, bus, boot) telt als een dag in het gebied */
+const THROUGH_HOURS = 2
+
+/**
+ * Op welke dagen was je echt in een gebied? (De punten moeten al in het gebied liggen.)
+ * - een verblijf telt elke dag die het duurt (een week hotel = 7 dagen)
+ * - lopen, fietsen, hardlopen, een foto, en waar een rit begint of eindigt: die dag telt
+ * - erdoorheen met de auto, bus of boot telt pas vanaf 2 uur op die dag; met trein of vliegtuig niet
+ * Geeft per dag (middernacht) de vervoerssoorten.
+ */
+export function presenceDays(samples: Sample[]): Map<number, Set<string>> {
+  const days = new Map<number, Set<string>>()
+  const through = new Map<number, { h: number; modes: Set<string> }>()
+  const mark = (d: number, m: string) => { const s = days.get(d) ?? new Set<string>(); s.add(m); days.set(d, s) }
+  for (const s of samples) {
+    if (s.mode === 'visit') {
+      const last = midnight(Math.max(s.t, (s.end ?? s.t) - 60000))
+      for (let d = midnight(s.t), n = 0; d <= last && n < 60; n++) { mark(d, 'visit'); const x = new Date(d); x.setDate(x.getDate() + 1); d = x.getTime() }
+    } else if (s.mode === 'photo' || s.human || s.edge) {
+      mark(midnight(s.t), s.mode)
+    } else if (s.mode !== 'train' && s.mode !== 'flight') {
+      const d = midnight(s.t), x = through.get(d) ?? { h: 0, modes: new Set<string>() }
+      x.h += s.hours; x.modes.add(s.mode); through.set(d, x)
+    }
+  }
+  for (const [d, x] of through) if (x.h >= THROUGH_HOURS) for (const m of x.modes) mark(d, m)
+  return days
+}
+
+/** Uren in het gebied zonder dubbel tellen: overlappende tijd (bijv. een bezoek én een rit) telt één keer. */
+export function presenceHours(samples: Sample[]): number {
+  const iv = samples.map((s) => [s.t, s.mode === 'visit' && s.end ? s.end : s.t + s.hours * 3.6e6] as [number, number]).sort((a, b) => a[0] - b[0])
+  let total = 0, cs = -Infinity, ce = -Infinity
+  for (const [a, b] of iv) {
+    if (a > ce) { if (ce > cs) total += ce - cs; cs = a; ce = b } else ce = Math.max(ce, b)
+  }
+  if (ce > cs) total += ce - cs
+  return total / 3.6e6
+}
 const seasonOf = (t: number) => Math.floor(((new Date(t).getMonth() + 1) % 12) / 3)
 
 /** Kennisscore per gebied voor alle gebieden waar je ooit was. */
@@ -197,14 +247,12 @@ export function computeKnowledge(samples: Sample[], regions: Regions): Knowledge
     for (const id of keysAt(s.lng, s.lat)) {
       const m = meta.get(id)!
       let a = acc.get(id)
-      if (!a) acc.set(id, (a = { tiles: new Map(), days: new Set(), hours: 0, rawHours: 0, seasons: new Set(), human: false, first: s.t }))
+      if (!a) acc.set(id, (a = { tiles: new Map(), samples: [], hours: 0, seasons: new Set(), human: false, first: s.t }))
       const [tx, ty] = lngLatToTile(s.lng, s.lat, m.zoom)
       const tk = tx * 2 ** 20 + ty
       if ((a.tiles.get(tk) ?? 0) < s.w) a.tiles.set(tk, s.w)
-      // Erdoorheen in een trein of vliegtuig: telt nauwelijks als "een dag in het gebied"
-      if (s.w >= 0.3) { a.days.add(dayOf(s.t)); a.seasons.add(seasonOf(s.t)) }
+      a.samples.push(s)
       a.hours += s.hours * s.w
-      a.rawHours += s.hours
       if (s.human) a.human = true
       if (s.t < a.first) a.first = s.t
     }
@@ -220,10 +268,12 @@ export function computeKnowledge(samples: Sample[], regions: Regions): Knowledge
     const areaKm2 = total * tileKm * tileKm
     let weighted = 0
     for (const w of a.tiles.values()) weighted += w
-    const { score, parts } = scoreParts({ tilesSeenWeighted: weighted, tilesTotal: total, hours: a.hours, days: a.days.size, seasons: a.seasons.size, human: a.human, areaKm2 })
+    const days = presenceDays(a.samples)
+    for (const d of days.keys()) a.seasons.add(seasonOf(d))
+    const { score, parts } = scoreParts({ tilesSeenWeighted: weighted, tilesTotal: total, hours: a.hours, days: days.size, seasons: a.seasons.size, human: a.human, areaKm2 })
     out.push({
       id, kind: m.kind, code: m.code, name: m.name, country: m.country, score, parts,
-      tilesSeen: Math.min(a.tiles.size, total), tilesTotal: total, days: a.days.size, hours: a.rawHours, first: a.first,
+      tilesSeen: Math.min(a.tiles.size, total), tilesTotal: total, days: days.size, hours: presenceHours(a.samples), first: a.first,
       tip: tipFor({ parts, kind: m.kind, score }),
     })
   }

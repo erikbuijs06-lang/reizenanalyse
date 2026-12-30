@@ -2,7 +2,7 @@ import { db } from '../db'
 import type { JournalStep, Mode, Trip, Visit } from '../types'
 import { loadRegions, type RegionFeature } from '../achievements/regions'
 import { loadBestRoutes } from '../achievements/computeData'
-import { samplesFrom } from './score'
+import { presenceDays, samplesFrom } from './score'
 
 /** Alles over één gebied, voor de gebiedspagina. Draait in de Web Worker. */
 export interface RegionPageData {
@@ -77,9 +77,7 @@ export async function computeRegionPage(trips: Trip[], id: string): Promise<Regi
     kmByMode[t.mode] = (kmByMode[t.mode] ?? 0) + (t.distanceM / 1000) * (x.inn / x.all)
   }
   // Dagen en bezoeken (rustdagen zonder gegevens knippen een vakantie niet op)
-  const dayOf = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime() }
-  const dayModes = new Map<number, Set<string>>()
-  for (const s of mine) if (s.w >= 0.3 || s.mode === 'visit') { const d = dayOf(s.t); (dayModes.get(d) ?? dayModes.set(d, new Set()).get(d)!).add(s.mode) }
+  const dayModes = presenceDays(mine)
   const days = [...dayModes.keys()].sort((a, b) => a - b)
   const visitsOut: RegionPageData['visits'] = []
   for (const d of days) {

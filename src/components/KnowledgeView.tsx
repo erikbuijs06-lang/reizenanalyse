@@ -82,10 +82,11 @@ function RegionRow({ r, rank, onOpen }: { r: KnowledgeRegion; rank: number; onOp
         <div className="know-detail small">
           <div className="know-parts">
             <span>🗺️ {fmt0(r.parts.spread * 100)}% verkend <span className="muted">({fmt0(r.tilesSeen)} van {fmt0(r.tilesTotal)} vakjes)</span></span>
-            <span>📅 {fmt0(r.days)} {r.days === 1 ? 'dag' : 'dagen'}</span>
-            <span>⏱️ {r.hours >= 48 ? `${fmt0(r.hours / 24)} dagen` : `${fmt1(r.hours)} uur`} aanwezig</span>
+            <span title="Dagen waarop je er echt was: elke dag van een verblijf, lopend of fietsend, een foto, of waar een rit begon of eindigde. Erdoorheen rijden telt pas vanaf 2 uur op een dag, met trein of vliegtuig niet.">📅 {fmt0(r.days)} {r.days === 1 ? 'dag' : 'dagen'} geweest</span>
+            <span title="Alle tijd die je er was, uit verblijven en ritten. Tijd die in twee bronnen staat telt één keer.">⏱️ {r.hours >= 48 ? `${fmt0(r.hours / 24)} etmalen` : `${fmt1(r.hours)} uur`} in totaal</span>
             <span>🍂 veelzijdigheid {fmt0(r.parts.variety * 100)}%</span>
           </div>
+          <p className="muted know-explain">📅 Een dag telt als je er verbleef (elke dag van een verblijf), liep of fietste, een foto maakte, of een rit er begon of eindigde. Erdoorheen rijden telt pas vanaf 2 uur op een dag; met de trein of het vliegtuig niet. ⏱️ is alle tijd samen, zonder dubbel tellen.</p>
           <button className="link small region-open" onClick={(e) => { e.stopPropagation(); onOpen(r.id, r.score) }}>📍 Gebiedspagina openen →</button>
           <div>💡 {r.tip}{next ? ` Nog ${next.min - r.score} punten tot ${next.emoji} ${next.title}.` : ''}</div>
         </div>
