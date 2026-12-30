@@ -83,3 +83,26 @@ describe('regiocodes', () => {
     expect(lookupRegion(d, 'L').exact?.name).toMatch(/^Leipzig/)
   })
 })
+
+describe('doorgeven aan een meerijder', () => {
+  it('codeert land, regio en tijd (op de minuut) en voegt niets dubbel toe', async () => {
+    const { giftCode, readGiftCode, giftToAdd } = await import('./store')
+    const t = Date.UTC(2026, 7, 3, 9, 0)
+    const list = [makeSighting('D', 'M', t), makeSighting('D', 'HH', t + 3600000), makeSighting('F', '2B', t + 7200000), makeSighting('B', '', t + 7320000)]
+    const g = readGiftCode(giftCode('Erik', list))!
+    expect(g.name).toBe('Erik')
+    expect(g.sightings.map((s) => `${s.country}${s.region ?? ''}@${s.at - t}`)).toEqual(['DM@0', 'DHH@3600000', 'F2B@7200000', 'B@7320000'])
+    // Ontvanger had HH zelf al rond hetzelfde moment
+    const mine = [makeSighting('D', 'HH', t + 3600000 + 5 * 60000)]
+    const add = giftToAdd(g, mine)
+    expect(add.map((s) => s.region ?? s.country)).toEqual(['M', '2B', 'B'])
+    // Dezelfde link nog eens: niets nieuws
+    expect(giftToAdd(g, [...mine, ...add])).toEqual([])
+    expect(add.every((s) => s.lat === undefined && s.player === undefined)).toBe(true)
+  })
+  it('een gewone vergelijkcode is geen cadeau en andersom', async () => {
+    const { giftCode, readGiftCode } = await import('./store')
+    expect(readGiftCode(shareCode('Erik', summarize([makeSighting('D', 'M')])))).toBeUndefined()
+    expect(readShareCode(giftCode('Erik', [makeSighting('D', 'M')]))).toBeUndefined()
+  })
+})

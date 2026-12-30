@@ -44,7 +44,7 @@ export default function App() {
   const [game, setGame] = useState<{ journeyId?: string } | null>(null)
   /** Nummerborden bijhouden (ook rechtstreeks via de snelkoppeling op je beginscherm: ?nummerborden) */
   // Een gedeelde stand komt binnen als link met #nb=…: dan meteen Nummerborden → Vergelijken
-  const readIncoming = () => location.hash.match(/nb=(NB1\.[A-Za-z0-9_-]+)/)?.[1]
+  const readIncoming = () => location.hash.match(/nb=((?:NB1|NBG1)\.[A-Za-z0-9_-]+)/)?.[1]
   const [incomingPlates, setIncomingPlates] = useState(readIncoming)
   const [platesOpen, setPlatesOpen] = useState(() => !!incomingPlates || new URLSearchParams(location.search).has('nummerborden'))
   useEffect(() => {

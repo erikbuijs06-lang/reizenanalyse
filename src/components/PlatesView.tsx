@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { db } from '../db'
 import { COUNTRIES, country, flagOf, lookupRegion, PLATE_DATA_CREDIT, type PlateCountry } from '../plates/data'
-import { codeFromLink, compare, friendId, inRound, makeSighting, readShareCode, roundActive, scoreboard, shareCode, shareLink, summarize, type PlateFriend, type PlateRound, type PlateSighting, type ShareData } from '../plates/store'
+import { codeFromLink, compare, friendId, giftCode, giftToAdd, readGiftCode, type GiftData, inRound, makeSighting, readShareCode, roundActive, scoreboard, shareCode, shareLink, summarize, type PlateFriend, type PlateRound, type PlateSighting, type ShareData } from '../plates/store'
 import { fmt0 } from '../lib/format'
 import { PlatesMap } from './PlatesMap'
 
@@ -28,7 +28,8 @@ const regionName = (c: PlateCountry | undefined, code?: string) => (code && c?.r
  * land en regio, en vergelijken met vrienden via een code.
  */
 export default function PlatesView({ onClose, incoming }: { onClose: () => void; incoming?: string }) {
-  const [tab, setTab] = useState<Tab>(incoming ? 'vergelijken' : 'invoer')
+  const isGift = !!incoming?.startsWith('NBG1.')
+  const [tab, setTab] = useState<Tab>(incoming && !isGift ? 'vergelijken' : 'invoer')
   const [list, setList] = useState<PlateSighting[]>([])
   useEffect(() => { db.plates.orderBy('at').toArray().then(setList) }, [])
   const summary = useMemo(() => summarize(list), [list])
@@ -54,6 +55,14 @@ export default function PlatesView({ onClose, incoming }: { onClose: () => void;
   // Standen van vrienden en familie (uit een gedeelde link)
   const [friends, setFriends] = useState<PlateFriend[]>([])
   const [received, setReceived] = useState<{ id?: string; name?: string; error?: boolean } | null>(null)
+  // Nummerborden die iemand je doorgaf (meegereden): eerst laten zien, pas toevoegen als je dat wilt
+  const [gift, setGift] = useState<GiftData | 'error' | { added: number; had: number; name: string } | null>(null)
+  const acceptGift = async (g: GiftData) => {
+    const add = giftToAdd(g, list)
+    await db.plates.bulkPut(add)
+    setList((l) => [...l, ...add].sort((a, b) => a.at - b.at))
+    setGift({ added: add.length, had: g.sightings.length - add.length, name: g.name })
+  }
   const saveFriend = async (d: ShareData, code: string) => {
     const f: PlateFriend = { id: friendId(d), name: d.name, code, ...(d.round ? { round: d.round } : {}), ...(d.updatedAt ? { updatedAt: d.updatedAt } : {}), receivedAt: Date.now() }
     await db.plateFriends.put(f)
@@ -67,6 +76,7 @@ export default function PlatesView({ onClose, incoming }: { onClose: () => void;
       if (!ok) return
       setFriends(all)
       // Geopend via een gedeelde link: die stand meteen bewaren (een nieuwere link van dezelfde persoon vervangt de oude)
+      if (incoming?.startsWith('NBG1.')) { setGift(readGiftCode(incoming) ?? 'error'); return }
       if (incoming) {
         const d = readShareCode(incoming)
         if (!d) { setReceived({ error: true }); return }
@@ -104,6 +114,7 @@ export default function PlatesView({ onClose, incoming }: { onClose: () => void;
         </div>
       )}
       <div className="plates-body">
+        {gift && <GiftPanel gift={gift} onAccept={acceptGift} onClose={() => setGift(null)} />}
         {tab === 'invoer' && <Entry list={list} summary={summary} active={active} onAdd={add} onRemove={remove} onSaveRound={saveRound} />}
         {tab === 'verzameling' && <Collection summary={scopedSummary} round={scopeRound} list={list} onSaveRound={saveRound} onDeleteRound={deleteRound} />}
         {tab === 'kaart' && <PlatesMap summary={scopedSummary} list={scopedList} />}
@@ -396,6 +407,66 @@ function Collection({ summary, round, list, onSaveRound, onDeleteRound }: { summ
   )
 }
 
+// ---------- doorgegeven nummerborden ----------
+const dayFmt = (t: number) => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })
+function GiftPanel({ gift, onAccept, onClose }: { gift: GiftData | 'error' | { added: number; had: number; name: string }; onAccept: (g: GiftData) => Promise<void>; onClose: () => void }) {
+  const [busy, setBusy] = useState(false)
+  if (gift === 'error') return <div className="plate-gift" role="status"><p>Deze link bevat geen geldige nummerborden.</p><button className="btn-text" onClick={onClose}>OK</button></div>
+  if ('added' in gift) {
+    return (
+      <div className="plate-gift done" role="status">
+        <p>✓ {gift.added} {gift.added === 1 ? 'nummerbord' : 'nummerborden'} van {gift.name} toegevoegd aan je verzameling{gift.had ? ` (${gift.had} had je al)` : ''}.</p>
+        <button className="btn-text" onClick={onClose}>OK</button>
+      </div>
+    )
+  }
+  const s = gift.sightings
+  const countries = new Set(s.map((x) => x.country)).size
+  const from = s[0]?.at, to = s[s.length - 1]?.at
+  return (
+    <div className="plate-gift" role="region" aria-label="Doorgegeven nummerborden">
+      <p><strong>{gift.name} geeft je {s.length} {s.length === 1 ? 'nummerbord' : 'nummerborden'} door</strong><br />
+        <span className="small">{countries} {countries === 1 ? 'land' : 'landen'}{from ? ` · ${dayFmt(from)}${to && dayFmt(to) !== dayFmt(from) ? ` – ${dayFmt(to)}` : ''}` : ''}. Reed je mee? Dan tellen ze ook voor jou, met hetzelfde tijdstip.</span></p>
+      <div className="import-actions">
+        <button className="btn-primary" disabled={busy} onClick={async () => { setBusy(true); await onAccept(gift) }}>Toevoegen aan mijn verzameling</button>
+        <button className="btn-text" onClick={onClose}>Niet toevoegen</button>
+      </div>
+    </div>
+  )
+}
+
+/** Doorgeven aan een meerijder: de nummerborden van een dag (of meer dagen) als link. */
+function GiveSection({ list, name }: { list: PlateSighting[]; name: string }) {
+  const [day] = useState(() => toDay(Date.now()))
+  const [from, setFrom] = useState(day)
+  const [to, setTo] = useState(day)
+  const [copied, setCopied] = useState(false)
+  const picked = list.filter((x) => x.at >= dayStart(from) && x.at <= dayEnd(to || from))
+  const text = `${name}: ${picked.length} ${picked.length === 1 ? 'nummerbord' : 'nummerborden'} ${from === to ? `van ${dayFmt(dayStart(from))}` : `van ${dayFmt(dayStart(from))} tot en met ${dayFmt(dayStart(to))}`}. Reed je mee? Open de link om ze aan je eigen verzameling toe te voegen:`
+  const link = () => `${location.origin}${location.pathname}#nb=${giftCode(name, picked)}`
+  const share = async () => {
+    const url = link()
+    if (navigator.share) { try { await navigator.share({ title: 'Nummerborden', text, url }); return } catch { /* geannuleerd */ } }
+    await navigator.clipboard?.writeText(`${text}\n${url}`); setCopied(true); setTimeout(() => setCopied(false), 2500)
+  }
+  return (
+    <section>
+      <h3>Doorgeven aan een meerijder</h3>
+      <p className="muted small">Reed er iemand mee die zelf niets invulde? Geef je nummerborden van die dag door: die voegt ze met één tik toe aan de eigen verzameling.</p>
+      <div className="plate-round-dates">
+        <label>Vanaf<input type="date" value={from} onChange={(e) => { setFrom(e.target.value); if (!to || e.target.value > to) setTo(e.target.value) }} /></label>
+        <label>Tot en met<input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
+      </div>
+      <p className="small">{picked.length ? `${picked.length} ${picked.length === 1 ? 'nummerbord' : 'nummerborden'} in deze periode.` : 'Geen nummerborden in deze periode.'}</p>
+      <div className="import-actions">
+        <button className="btn-primary" disabled={!picked.length} onClick={share}>{copied ? 'Link gekopieerd' : 'Link delen'}</button>
+        {picked.length > 0 && <a className="btn-text" href="https://wa.me/" onClick={(e) => { e.currentTarget.href = `https://wa.me/?text=${encodeURIComponent(`${text}\n${link()}`)}` }} target="_blank" rel="noreferrer">Via WhatsApp</a>}
+      </div>
+      <p className="muted small">In de link staan alleen land, regio en tijdstip van elk nummerbord: geen plekken.</p>
+    </section>
+  )
+}
+
 // ---------- vergelijken ----------
 /** Link met je stand van nu (met het tijdstip erin) */
 const makeLink = (name: string, summary: ReturnType<typeof summarize>, round?: ShareData['round']) =>
@@ -449,6 +520,8 @@ function Compare({ list, summary, round, friends, focusId, onSaveFriend, onRemov
         </div>
         <p className="muted small">Wie de link opent, ziet meteen jullie vergelijking en bewaart jouw stand. Stuur later gewoon een nieuwe link voor de nieuwste stand. {round ? `Dit is je stand van „${round.name}” (${period(round)}), met de periode erbij. ` : ''}In de link staan alleen je naam, landen, regio's{round ? ', de periode' : ''} en het tijdstip: geen plekken.</p>
       </section>
+
+      <GiveSection list={list} name={myName} />
 
       {friends.length > 0 && (
         <section>

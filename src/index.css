@@ -1246,3 +1246,6 @@ button.badge:hover { border-color: var(--accent); }
 .region-info-text { margin: 0; line-height: 1.55; }
 .region-plates { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .popup-info { margin-top: 6px; padding: 2px 0; }
+.plate-gift { border: 2px solid var(--signal); background: color-mix(in srgb, var(--signal) 12%, var(--surface)); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+.plate-gift.done { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.plate-gift p { margin: 0 0 8px; }

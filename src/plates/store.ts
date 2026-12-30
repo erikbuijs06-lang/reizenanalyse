@@ -68,8 +68,47 @@ export const friendId = (d: Pick<ShareData, 'name' | 'round'>) => `${d.name.trim
 export const shareLink = (code: string, base: string) => `${base.split('#')[0]}#nb=${code}`
 export const codeFromLink = (s: string) => s.match(/NB1\.[A-Za-z0-9_-]+/)?.[0]
 
-const b64url = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const b64url = (u: Uint8Array) => btoa(Array.from(u, (b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const fromB64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (ch) => ch.charCodeAt(0))
+
+// ---------- doorgeven aan een meerijder ----------
+/**
+ * Een "cadeau": de nummerborden zelf (land, regio, tijdstip) van een periode, voor iemand die meereed maar niets invulde.
+ * Die voegt ze toe aan de eigen verzameling. Geen plekken en geen spelers.
+ */
+export interface GiftData { name: string; sightings: Pick<PlateSighting, 'country' | 'region' | 'at'>[] }
+
+export function giftCode(name: string, list: PlateSighting[]): string {
+  const sorted = [...list].sort((a, b) => a.at - b.at)
+  const base = sorted[0]?.at ?? 0
+  // Tijden in minuten na de eerste: houdt de link kort
+  const s = sorted.map((x) => [x.country, x.region ?? '', Math.round((x.at - base) / 60000)])
+  return `NBG1.${b64url(gzipSync(strToU8(JSON.stringify({ n: name, b: base, s }))))}`
+}
+
+export function readGiftCode(code: string): GiftData | undefined {
+  const m = code.trim().match(/NBG1\.([A-Za-z0-9_-]+)/)
+  if (!m) return undefined
+  try {
+    const d = JSON.parse(strFromU8(gunzipSync(fromB64url(m[1])))) as { n?: string; b?: number; s?: [string, string, number][] }
+    if (!Array.isArray(d.s) || typeof d.b !== 'number') return undefined
+    const sightings = d.s.filter((x) => Array.isArray(x) && typeof x[0] === 'string').map(([c, r, min]) => ({ country: c, ...(r ? { region: String(r) } : {}), at: d.b! + Number(min) * 60000 }))
+    return { name: String(d.n ?? 'Iemand').slice(0, 40), sightings }
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Wat er van een cadeau bij jou bijkomt: vaste id's (twee keer dezelfde link openen telt één keer),
+ * en niet wat je zelf rond hetzelfde moment al invulde (binnen 15 minuten hetzelfde land en dezelfde regio).
+ */
+export function giftToAdd(gift: GiftData, mine: PlateSighting[]): PlateSighting[] {
+  const ids = new Set(mine.map((x) => x.id))
+  return gift.sightings
+    .map((s) => ({ ...s, id: `g-${s.at}-${s.country}-${s.region ?? ''}` }))
+    .filter((s) => !ids.has(s.id) && !mine.some((x) => x.country === s.country && (x.region ?? '') === (s.region ?? '') && Math.abs(x.at - s.at) < 15 * 60000))
+}
 
 export function shareCode(name: string, summary: Map<string, CountrySummary>, round?: { name: string; from: number; to?: number }, updatedAt?: number): string {
   const countries: Record<string, string[]> = {}

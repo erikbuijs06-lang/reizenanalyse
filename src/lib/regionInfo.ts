@@ -67,7 +67,8 @@ async function summary(lang: 'nl' | 'en', title: string) {
 
 const memo = new Map<string, Promise<RegionInfo | null>>()
 const CACHE = 'mijn-reizen:regio-info:'
-const WEEK = 7 * 86400000
+/** Na zo lang ververst de app de informatie (inwoners veranderen), maar alleen als er internet is */
+const REFRESH = 90 * 86400000
 
 /** Informatie over een gebied, of null als er niets te vinden is. */
 export function regionInfo(t: InfoTarget): Promise<RegionInfo | null> {
@@ -81,10 +82,14 @@ export function regionInfo(t: InfoTarget): Promise<RegionInfo | null> {
 }
 
 async function fetchInfo(t: InfoTarget): Promise<RegionInfo | null> {
-  try {
-    const c = JSON.parse(localStorage.getItem(CACHE + t.key) ?? 'null') as { at: number; info: RegionInfo | null } | null
-    if (c && Date.now() - c.at < WEEK) return c.info
-  } catch { /* oude of kapotte cache: opnieuw ophalen */ }
+  let c: { at: number; info: RegionInfo | null } | null = null
+  try { c = JSON.parse(localStorage.getItem(CACHE + t.key) ?? 'null') } catch { /* kapot: opnieuw ophalen */ }
+  // Bewaard blijft bewaard: ook zonder internet (op vakantie) zie je wat je eerder ophaalde
+  if (c && (Date.now() - c.at < REFRESH || !navigator.onLine)) return c.info
+  try { return await download(t) } catch (e) { if (c) return c.info; throw e }
+}
+
+async function download(t: InfoTarget): Promise<RegionInfo | null> {
   let qid = (await loadIndex())[t.key]
   let s: Awaited<ReturnType<typeof summary>>
   if (!qid) {
