@@ -1,3 +1,4 @@
+import { saveSafetyCopy } from './lib/backup'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { db } from './db'
 import type { Mode, Route, Trip, TripEdit, Visit } from './types'
@@ -126,6 +127,7 @@ export default function App() {
   }
 
   async function handleClear() {
+    await saveSafetyCopy('clear')
     await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits, db.steps, db.wishes, db.large, db.journeyEdits, db.plates, db.plateRounds, db.plateFriends], async () => {
       await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear(), db.steps.clear(), db.wishes.clear(), db.large.clear(), db.journeyEdits.clear(), db.plates.clear(), db.plateRounds.clear(), db.plateFriends.clear()])
     })

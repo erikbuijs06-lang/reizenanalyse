@@ -6,7 +6,7 @@ import { demoData } from '../demo'
 import { db } from '../db'
 import type { Route, Trip, Visit } from '../types'
 import {
-  downloadBackup, lastBackupAt, looksLikeBackup, markImported, requestPersistentStorage, restoreBackup, storageInfo,
+  backupFileName, downloadBackup, dropSafetyCopy, getSafetyCopy, lastBackupAt, looksLikeBackup, undoWithSafetyCopy, markImported, requestPersistentStorage, restoreBackup, storageInfo,
 } from '../lib/backup'
 import { date, fmt0 } from '../lib/format'
 import { SourcesOverview } from './SourcesOverview'
@@ -76,11 +76,11 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
       for (const file of files) {
         const name = file.name.toLowerCase()
         if (/\.gz$/.test(name) || await looksLikeBackup(file)) {
-          if (!confirm(`Back-up "${file.name}" terugzetten? Je huidige gegevens worden vervangen.`)) continue
+          if (!confirm(`Back-up "${file.name}" terugzetten? Je huidige gegevens worden vervangen (ze worden wel bewaard, zodat je het ongedaan kunt maken).`)) continue
           setStatus({ kind: 'busy', text: 'Back-up terugzetten…' })
           const b = await restoreBackup(file)
           await onChanged()
-          messages.push(`Back-up van ${date(b.createdAt)} teruggezet: ${fmt0(b.trips.length)} verplaatsingen, ${fmt0(b.photos?.length ?? 0)} foto's.`)
+          messages.push(`Back-up van ${date(b.createdAt)} teruggezet: ${fmt0(b.trips.length)} verplaatsingen, ${fmt0(b.photos?.length ?? 0)} foto's. Vergist? Hieronder staat "Ongedaan maken".`)
         } else if (name.endsWith('.zip')) {
           setStatus({ kind: 'busy', text: `${file.name} openen…` })
           const entries = await listZip(file)
@@ -375,6 +375,40 @@ export function ImportPanel({ hasData, onImport, onChanged, onClear, hiddenCount
   )
 }
 
+type Safety = Awaited<ReturnType<typeof getSafetyCopy>>
+
+/** Na een back-up terugzetten of alles wissen: de gegevens van daarvoor terugzetten. */
+function UndoBox({ busy, setStatus }: { busy: boolean; setStatus: (s: Status) => void }) {
+  const [copy, setCopy] = useState<Safety>(undefined)
+  useEffect(() => { if (!busy) getSafetyCopy().then(setCopy) }, [busy])
+  if (!copy) return null
+  const when = new Date(copy.at).toLocaleString('nl-NL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+  const what = [copy.trips && `${fmt0(copy.trips)} verplaatsingen`, copy.plates && `${fmt0(copy.plates)} nummerborden`].filter(Boolean).join(' en ')
+  return (
+    <div className="undo-box" role="region" aria-label="Ongedaan maken">
+      <p><strong>↶ {copy.reason === 'clear' ? 'Alles wissen' : 'Back-up terugzetten'} ongedaan maken</strong><br />
+        <span className="small">Je gegevens van vlak daarvoor ({when}{what ? `, ${what}` : ''}) zijn bewaard op dit apparaat.</span></p>
+      <div className="import-actions">
+        <button className="primary" disabled={busy} onClick={async () => {
+          if (!confirm(`Je gegevens van ${when} terugzetten? Wat er nu staat wordt bewaard, dus ook dit kun je weer ongedaan maken.`)) return
+          setStatus({ kind: 'busy', text: 'Vorige gegevens terugzetten…' })
+          try {
+            await undoWithSafetyCopy()
+            setStatus({ kind: 'ok', text: 'Je vorige gegevens staan weer terug. Pagina wordt herladen…' })
+            setTimeout(() => location.reload(), 800)
+          } catch (err) { setStatus({ kind: 'error', text: err instanceof Error ? err.message : String(err) }) }
+        }}>↶ Ongedaan maken</button>
+        <button disabled={busy} onClick={() => {
+          const a = document.createElement('a')
+          a.href = URL.createObjectURL(copy.blob); a.download = backupFileName(new Date(copy.at)).replace('backup', 'backup-voor-terugzetten'); a.click()
+          setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+        }}>Als back-up downloaden</button>
+        <button className="link small" disabled={busy} onClick={async () => { if (confirm('Deze kopie weggooien? Dan kun je het niet meer ongedaan maken.')) { await dropSafetyCopy(); setCopy(undefined) } }}>Weggooien</button>
+      </div>
+    </div>
+  )
+}
+
 function DataManager({ hasData, hiddenCount, onChanged, busy, setStatus, onClear, onDemo }: {
   hasData: boolean; hiddenCount: number; onChanged: () => Promise<void>; busy: boolean; setStatus: (s: Status) => void; onClear: () => Promise<void>; onDemo: () => Promise<void>
 }) {
@@ -385,6 +419,7 @@ function DataManager({ hasData, hiddenCount, onChanged, busy, setStatus, onClear
 
   return (
     <div className="data-manager">
+      <UndoBox busy={busy} setStatus={setStatus} />
       {hasData && <SourcesOverview version={info} />}
       {info && hasData && (
         <p className="small">
@@ -416,11 +451,11 @@ function DataManager({ hasData, hiddenCount, onChanged, busy, setStatus, onClear
               De app controleert zelf of het een back-up is. */}
           <input type="file" hidden disabled={busy} onChange={async (e) => {
             const f = e.target.files?.[0]; e.target.value = ''
-            if (!f || !confirm('Back-up terugzetten? Je huidige gegevens worden vervangen.')) return
+            if (!f || !confirm('Back-up terugzetten? Je huidige gegevens worden vervangen (ze worden wel bewaard, zodat je het ongedaan kunt maken).')) return
             setStatus({ kind: 'busy', text: 'Back-up terugzetten…' })
             try {
               const b = await restoreBackup(f)
-              setStatus({ kind: 'ok', text: `Back-up van ${date(b.createdAt)} teruggezet. Pagina wordt herladen…` })
+              setStatus({ kind: 'ok', text: `Back-up van ${date(b.createdAt)} teruggezet. Vergist? Bij ＋ Gegevens staat "Ongedaan maken". Pagina wordt herladen…` })
               setTimeout(() => location.reload(), 800)
             } catch (err) { setStatus({ kind: 'error', text: err instanceof Error ? err.message : String(err) }) }
           }} />

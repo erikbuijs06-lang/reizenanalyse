@@ -86,9 +86,31 @@ export async function looksLikeBackup(file: Blob): Promise<boolean> {
   return /^\s*\{\s*"app"\s*:\s*"mijn-reizen"/.test(new TextDecoder().decode(head))
 }
 
-/** Vervangt alle gegevens door die uit de back-up. */
-export async function restoreBackup(file: File): Promise<BackupFile> {
+const SAFETY_ID = 'vorige'
+
+/**
+ * Bewaart een kopie van alles wat er nu is (met voorbeeldfoto's), zodat terugzetten of wissen ongedaan kan.
+ * Alleen als er iets te bewaren valt: een lege app overschrijft een eerdere kopie niet.
+ */
+export async function saveSafetyCopy(reason: 'restore' | 'clear') {
+  const [trips, plates, visits, photos] = await Promise.all([db.trips.count(), db.plates.count(), db.visits.count(), db.photos.count()])
+  if (!trips && !plates && !visits && !photos) return
+  await db.safety.put({ id: SAFETY_ID, at: Date.now(), reason, trips, plates, blob: await createBackup(true) })
+}
+export const getSafetyCopy = () => db.safety.get(SAFETY_ID)
+export const dropSafetyCopy = () => db.safety.delete(SAFETY_ID)
+
+/** Zet de bewaarde kopie terug. Wat er nu staat wordt op zijn beurt bewaard, dus ook dit kan weer ongedaan. */
+export async function undoWithSafetyCopy(): Promise<BackupFile> {
+  const s = await getSafetyCopy()
+  if (!s) throw new Error('Er is geen kopie om terug te zetten.')
+  return restoreBackup(s.blob)
+}
+
+/** Vervangt alle gegevens door die uit de back-up. Wat er stond, wordt eerst bewaard (zie saveSafetyCopy). */
+export async function restoreBackup(file: Blob): Promise<BackupFile> {
   const data = readBackup(new Uint8Array(await file.arrayBuffer()))
+  await saveSafetyCopy('restore')
   await db.transaction('rw', [db.trips, db.visits, db.routes, db.photos, db.thumbs, db.roads, db.maps, db.edits, db.steps, db.wishes, db.journeyEdits, db.plates, db.plateRounds, db.plateFriends], async () => {
     await Promise.all([db.trips.clear(), db.visits.clear(), db.routes.clear(), db.photos.clear(), db.thumbs.clear(), db.roads.clear(), db.maps.clear(), db.edits.clear(), db.steps.clear(), db.wishes.clear(), db.journeyEdits.clear(), db.plates.clear(), db.plateRounds.clear(), db.plateFriends.clear()])
     await db.trips.bulkPut(data.trips)

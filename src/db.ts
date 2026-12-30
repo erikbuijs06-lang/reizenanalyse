@@ -4,6 +4,8 @@ import type { PeakTile } from './knowledge/peaks'
 import type { PlateFriend, PlateRound, PlateSighting } from './plates/store'
 import type { JourneyEdit, JournalStep, Wish, MapsItem, Photo, RoadRoute, Route, Thumb, Trip, TripEdit, Visit } from './types'
 
+export interface SafetyCopy { id: string; at: number; reason: 'restore' | 'clear'; trips: number; plates: number; blob: Blob }
+
 /** Alles wordt lokaal in je browser bewaard (IndexedDB). Er gaat niets naar een server. */
 class ReizenDB extends Dexie {
   trips!: Table<Trip, string>
@@ -28,6 +30,8 @@ class ReizenDB extends Dexie {
   plateRounds!: Table<PlateRound, string>
   /** Laatst ontvangen standen van vrienden en familie */
   plateFriends!: Table<PlateFriend, string>
+  /** Kopie van je gegevens van vlak vóór een back-up terugzetten of alles wissen (om dat ongedaan te maken) */
+  safety!: Table<SafetyCopy, string>
   constructor() {
     super('mijn-reizen')
     this.version(1).stores({ trips: 'id, source, mode, start' })
@@ -46,6 +50,7 @@ class ReizenDB extends Dexie {
     this.version(14).stores({ plates: 'id, country, at' })
     this.version(15).stores({ plateRounds: 'id, from' })
     this.version(16).stores({ plateFriends: 'id, receivedAt' })
+    this.version(17).stores({ safety: 'id' })
   }
 }
 

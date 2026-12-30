@@ -1229,3 +1229,5 @@ button.badge:hover { border-color: var(--accent); }
 .map-wrap .maplibregl-popup { z-index: 4; }
 .map-sub { margin: 0 0 6px 26px; }
 .plate-kbd { flex: 0 0 auto; font-weight: 600; padding: 0 12px; }
+.undo-box { border: 2px solid var(--signal); background: color-mix(in srgb, var(--signal) 10%, var(--surface)); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.undo-box p { margin: 0 0 8px; }
