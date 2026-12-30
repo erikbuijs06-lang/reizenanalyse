@@ -1249,3 +1249,15 @@ button.badge:hover { border-color: var(--accent); }
 .plate-gift { border: 2px solid var(--signal); background: color-mix(in srgb, var(--signal) 12%, var(--surface)); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
 .plate-gift.done { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
 .plate-gift p { margin: 0 0 8px; }
+/* Pop-ups op de kaart: altijd goed leesbaar. Donkere tekst op wit (ook in donkere modus), en ook de
+   toelichting (".muted") bijna zwart in plaats van lichtgrijs. */
+.maplibregl-popup-content { background: #ffffff; color: #111316; font-size: .95rem; }
+.maplibregl-popup-content .muted, .maplibregl-popup-content .small { color: #2b3036; }
+.maplibregl-popup-content strong { color: #000; }
+.maplibregl-popup-content a, .maplibregl-popup-content .link { color: #0b4f9c; }
+.maplibregl-popup-content button:not(.btn-primary):not(.link) { color: #111316; background: #ffffff; border-color: #c9ced4; }
+.maplibregl-popup-content button.link { color: #0b4f9c; }
+.maplibregl-popup-tip { border-top-color: #ffffff !important; border-bottom-color: #ffffff !important; }
+.maplibregl-popup-close-button { color: #111316; }
+.popup-also { border-top-color: #dfe2e6; }
+.maplibregl-popup-content .popup-actions button { background: #ffffff !important; color: #0b4f9c !important; border-color: #c9ced4 !important; }
