@@ -157,11 +157,11 @@ export function scoreParts(a: { tilesSeenWeighted: number; tilesTotal: number; h
   const size = Math.max(1, a.areaKm2)
   // Hoe groter het gebied, hoe meer uren en dagen je nodig hebt
   const hoursScale = 6 * Math.sqrt(size) ** 0.8
-  // Alle punten voor dagen na ±een jaar in een gemeente van 100 km²; in een land duurt het langer
-  const daysFull = 365 * (size / 100) ** 0.22
+  // Alle punten voor dagen na ±2 maanden in een gemeente van 100 km², oplopend tot ±een half jaar in een groot land
+  const daysFull = Math.round(60 * (size / 100) ** 0.125)
   const time = sat(a.hours, hoursScale)
-  // Logaritmisch: elke verdubbeling levert ongeveer evenveel op, zodat wonen meer telt dan een lange vakantie
-  const days = Math.min(1, Math.log(1 + (100 * a.days) / daysFull) / Math.log(101))
+  // Logaritmisch: de eerste dagen leveren het meeste op, daarna steeds iets minder
+  const days = Math.min(1, Math.log(1 + (20 * a.days) / daysFull) / Math.log(21))
   const variety = Math.min(1, (a.seasons / 4) * 0.7 + (a.human ? 0.3 : 0))
   const score = Math.round(SCORE_MAX.spread * spread + SCORE_MAX.time * time + SCORE_MAX.days * days + SCORE_MAX.variety * variety)
   return { score: Math.min(100, score), parts: { spread, time, days, variety }, hoursScale, daysFull }
