@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gapsBetween, presenceDays, presenceHours, type Sample } from './score'
+import { gapsBetween, presenceDays, presenceHours, weightedHours, type Sample } from './score'
 
 const D = (d: number, h = 12) => new Date(2026, 6, d, h).getTime()
 const base = { lng: 5, lat: 52, w: 1, human: false }
@@ -22,6 +22,16 @@ describe('dagen in een gebied', () => {
       { ...base, mode: 'walking', human: true, t: D(1, 15), hours: 1 },
     ]
     expect(presenceHours(s)).toBeCloseTo(5)
+  })
+})
+
+describe('uren voor de score', () => {
+  const s = (mode: Sample['mode'], from: number, hours: number, w: number): Sample => ({ ...base, mode, t: D(1, from), hours, w })
+  it('dezelfde wandeling uit twee bronnen telt één keer', () => {
+    expect(weightedHours([s('walking', 10, 2, 1), s('walking', 10, 2, 1)])).toBeCloseTo(2)
+  })
+  it('bij overlap telt de zwaarste weging, daarbuiten elk zijn eigen', () => {
+    expect(weightedHours([s('car', 10, 4, 0.35), s('walking', 11, 1, 1)])).toBeCloseTo(3 * 0.35 + 1)
   })
 })
 

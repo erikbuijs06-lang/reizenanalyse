@@ -111,9 +111,9 @@ export interface KnowledgeRegion {
   calc: ScoreCalc
 }
 
-export interface ScoreCalc { tiles: number; tilesTotal: number; hours: number; hoursScale: number; days: number; daysScale: number; seasons: number; human: boolean }
+export interface ScoreCalc { tiles: number; tilesTotal: number; hours: number; hoursScale: number; days: number; daysFull: number; seasons: number; human: boolean }
 
-interface Acc { tiles: Map<number, number>; samples: Sample[]; gaps: Sample[]; hours: number; seasons: Set<number>; human: boolean; first: number }
+interface Acc { tiles: Map<number, number>; samples: Sample[]; gaps: Sample[]; seasons: Set<number>; human: boolean; first: number }
 
 /** Zoomniveau voor de vakjes: zo dat er hooguit ±1500 in de omhullende rechthoek van het gebied passen. */
 export function zoomFor(bbox: [number, number, number, number]): number {
@@ -156,12 +156,15 @@ export function scoreParts(a: { tilesSeenWeighted: number; tilesTotal: number; h
   const spread = Math.min(1, Math.sqrt(a.tilesSeenWeighted / a.tilesTotal))
   const size = Math.max(1, a.areaKm2)
   // Hoe groter het gebied, hoe meer uren en dagen je nodig hebt
-  const hoursScale = 6 * Math.sqrt(size) ** 0.8, daysScale = 2.5 * size ** 0.22
+  const hoursScale = 6 * Math.sqrt(size) ** 0.8
+  // Alle punten voor dagen na ±een jaar in een gemeente van 100 km²; in een land duurt het langer
+  const daysFull = 365 * (size / 100) ** 0.22
   const time = sat(a.hours, hoursScale)
-  const days = sat(a.days, daysScale)
+  // Logaritmisch: elke verdubbeling levert ongeveer evenveel op, zodat wonen meer telt dan een lange vakantie
+  const days = Math.min(1, Math.log(1 + (100 * a.days) / daysFull) / Math.log(101))
   const variety = Math.min(1, (a.seasons / 4) * 0.7 + (a.human ? 0.3 : 0))
   const score = Math.round(SCORE_MAX.spread * spread + SCORE_MAX.time * time + SCORE_MAX.days * days + SCORE_MAX.variety * variety)
-  return { score: Math.min(100, score), parts: { spread, time, days, variety }, hoursScale, daysScale }
+  return { score: Math.min(100, score), parts: { spread, time, days, variety }, hoursScale, daysFull }
 }
 
 function tipFor(r: { parts: KnowledgeRegion['parts']; kind: RegionKind; score: number }): string {
@@ -241,6 +244,29 @@ export function presenceHours(samples: Sample[]): number {
   if (ce > cs) total += ce - cs
   return total / 3.6e6
 }
+
+/**
+ * Uren voor de score, gewogen naar vervoer en zonder dubbel tellen. Staat dezelfde tijd er twee keer in (een wandeling
+ * in Strava én in de Tijdlijn), dan telt die één keer, met de zwaarste weging van de twee.
+ */
+export function weightedHours(samples: Sample[]): number {
+  const weights = [...new Set(samples.map((s) => s.w))].sort((a, b) => b - a)
+  const active = new Map(weights.map((w) => [w, 0]))
+  const events: [number, number, number][] = []
+  for (const s of samples) {
+    const end = s.mode === 'visit' && s.end ? s.end : s.t + s.hours * 3.6e6
+    if (end > s.t) events.push([s.t, s.w, 1], [end, s.w, -1])
+  }
+  events.sort((a, b) => a[0] - b[0])
+  let total = 0, prev = 0
+  for (const [t, w, step] of events) {
+    const top = weights.find((x) => active.get(x)! > 0)
+    if (top !== undefined) total += (t - prev) * top
+    active.set(w, active.get(w)! + step)
+    prev = t
+  }
+  return total / 3.6e6
+}
 const seasonOf = (t: number) => Math.floor(((new Date(t).getMonth() + 1) % 12) / 3)
 
 /** Kennisscore per gebied voor alle gebieden waar je ooit was. */
@@ -287,12 +313,11 @@ export function computeKnowledge(samples: Sample[], regions: Regions, gaps: Gap[
     for (const id of keysAt(s.lng, s.lat)) {
       const m = meta.get(id)!
       let a = acc.get(id)
-      if (!a) acc.set(id, (a = { tiles: new Map(), samples: [], gaps: [], hours: 0, seasons: new Set(), human: false, first: s.t }))
+      if (!a) acc.set(id, (a = { tiles: new Map(), samples: [], gaps: [], seasons: new Set(), human: false, first: s.t }))
       const [tx, ty] = lngLatToTile(s.lng, s.lat, m.zoom)
       const tk = tx * 2 ** 20 + ty
       if ((a.tiles.get(tk) ?? 0) < s.w) a.tiles.set(tk, s.w)
       a.samples.push(s)
-      a.hours += s.hours * s.w
       if (s.human) a.human = true
       if (s.t < a.first) a.first = s.t
     }
@@ -302,7 +327,7 @@ export function computeKnowledge(samples: Sample[], regions: Regions, gaps: Gap[
     const after = keysAt(g.b.lng, g.b.lat)
     for (const id of keysAt(g.a.lng, g.a.lat)) if (after.includes(id)) {
       const a = acc.get(id)
-      if (a) { a.gaps.push(g.stay); a.hours += g.stay.hours * g.stay.w }
+      if (a) a.gaps.push(g.stay)
     }
   }
 
@@ -318,15 +343,15 @@ export function computeKnowledge(samples: Sample[], regions: Regions, gaps: Gap[
     for (const w of a.tiles.values()) weighted += w
     const withGaps = a.gaps.length ? a.samples.concat(a.gaps) : a.samples
     const days = presenceDays(withGaps)
-    const hours = presenceHours(withGaps)
+    const hours = presenceHours(withGaps), hoursW = weightedHours(withGaps)
     let daysThrough = 0
     for (const [d, x] of days) { if (x.w < 1) daysThrough++; if (x.w >= 0.3) a.seasons.add(seasonOf(d)) }
-    const { score, parts, hoursScale, daysScale } = scoreParts({ tilesSeenWeighted: weighted, tilesTotal: total, hours: a.hours, days: days.size - daysThrough, seasons: a.seasons.size, human: a.human, areaKm2 })
+    const { score, parts, hoursScale, daysFull } = scoreParts({ tilesSeenWeighted: weighted, tilesTotal: total, hours: hoursW, days: days.size - daysThrough, seasons: a.seasons.size, human: a.human, areaKm2 })
     out.push({
       id, kind: m.kind, code: m.code, name: m.name, country: m.country, score, parts,
       tilesSeen: Math.min(a.tiles.size, total), tilesTotal: total, days: days.size, daysThrough, hours, hoursGuessed: Math.max(0, hours - presenceHours(a.samples)), first: a.first,
       tip: tipFor({ parts, kind: m.kind, score }),
-      calc: { tiles: weighted, tilesTotal: total, hours: a.hours, hoursScale, days: days.size - daysThrough, daysScale, seasons: a.seasons.size, human: a.human },
+      calc: { tiles: weighted, tilesTotal: total, hours: hoursW, hoursScale, days: days.size - daysThrough, daysFull, seasons: a.seasons.size, human: a.human },
     })
   }
   return out.sort((x, y) => y.score - x.score)

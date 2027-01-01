@@ -21,6 +21,18 @@ describe('scoreParts', () => {
   })
 })
 
+describe('dagen in de score', () => {
+  const days = (d: number, areaKm2 = 100) => scoreParts({ tilesSeenWeighted: 1, tilesTotal: 100, hours: 1, days: d, seasons: 1, human: true, areaKm2 }).parts.days
+  it('wonen telt meer dan een lange vakantie, en is na een jaar vol', () => {
+    expect(days(0)).toBe(0)
+    expect(days(21)).toBeLessThan(0.5)
+    expect(days(180)).toBeGreaterThan(days(30) + 0.2)
+    expect(days(365)).toBeCloseTo(1)
+    expect(days(2000)).toBe(1)
+    expect(days(365, 41500)).toBeLessThan(0.85)
+  })
+})
+
 describe('computeKnowledge', () => {
   const regions = buildRegions(
     { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { code: 'XA', name: 'Aland', continent: 'Europa' }, geometry: { type: 'MultiPolygon', coordinates: sq(10, 40, 12, 42) } }] },
