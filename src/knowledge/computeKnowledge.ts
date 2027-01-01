@@ -3,7 +3,7 @@ import { db } from '../db'
 import type { Trip, Visit } from '../types'
 import { loadRegions } from '../achievements/regions'
 import { loadBestRoutes } from '../achievements/computeData'
-import { computeKnowledge, samplesFrom, type KnowledgeRegion } from './score'
+import { computeKnowledge, gapsBetween, samplesFrom, type KnowledgeRegion } from './score'
 import { computeProfile, decodeWater, type GeoData, type Profile } from './profile'
 import { coverage, trackCells } from './streets'
 
@@ -32,7 +32,7 @@ export async function computeKnowledgeData(trips: Trip[], home?: { lat: number; 
   const allSamples = samplesFrom(trips, routes, visits, photos)
   const prep = await prepareRegions(allSamples, regions)
   const samples = allSamples.filter((s) => prep.keep(s.lng, s.lat))
-  const knowledge = computeKnowledge(samples, prep.regions)
+  const knowledge = computeKnowledge(samples, prep.regions, gapsBetween(allSamples).filter((g) => prep.keep(g.a.lng, g.a.lat) && prep.keep(g.b.lng, g.b.lat)))
   const profile = computeProfile(samples, g, home)
 
   // Straten: opnieuw uitrekenen met je huidige routes en het resultaat bewaren (voor de kaart)

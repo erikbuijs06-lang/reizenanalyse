@@ -33,12 +33,24 @@ describe('computeKnowledge', () => {
     for (let d = 0; d < 30; d++) { walks.push(trip(`w${d}`, 'walking', d)); walkRoutes.set(`w${d}`, [10.5 + d * 0.01, 40.5, 10.6 + d * 0.01, 40.6]) }
     const drive = [trip('c', 'car', 1)]
     const driveRoute = new Map([['c', [10, 41, 12, 41]]])
-    const k1 = computeKnowledge(samplesFrom(walks, walkRoutes, []), regions)
+    const k1 = computeKnowledge(samplesFrom(walks, walkRoutes, []), regions, [])
     const k2 = computeKnowledge(samplesFrom(drive, driveRoute, []), regions)
     expect(k1[0].code).toBe('XA')
     expect(k1[0].score).toBeGreaterThan(k2[0].score)
     expect(k1[0].days).toBe(30)
     expect(k2[0].tip).toMatch(/Grootste winst/)
+  })
+  it('twee weken vakantie met elke dag één wandeling telt als ongeveer twee weken, ook zonder geregistreerd hotel', () => {
+    const route = new Map<string, number[]>()
+    const walks = Array.from({ length: 14 }, (_, i) => {
+      route.set(`v${i}`, [10.5, 40.5, 10.6, 40.6])
+      return { ...trip(`v${i}`, 'walking', 1), start: new Date(2025, 6, 1 + i, 12).getTime() }
+    })
+    const [k] = computeKnowledge(samplesFrom(walks, route, []), regions)
+    expect(k.days).toBe(14)
+    // Zonder routepunten valt per wandeling tot een uur weg, vandaar iets onder de 13 etmalen
+    expect(k.hours / 24).toBeGreaterThan(12.5)
+    expect(k.hours - k.hoursGuessed).toBeLessThan(48)
   })
   it('kiest een zoom met hooguit ±1500 vakjes en telt de vakjes in het gebied', () => {
     const z = zoomFor([10, 40, 12, 42])

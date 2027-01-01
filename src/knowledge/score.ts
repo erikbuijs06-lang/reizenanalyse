@@ -99,12 +99,19 @@ export interface KnowledgeRegion {
   tilesSeen: number
   tilesTotal: number
   days: number
+  /** Tijd in het gebied, inclusief aangevulde gaten */
   hours: number
+  /** Het deel van `hours` dat geschat is (gaten tussen twee momenten in hetzelfde gebied) */
+  hoursGuessed: number
   first: number
   tip: string
+  /** De getallen waarmee de score is uitgerekend, om de formule te kunnen tonen */
+  calc: ScoreCalc
 }
 
-interface Acc { tiles: Map<number, number>; samples: Sample[]; hours: number; seasons: Set<number>; human: boolean; first: number }
+export interface ScoreCalc { tiles: number; tilesTotal: number; hours: number; hoursScale: number; days: number; daysScale: number; seasons: number; human: boolean }
+
+interface Acc { tiles: Map<number, number>; samples: Sample[]; gaps: Sample[]; hours: number; seasons: Set<number>; human: boolean; first: number }
 
 /** Zoomniveau voor de vakjes: zo dat er hooguit ±1500 in de omhullende rechthoek van het gebied passen. */
 export function zoomFor(bbox: [number, number, number, number]): number {
@@ -139,15 +146,20 @@ export function tilesInRegion(f: RegionFeature<unknown>, z: number): number {
 
 const sat = (x: number, k: number) => 1 - Math.exp(-x / k)
 
+/** Hoe zwaar elk onderdeel telt: samen 100 punten */
+export const SCORE_MAX = { spread: 42, time: 20, days: 28, variety: 10 } as const
+
 /** De score (0-100) uit de vier onderdelen. Los te testen. */
 export function scoreParts(a: { tilesSeenWeighted: number; tilesTotal: number; hours: number; days: number; seasons: number; human: boolean; areaKm2: number }) {
   const spread = Math.min(1, Math.sqrt(a.tilesSeenWeighted / a.tilesTotal))
   const size = Math.max(1, a.areaKm2)
-  const time = sat(a.hours, 6 * Math.sqrt(size) ** 0.8)
-  const days = sat(a.days, 2.5 * size ** 0.22)
+  // Hoe groter het gebied, hoe meer uren en dagen je nodig hebt
+  const hoursScale = 6 * Math.sqrt(size) ** 0.8, daysScale = 2.5 * size ** 0.22
+  const time = sat(a.hours, hoursScale)
+  const days = sat(a.days, daysScale)
   const variety = Math.min(1, (a.seasons / 4) * 0.7 + (a.human ? 0.3 : 0))
-  const score = Math.round(100 * (0.42 * spread + 0.2 * time + 0.28 * days + 0.1 * variety))
-  return { score: Math.min(100, score), parts: { spread, time, days, variety } }
+  const score = Math.round(SCORE_MAX.spread * spread + SCORE_MAX.time * time + SCORE_MAX.days * days + SCORE_MAX.variety * variety)
+  return { score: Math.min(100, score), parts: { spread, time, days, variety }, hoursScale, daysScale }
 }
 
 function tipFor(r: { parts: KnowledgeRegion['parts']; kind: RegionKind; score: number }): string {
@@ -191,6 +203,36 @@ export function presenceDays(samples: Sample[]): Map<number, Set<string>> {
   return days
 }
 
+const DAY = 86400000
+/** Zo lang mag een gat zonder gegevens duren om het nog aan te vullen; na of voor een vlucht langer */
+const GAP_MAX = 4 * DAY, GAP_MAX_FLIGHT = 21 * DAY
+
+export interface Gap { a: Sample; b: Sample; stay: Sample }
+
+/**
+ * Gaten zonder gegevens (je zat in je hotel, je telefoon legde niets vast). Was je ervoor én erna in hetzelfde
+ * gebied, dan was je daar vrijwel zeker ook ertussen. Of dat zo is hangt van het gebied af (wel dezelfde
+ * provincie, niet dezelfde gemeente), dus dat controleert de aanroeper met `a` en `b`.
+ * Geef alle punten mee, ook die buiten het gebied: anders lijkt een tussenstop elders een gat.
+ */
+export function gapsBetween(samples: Sample[]): Gap[] {
+  const endOf = (s: Sample) => (s.mode === 'visit' && s.end ? s.end : s.t + s.hours * 3.6e6)
+  const out: Gap[] = []
+  let last: Sample | undefined
+  for (const s of [...samples].sort((x, y) => x.t - y.t)) {
+    if (last) {
+      const from = endOf(last), len = s.t - from
+      const max = last.mode === 'flight' || s.mode === 'flight' ? GAP_MAX_FLIGHT : GAP_MAX
+      // Binnen één rit is een gat geen verblijf maar gewoon de weg ertussen
+      if (len >= 60000 && len <= max && !(s.trip && s.trip === last.trip)) {
+        out.push({ a: last, b: s, stay: { lng: last.lng, lat: last.lat, t: from, end: s.t, hours: len / 3.6e6, w: MODE_WEIGHT.visit, human: false, mode: 'visit' } })
+      }
+    }
+    if (!last || endOf(s) >= endOf(last)) last = s
+  }
+  return out
+}
+
 /** Uren in het gebied zonder dubbel tellen: overlappende tijd (bijv. een bezoek én een rit) telt één keer. */
 export function presenceHours(samples: Sample[]): number {
   const iv = samples.map((s) => [s.t, s.mode === 'visit' && s.end ? s.end : s.t + s.hours * 3.6e6] as [number, number]).sort((a, b) => a[0] - b[0])
@@ -204,7 +246,7 @@ export function presenceHours(samples: Sample[]): number {
 const seasonOf = (t: number) => Math.floor(((new Date(t).getMonth() + 1) % 12) / 3)
 
 /** Kennisscore per gebied voor alle gebieden waar je ooit was. */
-export function computeKnowledge(samples: Sample[], regions: Regions): KnowledgeRegion[] {
+export function computeKnowledge(samples: Sample[], regions: Regions, gaps: Gap[] = gapsBetween(samples)): KnowledgeRegion[] {
   const provFeature = new Map(regions.provincies.map((p) => [p.properties.code, p]))
   type Meta = { kind: RegionKind; code: string; name: string; country: string; feature: RegionFeature<unknown>; zoom: number }
   const meta = new Map<string, Meta>()
@@ -247,7 +289,7 @@ export function computeKnowledge(samples: Sample[], regions: Regions): Knowledge
     for (const id of keysAt(s.lng, s.lat)) {
       const m = meta.get(id)!
       let a = acc.get(id)
-      if (!a) acc.set(id, (a = { tiles: new Map(), samples: [], hours: 0, seasons: new Set(), human: false, first: s.t }))
+      if (!a) acc.set(id, (a = { tiles: new Map(), samples: [], gaps: [], hours: 0, seasons: new Set(), human: false, first: s.t }))
       const [tx, ty] = lngLatToTile(s.lng, s.lat, m.zoom)
       const tk = tx * 2 ** 20 + ty
       if ((a.tiles.get(tk) ?? 0) < s.w) a.tiles.set(tk, s.w)
@@ -255,6 +297,14 @@ export function computeKnowledge(samples: Sample[], regions: Regions): Knowledge
       a.hours += s.hours * s.w
       if (s.human) a.human = true
       if (s.t < a.first) a.first = s.t
+    }
+  }
+
+  for (const g of gaps) {
+    const after = keysAt(g.b.lng, g.b.lat)
+    for (const id of keysAt(g.a.lng, g.a.lat)) if (after.includes(id)) {
+      const a = acc.get(id)
+      if (a) { a.gaps.push(g.stay); a.hours += g.stay.hours * g.stay.w }
     }
   }
 
@@ -268,13 +318,16 @@ export function computeKnowledge(samples: Sample[], regions: Regions): Knowledge
     const areaKm2 = total * tileKm * tileKm
     let weighted = 0
     for (const w of a.tiles.values()) weighted += w
-    const days = presenceDays(a.samples)
+    const withGaps = a.gaps.length ? a.samples.concat(a.gaps) : a.samples
+    const days = presenceDays(withGaps)
+    const hours = presenceHours(withGaps)
     for (const d of days.keys()) a.seasons.add(seasonOf(d))
-    const { score, parts } = scoreParts({ tilesSeenWeighted: weighted, tilesTotal: total, hours: a.hours, days: days.size, seasons: a.seasons.size, human: a.human, areaKm2 })
+    const { score, parts, hoursScale, daysScale } = scoreParts({ tilesSeenWeighted: weighted, tilesTotal: total, hours: a.hours, days: days.size, seasons: a.seasons.size, human: a.human, areaKm2 })
     out.push({
       id, kind: m.kind, code: m.code, name: m.name, country: m.country, score, parts,
-      tilesSeen: Math.min(a.tiles.size, total), tilesTotal: total, days: days.size, hours: presenceHours(a.samples), first: a.first,
+      tilesSeen: Math.min(a.tiles.size, total), tilesTotal: total, days: days.size, hours, hoursGuessed: Math.max(0, hours - presenceHours(a.samples)), first: a.first,
       tip: tipFor({ parts, kind: m.kind, score }),
+      calc: { tiles: weighted, tilesTotal: total, hours: a.hours, hoursScale, days: days.size, daysScale, seasons: a.seasons.size, human: a.human },
     })
   }
   return out.sort((x, y) => y.score - x.score)

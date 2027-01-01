@@ -5,7 +5,7 @@ import { db } from '../db'
 import { useAchievementData, useKnowledge, useRoadCoverage } from '../achievements/useAchievementData'
 import { date } from '../lib/format'
 import { guessHome } from '../journeys'
-import { KIND_LABEL, LEVELS, levelOf, type KnowledgeRegion, type RegionKind } from '../knowledge/score'
+import { KIND_LABEL, LEVELS, SCORE_MAX, levelOf, type KnowledgeRegion, type RegionKind } from '../knowledge/score'
 import { AXES, AXIS_LABEL, type Profile } from '../knowledge/profile'
 import { STREETS_CONSENT_KEY, fetchStreets } from '../knowledge/streets'
 import type { KnowledgeData } from '../knowledge/computeKnowledge'
@@ -63,6 +63,40 @@ function ProfileCard({ p, dark }: { p: Profile; dark: boolean }) {
   )
 }
 
+const duration = (h: number) => {
+  if (h < 48) return `${fmt1(h)} uur`
+  return `${h < 240 ? fmt1(h / 24) : fmt0(h / 24)} etmalen`
+}
+
+/** De score van een gebied stap voor stap, met de eigen getallen ingevuld. */
+function ScoreFormula({ r }: { r: KnowledgeRegion }) {
+  const c = r.calc
+  const rows = [
+    { key: 'spread', label: '🗺️ Verkend', how: `√(${fmt1(c.tiles)} ÷ ${fmt0(c.tilesTotal)} vakjes)`, note: 'Vakjes waar je was, gedeeld door alle vakjes. Lopend telt een vakje voor 1, fietsend 0,8, met de auto 0,35, met de trein 0,15.' },
+    { key: 'days', label: '📅 Dagen', how: `1 − e^(−${fmt0(c.days)} ÷ ${fmt1(c.daysScale)})`, note: 'Een dag telt als je er verbleef, liep, fietste, een foto maakte, of een rit er begon of eindigde. Erdoorheen rijden telt vanaf 2 uur op een dag, met trein of vliegtuig niet.' },
+    { key: 'time', label: '⏱️ Tijd', how: `1 − e^(−${fmt0(c.hours)} ÷ ${fmt0(c.hoursScale)} uur)`, note: 'Uren die je er was, met dezelfde weging: een uur verblijf of lopen telt voor 1, een uur auto voor 0,35. Dit kan daardoor afwijken van de totale tijd hierboven.' },
+    { key: 'variety', label: '🍂 Veelzijdig', how: `${c.seasons} van 4 seizoenen × 70%${c.human ? ' + 30%' : ''}`, note: 'De 30% krijg je als je er ook liep, hardliep of fietste.' },
+  ] as const
+  return (
+    <details className="know-formula" onClick={(e) => e.stopPropagation()}>
+      <summary>🧮 Zo is {r.score} berekend</summary>
+      <ul>
+        {rows.map((x) => (
+          <li key={x.key}>
+            <strong>{x.label}</strong>
+            <span className="know-formula-pts">{fmt1(r.parts[x.key] * SCORE_MAX[x.key])} van {SCORE_MAX[x.key]}</span>
+            <code>{x.how} = {fmt0(r.parts[x.key] * 100)}%</code>
+            <span className="muted">{x.note}</span>
+          </li>
+        ))}
+        <li className="know-formula-sum"><strong>Samen, afgerond</strong><span className="know-formula-pts">{r.score} van 100</span></li>
+      </ul>
+      <p className="muted">Bij dagen en tijd levert het begin het meeste op en daarna steeds iets minder. Hoe groter het gebied, hoe meer dagen en uren je nodig hebt.</p>
+      <p className="muted">Geschatte tijd: soms is er een tijd niets vastgelegd, bijvoorbeeld in je hotel. Was je vlak ervoor en erna in hetzelfde gebied, dan telt de tijd ertussen mee. Dat geldt tot 4 dagen, of tot 21 dagen als je er met een vlucht aankwam of wegging.</p>
+    </details>
+  )
+}
+
 function RegionRow({ r, rank, onOpen }: { r: KnowledgeRegion; rank: number; onOpen: (id: string, score: number) => void }) {
   const [open, setOpen] = useState(false)
   const lv = levelOf(r.score)
@@ -82,11 +116,11 @@ function RegionRow({ r, rank, onOpen }: { r: KnowledgeRegion; rank: number; onOp
         <div className="know-detail small">
           <div className="know-parts">
             <span>🗺️ {fmt0(r.parts.spread * 100)}% verkend <span className="muted">({fmt0(r.tilesSeen)} van {fmt0(r.tilesTotal)} vakjes)</span></span>
-            <span title="Dagen waarop je er echt was: elke dag van een verblijf, lopend of fietsend, een foto, of waar een rit begon of eindigde. Erdoorheen rijden telt pas vanaf 2 uur op een dag, met trein of vliegtuig niet.">📅 {fmt0(r.days)} {r.days === 1 ? 'dag' : 'dagen'} geweest</span>
-            <span title="Alle tijd die je er was, uit verblijven en ritten. Tijd die in twee bronnen staat telt één keer.">⏱️ {r.hours >= 48 ? `${fmt0(r.hours / 24)} etmalen` : `${fmt1(r.hours)} uur`} in totaal</span>
+            <span>📅 {fmt0(r.days)} {r.days === 1 ? 'dag' : 'dagen'} geweest</span>
+            <span>⏱️ {duration(r.hours)} in totaal{r.hoursGuessed >= 1 && <span className="muted"> (waarvan {duration(r.hoursGuessed)} geschat)</span>}</span>
             <span>🍂 veelzijdigheid {fmt0(r.parts.variety * 100)}%</span>
           </div>
-          <p className="muted know-explain">📅 Een dag telt als je er verbleef (elke dag van een verblijf), liep of fietste, een foto maakte, of een rit er begon of eindigde. Erdoorheen rijden telt pas vanaf 2 uur op een dag; met de trein of het vliegtuig niet. ⏱️ is alle tijd samen, zonder dubbel tellen.</p>
+          <ScoreFormula r={r} />
           <button className="link small region-open" onClick={(e) => { e.stopPropagation(); onOpen(r.id, r.score) }}>📍 Gebiedspagina openen →</button>
           <div>💡 {r.tip}{next ? ` Nog ${next.min - r.score} punten tot ${next.emoji} ${next.title}.` : ''}</div>
         </div>
