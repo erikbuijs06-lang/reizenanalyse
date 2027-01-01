@@ -84,8 +84,8 @@ export async function computeRegionPage(trips: Trip[], id: string): Promise<Regi
   const visitsOut: RegionPageData['visits'] = []
   for (const d of days) {
     const last = visitsOut[visitsOut.length - 1]
-    if (last && d - last.to <= 4 * 86400000) { last.to = d; last.days++; for (const m of dayModes.get(d)!) if (!last.modes.includes(m)) last.modes.push(m) }
-    else visitsOut.push({ from: d, to: d, days: 1, modes: [...dayModes.get(d)!] })
+    if (last && d - last.to <= 4 * 86400000) { last.to = d; last.days++; for (const m of dayModes.get(d)!.modes) if (!last.modes.includes(m)) last.modes.push(m) }
+    else visitsOut.push({ from: d, to: d, days: 1, modes: [...dayModes.get(d)!.modes] })
   }
   // Deelgebieden
   const parts: RegionPageData['parts'] = []

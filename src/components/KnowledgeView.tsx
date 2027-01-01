@@ -73,7 +73,7 @@ function ScoreFormula({ r }: { r: KnowledgeRegion }) {
   const c = r.calc
   const rows = [
     { key: 'spread', label: '🗺️ Verkend', how: `√(${fmt1(c.tiles)} ÷ ${fmt0(c.tilesTotal)} vakjes)`, note: 'Vakjes waar je was, gedeeld door alle vakjes. Lopend telt een vakje voor 1, fietsend 0,8, met de auto 0,35, met de trein 0,15.' },
-    { key: 'days', label: '📅 Dagen', how: `1 − e^(−${fmt0(c.days)} ÷ ${fmt1(c.daysScale)})`, note: 'Een dag telt als je er verbleef, liep, fietste, een foto maakte, of een rit er begon of eindigde. Erdoorheen rijden telt vanaf 2 uur op een dag, met trein of vliegtuig niet.' },
+    { key: 'days', label: '📅 Dagen', how: `1 − e^(−${fmt0(c.days)} ÷ ${fmt1(c.daysScale)} dagen)`, note: 'De dagen dat je er echt was: je verbleef er, liep, fietste, maakte een foto, of een rit begon of eindigde er. Dagen dat je er alleen doorheen kwam staan hierboven wel in het aantal dagen, maar tellen in de score alleen mee via de vakjes en de tijd.' },
     { key: 'time', label: '⏱️ Tijd', how: `1 − e^(−${fmt0(c.hours)} ÷ ${fmt0(c.hoursScale)} uur)`, note: 'Uren die je er was, met dezelfde weging: een uur verblijf of lopen telt voor 1, een uur auto voor 0,35. Dit kan daardoor afwijken van de totale tijd hierboven.' },
     { key: 'variety', label: '🍂 Veelzijdig', how: `${c.seasons} van 4 seizoenen × 70%${c.human ? ' + 30%' : ''}`, note: 'De 30% krijg je als je er ook liep, hardliep of fietste.' },
   ] as const
@@ -116,7 +116,7 @@ function RegionRow({ r, rank, onOpen }: { r: KnowledgeRegion; rank: number; onOp
         <div className="know-detail small">
           <div className="know-parts">
             <span>🗺️ {fmt0(r.parts.spread * 100)}% verkend <span className="muted">({fmt0(r.tilesSeen)} van {fmt0(r.tilesTotal)} vakjes)</span></span>
-            <span>📅 {fmt0(r.days)} {r.days === 1 ? 'dag' : 'dagen'} geweest</span>
+            <span>📅 {fmt0(r.days)} {r.days === 1 ? 'dag' : 'dagen'} geweest{r.daysThrough > 0 && <span className="muted"> (waarvan {fmt0(r.daysThrough)} alleen erdoorheen)</span>}</span>
             <span>⏱️ {duration(r.hours)} in totaal{r.hoursGuessed >= 1 && <span className="muted"> (waarvan {duration(r.hoursGuessed)} geschat)</span>}</span>
             <span>🍂 veelzijdigheid {fmt0(r.parts.variety * 100)}%</span>
           </div>

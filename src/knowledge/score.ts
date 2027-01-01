@@ -99,6 +99,8 @@ export interface KnowledgeRegion {
   tilesSeen: number
   tilesTotal: number
   days: number
+  /** Het deel van `days` waarop je er alleen doorheen reisde */
+  daysThrough: number
   /** Tijd in het gebied, inclusief aangevulde gaten */
   hours: number
   /** Het deel van `hours` dat geschat is (gaten tussen twee momenten in hetzelfde gebied) */
@@ -174,32 +176,28 @@ function tipFor(r: { parts: KnowledgeRegion['parts']; kind: RegionKind; score: n
 }
 
 const midnight = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime() }
-/** Zoveel uur op één dag erdoorheen rijden (auto, bus, boot) telt als een dag in het gebied */
-const THROUGH_HOURS = 2
+
+export interface PresenceDay { modes: Set<string>; /** 1 = je was er echt, lager = alleen erdoorheen gereisd (weging van het vervoer) */ w: number }
 
 /**
- * Op welke dagen was je echt in een gebied? (De punten moeten al in het gebied liggen.)
- * - een verblijf telt elke dag die het duurt (een week hotel = 7 dagen)
- * - lopen, fietsen, hardlopen, een foto, en waar een rit begint of eindigt: die dag telt
- * - erdoorheen met de auto, bus of boot telt pas vanaf 2 uur op die dag; met trein of vliegtuig niet
- * Geeft per dag (middernacht) de vervoerssoorten.
+ * Op welke dagen was je in een gebied? (De punten moeten al in het gebied liggen.) Elke dag telt, ook als je er
+ * alleen kort doorheen reed of met de trein langskwam. Overvliegen niet: van een vlucht kennen we alleen begin en eind.
+ * `w` is 1 als je er echt was (verblijf, lopen, fietsen, een foto, begin of eind van een rit) en anders de weging van
+ * het vervoer. In de score tellen alleen dagen met w = 1: erdoorheen reizen zit al in de vakjes en de uren, en anders
+ * "ken" je een gemeente waar je trein elke dag langskomt. De sleutel is middernacht van die dag.
  */
-export function presenceDays(samples: Sample[]): Map<number, Set<string>> {
-  const days = new Map<number, Set<string>>()
-  const through = new Map<number, { h: number; modes: Set<string> }>()
-  const mark = (d: number, m: string) => { const s = days.get(d) ?? new Set<string>(); s.add(m); days.set(d, s) }
+export function presenceDays(samples: Sample[]): Map<number, PresenceDay> {
+  const days = new Map<number, PresenceDay>()
+  const mark = (d: number, m: string, w: number) => {
+    const x = days.get(d)
+    if (x) { x.modes.add(m); if (w > x.w) x.w = w } else days.set(d, { modes: new Set([m]), w })
+  }
   for (const s of samples) {
     if (s.mode === 'visit') {
       const last = midnight(Math.max(s.t, (s.end ?? s.t) - 60000))
-      for (let d = midnight(s.t), n = 0; d <= last && n < 60; n++) { mark(d, 'visit'); const x = new Date(d); x.setDate(x.getDate() + 1); d = x.getTime() }
-    } else if (s.mode === 'photo' || s.human || s.edge) {
-      mark(midnight(s.t), s.mode)
-    } else if (s.mode !== 'train' && s.mode !== 'flight') {
-      const d = midnight(s.t), x = through.get(d) ?? { h: 0, modes: new Set<string>() }
-      x.h += s.hours; x.modes.add(s.mode); through.set(d, x)
-    }
+      for (let d = midnight(s.t), n = 0; d <= last && n < 60; n++) { mark(d, 'visit', 1); const x = new Date(d); x.setDate(x.getDate() + 1); d = x.getTime() }
+    } else mark(midnight(s.t), s.mode, s.mode === 'photo' || s.human || s.edge ? 1 : s.w)
   }
-  for (const [d, x] of through) if (x.h >= THROUGH_HOURS) for (const m of x.modes) mark(d, m)
   return days
 }
 
@@ -321,13 +319,14 @@ export function computeKnowledge(samples: Sample[], regions: Regions, gaps: Gap[
     const withGaps = a.gaps.length ? a.samples.concat(a.gaps) : a.samples
     const days = presenceDays(withGaps)
     const hours = presenceHours(withGaps)
-    for (const d of days.keys()) a.seasons.add(seasonOf(d))
-    const { score, parts, hoursScale, daysScale } = scoreParts({ tilesSeenWeighted: weighted, tilesTotal: total, hours: a.hours, days: days.size, seasons: a.seasons.size, human: a.human, areaKm2 })
+    let daysThrough = 0
+    for (const [d, x] of days) { if (x.w < 1) daysThrough++; if (x.w >= 0.3) a.seasons.add(seasonOf(d)) }
+    const { score, parts, hoursScale, daysScale } = scoreParts({ tilesSeenWeighted: weighted, tilesTotal: total, hours: a.hours, days: days.size - daysThrough, seasons: a.seasons.size, human: a.human, areaKm2 })
     out.push({
       id, kind: m.kind, code: m.code, name: m.name, country: m.country, score, parts,
-      tilesSeen: Math.min(a.tiles.size, total), tilesTotal: total, days: days.size, hours, hoursGuessed: Math.max(0, hours - presenceHours(a.samples)), first: a.first,
+      tilesSeen: Math.min(a.tiles.size, total), tilesTotal: total, days: days.size, daysThrough, hours, hoursGuessed: Math.max(0, hours - presenceHours(a.samples)), first: a.first,
       tip: tipFor({ parts, kind: m.kind, score }),
-      calc: { tiles: weighted, tilesTotal: total, hours: a.hours, hoursScale, days: days.size, daysScale, seasons: a.seasons.size, human: a.human },
+      calc: { tiles: weighted, tilesTotal: total, hours: a.hours, hoursScale, days: days.size - daysThrough, daysScale, seasons: a.seasons.size, human: a.human },
     })
   }
   return out.sort((x, y) => y.score - x.score)

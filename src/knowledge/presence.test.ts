@@ -9,12 +9,11 @@ describe('dagen in een gebied', () => {
     const s: Sample[] = [{ ...base, mode: 'visit', t: D(1, 16), end: D(8, 10), hours: 162 }]
     expect(presenceDays(s).size).toBe(8)
   })
-  it('erdoorheen rijden telt pas vanaf 2 uur, begin/eind van een rit altijd', () => {
-    const car = (h: number, edge = false): Sample => ({ ...base, mode: 'car', t: D(3), hours: h, w: 0.35, ...(edge ? { edge: true } : {}) })
-    expect(presenceDays([car(0.5), car(0.5)]).size).toBe(0)
-    expect(presenceDays([car(1.2), car(1.0)]).size).toBe(1)
-    expect(presenceDays([car(0.1, true)]).size).toBe(1)
-    expect(presenceDays([{ ...base, mode: 'train', t: D(4), hours: 3, w: 0.15 }]).size).toBe(0)
+  it('elke dag telt, ook kort erdoorheen met auto of trein, maar die weegt lichter', () => {
+    const car = (day: number, edge = false): Sample => ({ ...base, mode: 'car', t: D(day), hours: 0.1, w: 0.35, ...(edge ? { edge: true } : {}) })
+    const train: Sample = { ...base, mode: 'train', t: D(4), hours: 0.1, w: 0.15 }
+    const days = presenceDays([car(3), car(3), train, car(5), car(5, true)])
+    expect([...days.values()].map((x) => x.w)).toEqual([0.35, 0.15, 1])
   })
   it('uren tellen niet dubbel bij overlap', () => {
     const s: Sample[] = [
